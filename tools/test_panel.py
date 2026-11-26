@@ -338,6 +338,8 @@ class PanelApp:
         if not self._custom_selected():
             # touching a row means the user wants the custom table
             self.form_vars["placement"].set("custom")
+            self.status_var.set("placement switched to custom "
+                                "(stage row edited)")
         self._refresh_task_states()
 
     def on_placement_preset(self, _event=None):
@@ -346,8 +348,10 @@ class PanelApp:
             self._set_task_vars(pm.preset_tasks(preset))
         self._refresh_task_states()
 
-    def _refresh_task_states(self):
-        editable = self._custom_selected() and pm.buttons(pm.phase(self.state))["edit"]
+    def _refresh_task_states(self, current=None):
+        # WS3.5: the rows are the placement selector, so they follow the phase,
+        # not the Placement combo -- editing one switches it to "custom".
+        editable = pm.buttons(current or pm.phase(self.state))["edit"]
         for task, combo in self.task_combos.items():
             if task == "L":
                 combo.configure(state="disabled")   # pinned to X
@@ -659,7 +663,7 @@ class PanelApp:
             if widget is not None:
                 widget.configure(state="normal" if state["edit"] else "disabled")
         if hasattr(self, "task_combos"):
-            self._refresh_task_states()
+            self._refresh_task_states(current)
 
     # -- Y link and run controls -------------------------------------
 

@@ -282,8 +282,10 @@ Notes:
    Intra-refresh needs Z started with `FYP_X_INTRA_REFRESH=1`.
 8. **Apply placement** — `legacy`/`all_cloud`/`offload_ab`/`all_edge`/`custom`. A non-legacy run pins
    streaming to the pattern's E tier (All Cloud and Offload on X, All Edge on Y); for `custom` it is
-   E's own row. All Edge leaves X idle (L only) and makes the video preset inert. Editing a row of
-   the *Task placement* frame switches the selector to `custom` for you.
+   E's own row. All Edge leaves X idle (L only) and makes the video preset inert. The *Task
+   placement* rows are the selector: set `A`/`B`/`C`/`D`/`E` to `X` or `Y` directly (they grey out
+   while a run is active) and the Placement combo switches itself to `custom` — the status bar says
+   so, and no pull-down round-trip through `custom` is needed first.
 
 **Run it**
 
@@ -456,8 +458,10 @@ is local to Z by rule, so no table can move them.
   a disabled `L` row (pinned) and a live cost label, e.g.
   `1 crossing(s) · state · stream from Y` or
   `1 crossing(s) · pixels · stream from Y · pixels channel (D≠E)`.
-  Picking a preset fills the rows read-only; picking `custom` — or touching a
-  row — unlocks A–E. **Apply** stores the table on the plan, **Save** writes
+  The rows **are** the selector: `A`–`E` are pickable whenever the plan can be
+  edited (they grey out during a run), picking a preset fills them, and editing
+  any row switches the Placement combo to `custom` (the status bar says so).
+  **Apply** stores the table on the plan, **Save** writes
   `placement_tasks`, and **Apply placement** pushes the table to Y's router.
 - **Router**: Y sends `{"t":"placement","tasks":{…},"custom":true}`; X accepts
   any validated table and confirms `placement_ok` with `"custom":true` and its build

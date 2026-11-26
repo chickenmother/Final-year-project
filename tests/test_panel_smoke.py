@@ -52,20 +52,28 @@ class PanelSmokeTests(unittest.TestCase):
         app = test_panel.PanelApp(root, uri="ws://127.0.0.1:9", plan=None)
         try:
             root.update()
-            # default plan is legacy -> rows show all-Cloud, pinned L disabled
+            # default plan is legacy -> rows show all-Cloud, pinned L disabled.
+            # WS3.5: the rows themselves are the selector, so they are editable
+            # on an idle panel without visiting the Placement combo first.
             self.assertEqual(app.task_vars["A"].get(), "X")
             self.assertEqual(str(app.task_combos["L"]["state"]), "disabled")
-            self.assertEqual(str(app.task_combos["A"]["state"]), "disabled")
+            self.assertEqual(str(app.task_combos["A"]["state"]), "normal")
 
-            # picking a preset fills the rows and keeps them read-only
+            # picking a preset fills the rows; they stay editable
             app.form_vars["placement"].set("offload_ab")
             app.on_placement_preset()
             self.assertEqual(app.task_vars["A"].get(), "Y")
             self.assertEqual(app.task_vars["B"].get(), "Y")
             self.assertEqual(app.task_vars["C"].get(), "X")
-            self.assertEqual(str(app.task_combos["A"]["state"]), "disabled")
+            self.assertEqual(str(app.task_combos["A"]["state"]), "normal")
             self.assertIn("1 crossing", app.chain_var.get())
             self.assertIn("stream from X", app.chain_var.get())
+
+            # a run locks the rows (the plan must not move underneath Y)
+            app._refresh_buttons("running")
+            self.assertEqual(str(app.task_combos["A"]["state"]), "disabled")
+            app._refresh_buttons("finished")
+            self.assertEqual(str(app.task_combos["A"]["state"]), "normal")
 
             # picking custom unlocks A-E, never L, and rows drive the label
             app.form_vars["placement"].set("custom")
@@ -89,6 +97,7 @@ class PanelSmokeTests(unittest.TestCase):
             app.task_vars["B"].set("Y")
             app.on_task_changed()
             self.assertEqual(app.form_vars["placement"].get(), "custom")
+            self.assertIn("switched to custom", app.status_var.get())
         finally:
             app.on_close()
 

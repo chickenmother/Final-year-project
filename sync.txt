@@ -1093,5 +1093,30 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps
   - Next: pull X and Y (and Z), run the three presets over the WAN, compare_reports --workload
     medium, then the WS3.5 chain matrix over the WAN.
 
+[2026-11-26 | from Y / home PC — WS3.5 panel: per-stage rows are the selector]
+  - Problem (user report): "can I place A on X, B on Y, C on X from the panel?" - yes, the A-E
+    pull-downs existed, but they were greyed out until the Placement combo was set to "custom",
+    so the feature looked read-only. A/B/C on different tiers was already runnable
+    (tools/plans/ws3_5_split_ab.json, report 20261124-144629, 15.5 ms p50 local).
+  - tools/test_panel.py: _refresh_task_states() now keys off the phase only
+    (pm.buttons(phase)["edit"]), not the Placement combo; on_task_changed() sets the status bar
+    to "placement switched to custom (stage row edited)" when the first edit flips the axis.
+    The frame also takes an optional phase argument so _refresh_buttons() drives it (and the
+    headless smoke test can assert it).
+  - Layout unchanged (2x3 grid, L disabled, live chain label). Presets still fill the rows; they
+    stay editable, and editing one switches back to custom.
+  - Tests: test_panel_smoke covers rows normal on idle / disabled while running / normal when
+    finished, the status message, and the existing apply path; test_panel_model gains
+    test_custom_table_survives_save_and_load (build -> save -> load -> tasks_for + chain_summary
+    "2 crossing(s) - state - stream from X"). 159 tests.
+  - Docs: README WS3.5 panel bullet + docs/test-panel.md walkthrough step 8 and the WS3.5
+    section say the rows are the selector.
+  - Gate: 159 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans
+    18/18. Not pushed yet.
+  - Live check of the exact user case (isolated ports 8010-8012, headless Z):
+    tools/plans/ws3_5_split_ab.json (A X, B Y, C/D/E X) -> report 20261126-151214, Y logged
+    "custom chain A/C/D/E on X, B on Y - 2 crossing(s) (state), stream from X", X tasks
+    A, C, D, E, L (build ws3.5), e2e p50 15.1 / p90 16.7, crossings 2, stalls 0.
+
 END OF SYNC
 

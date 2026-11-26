@@ -638,9 +638,10 @@ independently, so all 32 A–E assignments are expressible; the presets stay as 
   (`{"A":"X","B":"Y",…,"L":"X"}`). The table is validated on load (L stays on X, no local U) and
   is only serialised for `custom`, so preset plans are unchanged.
 - **Panel** (`tools/test_panel.py`): a *Task placement* frame with one row per stage (A–E) plus L
-  (disabled: pinned) and a live cost label (`1 crossing(s) · state · stream from Y`). Picking a
-  preset fills the rows read-only; picking `custom` (or touching a row) unlocks A–E. Apply stores
-  the table on the plan, Save writes `placement_tasks`, and *Apply placement* pushes the table to
+  (disabled: pinned) and a live cost label (`1 crossing(s) · state · stream from Y`). The rows are
+  the selector: they are editable whenever the plan is (they grey out during a run), picking a
+  preset fills them, and touching one switches Placement to `custom` for you. Apply stores the
+  table on the plan, Save writes `placement_tasks`, and *Apply placement* pushes the table to
   Y's router.
 - **Execution** (`common/pipeline.py` + both gateways): a tick starts at A's tier; each tier runs
   the longest local run of stages and forwards at a crossing. `game/simulation.py` now splits
@@ -887,7 +888,7 @@ version lines too: a different Python version is the most likely reason for a mi
 
 Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config clamping,
 snapshot/restore determinism, test-plan validation/timeline, report writing, the panel model and
-the WS3.5 placement/chain model (158 tests). `tools/check_plans.py` loads and validates every
+the WS3.5 placement/chain model (159 tests). `tools/check_plans.py` loads and validates every
 bundled plan, so a plan-schema change cannot silently break `tools/plans/*.json`.
 
 ### Test runner

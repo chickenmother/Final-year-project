@@ -147,6 +147,22 @@ class PlanEditingTests(unittest.TestCase):
             self.assertEqual(pm.plan_files(path.parent), [path])
             self.assertEqual(pm.plan_files(Path(tmp) / "missing"), [])
 
+    def test_custom_table_survives_save_and_load(self):
+        """The panel's Save/Load path must keep a per-stage table (WS3.5)."""
+        tasks = {"A": "X", "B": "Y", "C": "X", "D": "X", "E": "X", "L": "X"}
+        plan = pm.build_plan({"name": "A X B Y C X", "placement": "custom",
+                              "workload": "medium"}, (), tasks)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "split.json"
+            pm.save_plan(path, plan)
+            loaded = pm.load_plan(path)
+            self.assertEqual(loaded.placement, "custom")
+            self.assertEqual(loaded.placement_tasks, tasks)
+            self.assertEqual(loaded.to_dict()["placement_tasks"], tasks)
+            self.assertEqual(pm.tasks_for(loaded), tasks)
+            self.assertEqual(pm.chain_summary(pm.tasks_for(loaded)),
+                             "2 crossing(s) · state · stream from X")
+
     def test_add_event_variants(self):
         plan = pm.blank_plan()
         plan = pm.add_event(plan, "5", "delay", "100", "3")
