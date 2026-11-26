@@ -1,8 +1,10 @@
 """Per-test report files shared by Y and the Tk control panel.
 
-A report is one JSON file plus a CSV export of the same samples.  The JSON is
-what the panel shows and downloads; the CSV is convenient for spreadsheets and
-matches the raw log workflow.
+A run owns one folder: ``logs/reports/<id>/`` holding ``<id>.json`` (what the
+panel shows), ``<id>.csv`` (the same samples for spreadsheets) and ``<id>.png``
+(the run graph, written by :mod:`common.graph`).  Reports written before the
+folder layout stay valid: the listing and the loader read both the flat files
+and the per-run folders.
 
 The modules deliberately avoid pygame/av so they can be imported by tests and
 by the Y tier without pulling in video dependencies.
@@ -27,6 +29,23 @@ def report_dir(root=None):
 
 def new_id(when=None):
     return time.strftime("%Y%m%d-%H%M%S", time.localtime(when))
+
+
+def run_dir(directory, report_id, create=True):
+    """Folder that owns one run's artefacts (``logs/reports/<id>/``)."""
+    path = Path(directory) / str(report_id)
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def iter_reports(directory):
+    """Report JSON paths, newest id first (per-run folders and legacy files)."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return []
+    paths = list(directory.glob("*.json")) + list(directory.glob("*/*.json"))
+    return sorted(paths, key=lambda item: item.name, reverse=True)
 
 
 def build(plan, started_at, ended_at, samples, events, environment=None,
@@ -63,12 +82,12 @@ def _csv_fields(report):
 
 
 def write(directory, report):
-    """Atomically write report.json and report.csv; return both paths."""
+    """Write ``<id>/<id>.json`` + ``<id>.csv``; return the paths (and folder)."""
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
     report_id = str(report["id"])
-    json_path = directory / f"{report_id}.json"
-    csv_path = directory / f"{report_id}.csv"
+    folder = run_dir(directory, report_id)
+    json_path = folder / f"{report_id}.json"
+    csv_path = folder / f"{report_id}.csv"
     tmp = json_path.with_name(json_path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(report, handle, indent=2)
@@ -81,7 +100,8 @@ def write(directory, report):
         writer.writeheader()
         for sample in report.get("samples", []):
             writer.writerow(sample)
-    return {"json": str(json_path), "csv": str(csv_path)}
+    return {"dir": str(folder), "json": str(json_path), "csv": str(csv_path),
+            "png": str(folder / f"{report_id}.png")}
 
 
 def _meta(report):
@@ -101,11 +121,8 @@ def _meta(report):
 
 def list_reports(directory, limit=50):
     """Newest-first metadata for the panel/report history."""
-    directory = Path(directory)
-    if not directory.is_dir():
-        return []
     out = []
-    for path in sorted(directory.glob("*.json"), key=lambda p: p.name, reverse=True):
+    for path in iter_reports(directory):
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 report = json.load(handle)
@@ -115,6 +132,7 @@ def list_reports(directory, limit=50):
             continue
         meta = _meta(report)
         meta["file"] = str(path)
+        meta["folder"] = str(path.parent)
         out.append(meta)
         if len(out) >= limit:
             break
@@ -122,14 +140,19 @@ def list_reports(directory, limit=50):
 
 
 def load(directory, report_id):
-    """Load one report by id (a bare id or a filename)."""
+    """Load one report by id (a bare id, a filename or a full path)."""
     directory = Path(directory)
     name = Path(str(report_id)).name
     if not name.endswith(".json"):
         name += ".json"
-    path = directory / name
-    with open(path, "r", encoding="utf-8") as handle:
-        report = json.load(handle)
-    if not isinstance(report, dict):
-        raise ValueError(f"{path} is not a report object")
-    return report
+    stem = Path(name).stem
+    candidates = [directory / stem / name,      # per-run folder
+                  directory / name]             # legacy flat file
+    for path in candidates:
+        if path.is_file():
+            with open(path, "r", encoding="utf-8") as handle:
+                report = json.load(handle)
+            if not isinstance(report, dict):
+                raise ValueError(f"{path} is not a report object")
+            return report
+    raise FileNotFoundError(f"report {stem} not found in {directory}")

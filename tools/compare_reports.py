@@ -22,11 +22,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from common import compare as cmp  # noqa: E402
+from common import report as report_mod  # noqa: E402
 
 
 def _load_dir(directory):
+    """Every report in ``directory`` — per-run folders and legacy flat files."""
     reports = []
-    for path in sorted(Path(directory).glob("*.json")):
+    for path in report_mod.iter_reports(directory):
         try:
             reports.append(cmp.load(path))
         except (OSError, ValueError):
@@ -55,7 +57,7 @@ def main(argv=None):
 
     directory = Path(args.reports)
     if args.ids:
-        reports = [cmp.load(directory / f"{name.strip()}.json")
+        reports = [report_mod.load(directory, name.strip())
                    for name in args.ids.split(",") if name.strip()]
         rows = cmp.add_deltas([cmp.summarise(report) for report in reports],
                               baseline=args.baseline)

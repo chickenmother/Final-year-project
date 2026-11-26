@@ -177,16 +177,33 @@ The Y state (`state["test"]`) is pushed at 5 Hz:
 
 ## Reports
 
-Y writes `logs/reports/<id>.json` and `.csv`:
+Y writes one **folder per run**, `logs/reports/<id>/`, holding the report and its graph:
+
+```
+logs/reports/20261126-154658/
+    20261126-154658.json   the report (meta, events, samples, summary)
+    20261126-154658.csv    the same samples as CSV
+    20261126-154658.png    the run graph (e2e / RTT / delay, X/Y/Z fps, event markers)
+```
+
+Reports written before this layout (`logs/reports/<id>.json` + `.csv`) stay readable:
+the listing, `common/report.load`, `tools/report_peek.py` and
+`tools/compare_reports.py` accept both.
 
 - **meta** — id, date/time, start/end, duration, plan, environment
   (thresholds, game config, Y version, video preset/runtime/applied, placement table/applied,
   per-task `task_stats`, Offload A/B `offload`, paused total).
-- **events** — applied timeline events with elapsed/wall times.
+- **events** — applied timeline events with elapsed/wall times (drawn as vertical
+  markers on the graph).
 - **samples** — 5 Hz: `t`, mode, RTT, injected delay, e2e, Z↔Y RTT, X/Y/Z FPS,
   `x_encode`/`x_encode_p95`/`x_kf` (WS2.3), Z decode, tick/score/HP, paused flag.
 - **summary** — `n`, mean, p50, p90, p99, max for RTT, delay, e2e, X/Y/Z FPS,
   X encode p50/p95, X keyframes/s, decode; paused samples excluded.
+
+The graph is the same picture the panel draws live: `common/graph.scale()` produces
+the geometry, `common/graph.png()` renders it with Pillow (no matplotlib), and the
+panel's **Graph** frame paints the identical geometry on a Tk canvas. **Browse…**
+opens the run folder in Explorer; **Save graph…** writes the current graph anywhere.
 
 The raw per-frame logs remain in `logs/log_x.csv`, `logs/log_y.csv`,
 `logs/log_z.csv`. Historical root logs are archived under `logs/raw/`.
@@ -292,16 +309,21 @@ Notes:
 **Run it**
 
 9. **Start** → Y runs the warm-up, then the measurement. Watch the progress bar, elapsed,
-   *next event* and the live metrics; **Pause** / **Resume** / **Terminate** act immediately
-   (Terminate finalises the report). While a test is active the plan buttons
+   *next event*, the live metrics and the **Graph** frame (e2e / RTT / delay over time, and
+   X/Y/Z fps) which redraws on every state push; **Pause** / **Resume** / **Terminate** act
+   immediately (Terminate finalises the report). While a test is active the plan buttons
    (Apply/Load/Save/Preview/Remove/Launch Z) are disabled; the two Apply-* buttons stay usable.
-10. At the end the status bar shows the report id and the **Reports** table refreshes.
+10. At the end the status bar shows the report id and the **Reports** table refreshes. Y has
+   written `logs/reports/<id>/` with the report, its CSV and the run's graph PNG.
 
 **Reports and Z**
 
-11. Select a report → **Open JSON** (viewer window, with its own *Export CSV…*) or
-    **Export CSV** (choose where to save). **Refresh** re-reads Y's list.
-12. **Focus Z** brings the pygame window forward; **Browser dashboard** opens
+11. Select a report → the **Graph** switches to that run (fetched automatically), **Open JSON**
+    opens the full report (with its own *Export CSV…* and *Browse folder…*), **Export CSV**
+    chooses where to save. **Refresh** re-reads Y's list.
+12. **Browse…** opens the run's folder in Explorer (`logs/reports/<id>/`), **Save graph…** writes
+    the graph on screen to a PNG you pick. Deselecting the row returns the graph to the live run.
+13. **Focus Z** brings the pygame window forward; **Browser dashboard** opens
     `web/dashboard.html?ip=<Y_IP>` for the live RTT/tier view in a browser.
 
 **Reading the metrics**
@@ -332,6 +354,9 @@ Notes:
 | Leaderboard says Y closed the link | Y is older than `bd9a1f5`; pull `dev` and restart |
 | chain line shows `⚠ Cloud X (…) did not confirm chain support` | X is older than WS3.5 — pull `dev` on X and restart it, then re-apply the placement |
 | Window looks cut off / a frame is missing | it will not shrink below 1200×680 (the size the placement grid needs); on a smaller screen scroll is not supported, so use a 1280-wide-or-better display |
+| Graph is empty ("no samples yet") | nothing is running and no report is selected; press Start, or select a row in **Reports** (the panel fetches it) |
+| Graph shows the live run but I want the saved one | click the report row; selecting nothing returns to the live view |
+| Browse… says "folder not found here" | the panel and Y are on different machines — the report lives on Y's `logs/reports/` |
 
 ## WS2.3 — X runtime video/stats/stop
 
@@ -540,7 +565,8 @@ an immortal config in `%TEMP%\fyp_ws1\game_config.json` for manual play.
 ## Files
 
 - `common/testplan.py` — plan/event validation, presets, timeline, summary math.
-- `common/report.py` — report JSON/CSV, history, safe load.
+- `common/report.py` — per-run report folders (JSON/CSV), history, safe load.
+- `common/graph.py` — run graphs: `scale()` geometry + Pillow `png()` (no matplotlib).
 - `common/xstats.py` — WS2.3 rolling encoder stats (fps, encode p50/p95, keyframes/s).
 - `common/placement.py` — WS3.1 task table, patterns, per-task timings; WS3.5 `Chain`,
   `resolve_chain`, `describe_chain`.
@@ -561,6 +587,7 @@ an immortal config in `%TEMP%\fyp_ws1\game_config.json` for manual play.
 - `tools/panel_model.py` — WS2.2 headless plan/progress/protocol logic.
 - `tools/plans/ws2_1_smoke.json` — example plan.
 - `tests/test_testplan.py`, `tests/test_report.py` — unit tests.
+- `tests/test_graph.py` — geometry + PNG rendering (no display needed).
 - `tests/test_panel_model.py`, `tests/test_panel_smoke.py` — WS2.2 tests.
 - `tests/test_xstats.py` — WS2.3 encoder-stats tests.
 - `tests/test_placement.py` — WS3.1 placement model tests + WS3.5 chain tests.

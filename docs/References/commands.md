@@ -37,8 +37,8 @@ py -3.13 -m venv venv
   (`pipeline_on_y`, `split_ab`, `pixels`, `pixels_30s`, `pixels_raw`, `all_on_y`).
   Raw pixels instead of JPEG over a D→E split: `$env:FYP_PIXELS_RAW = "1"` on the rendering tier
   (2.8 MB per 1280x720 frame; expect a frame-rate drop on a real link).
-  Inspect one report's chain fields:
-  `.\venv\Scripts\python.exe tools\report_peek.py logs\reports\<id>.json`.
+  Inspect one report's chain fields (a folder, the file, or a bare id all work):
+  `.\venv\Scripts\python.exe tools\report_peek.py logs\reports\20261126-154658`.
 - Regression smoke for the three presets (10 s each): `ws3_5_smoke_all_cloud.json`,
   `ws3_5_smoke_offload_ab.json`, `ws3_5_smoke_all_edge.json`.
 - Plan-schema gate (loads and validates every bundled plan):

@@ -150,6 +150,9 @@ class PanelApp:
         self.plan = plan or pm.blank_plan()
         self.z_process = None
         self.pending_csv = None
+        self.pending_graph = None
+        self.live_samples = []          # WS4.2: state samples of the live run
+        self.graph_report = None        # report whose graph is on screen
         self._last_state = {}
         self.uri_var = tk.StringVar(value=uri or pm.DEFAULT_Y_URI)
         self.link_var = tk.StringVar(value="disconnected")
@@ -198,13 +201,14 @@ class PanelApp:
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
         right.columnconfigure(0, weight=1)
-        right.rowconfigure(2, weight=1)
+        right.rowconfigure(3, weight=1)         # Reports takes the slack
         self._build_plan_frame(left)
         self._build_tasks_frame(left)
         self._build_events_frame(left)
         self._build_timeline_frame(left)
         self._build_run_frame(right)
         self._build_metrics_frame(right)
+        self._build_graph_frame(right)
         self._build_reports_frame(right)
         status = ttk.Frame(self.root, padding=(8, 2, 8, 6))
         status.grid(row=2, column=0, sticky="ew")
@@ -493,14 +497,85 @@ class PanelApp:
                   foreground="#666").grid(row=12, column=0, columnspan=4,
                                           sticky="w", pady=(4, 0))
 
+    def _build_graph_frame(self, parent):
+        """WS4.2: the run graph above the report list (same geometry as the PNG)."""
+        frame = ttk.LabelFrame(parent, text="Graph", padding=6)
+        frame.grid(row=2, column=0, sticky="ew", pady=(0, 6))
+        self.frames["graph"] = frame
+        self.graph_var = tk.StringVar(value="live (no run yet)")
+        ttk.Label(frame, textvariable=self.graph_var, foreground="#375",
+                  font=("Consolas", 8)).pack(anchor="w")
+        self.canvas = tk.Canvas(frame, height=170, background="#ffffff",
+                                highlightthickness=1, highlightbackground="#ccc")
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", lambda _event: self._draw_graph())
+
+    def _draw_graph(self):
+        """Redraw the canvas from the selected report, else the live run."""
+        canvas = getattr(self, "canvas", None)
+        if canvas is None:
+            return
+        report = self.graph_report
+        samples = (report or {}).get("samples") if report else self.live_samples
+        events = (report or {}).get("events") if report else ()
+        self.graph_var.set(pm.graph_caption(report, live=not report))
+        canvas.delete("all")
+        width = max(160, canvas.winfo_width() or 360)
+        height = max(110, canvas.winfo_height() or 170)
+        try:
+            geometry = pm.graph_geometry(samples, width, height, events)
+        except Exception:                     # a graph must never break the UI
+            return
+        left, right = geometry["left"], geometry["right"]
+        if geometry["empty"]:
+            canvas.create_text((left + right) / 2, height / 2,
+                               text="no samples yet", fill="#999")
+        for block in geometry["panels"]:
+            for tick in block["y_ticks"]:
+                canvas.create_line(left, tick["y"], right, tick["y"],
+                                   fill="#e8e8e8")
+                canvas.create_text(3, tick["y"], text=tick["label"], anchor="w",
+                                   fill="#666", font=("Consolas", 7))
+            canvas.create_text(left, block["top"] - 10, text=block["title"],
+                               anchor="w", fill="#222", font=("Consolas", 8))
+            legend_x = right - 2
+            for entry in reversed(block["series"]):
+                text_id = canvas.create_text(legend_x, block["top"] - 10,
+                                             text=entry["label"], anchor="e",
+                                             fill=entry["color"],
+                                             font=("Consolas", 7))
+                box = canvas.bbox(text_id)
+                legend_x = (box[0] if box else legend_x) - 12
+                canvas.create_rectangle(legend_x, block["top"] - 13,
+                                        legend_x + 8, block["top"] - 6,
+                                        fill=entry["color"], outline="")
+                legend_x -= 8
+            for entry in block["series"]:
+                points = [coord for point in entry["points"] for coord in point]
+                if len(points) >= 4:
+                    canvas.create_line(*points, fill=entry["color"], width=1)
+        for marker in geometry["events"]:
+            canvas.create_line(marker["x"], geometry["panels"][0]["top"],
+                               marker["x"], geometry["panels"][-1]["bottom"],
+                               fill=marker["color"], dash=(2, 3))
+        for tick in geometry["x_ticks"]:
+            canvas.create_text(tick["x"], height - 6, text=tick["label"],
+                               fill="#666", font=("Consolas", 7))
+
+    def _set_graph_report(self, report):
+        """Show a report's graph (``None`` returns to the live view)."""
+        self.graph_report = report or None
+        self._draw_graph()
+
     def _build_reports_frame(self, parent):
         frame = ttk.LabelFrame(parent, text="Reports", padding=6)
-        frame.grid(row=2, column=0, sticky="nsew")
+        frame.grid(row=3, column=0, sticky="nsew")
+        self.frames["reports"] = frame
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
         self.report_tree = ttk.Treeview(
             frame, columns=("id", "when", "name", "detail"), show="headings",
-            height=7, selectmode="browse")
+            height=4, selectmode="browse")
         for column, title, width in (("id", "id", 130), ("when", "when", 145),
                                      ("name", "plan", 170),
                                      ("detail", "summary", 260)):
@@ -523,6 +598,10 @@ class PanelApp:
             side="left", padx=4)
         ttk.Button(row, text="Export CSV",
                    command=self.on_export_csv).pack(side="left")
+        ttk.Button(row, text="Browse\u2026",
+                   command=self.on_browse_report).pack(side="left", padx=4)
+        ttk.Button(row, text="Save graph\u2026",
+                   command=self.on_save_graph).pack(side="left")
         ttk.Separator(row, orient="vertical").pack(side="left", fill="y",
                                                    padx=8)
         self.controls["launch_z"] = ttk.Button(row, text="Launch Z (test)",
@@ -530,6 +609,7 @@ class PanelApp:
         self.controls["launch_z"].pack(side="left")
         ttk.Button(row, text="Focus Z", command=self.on_focus_z).pack(
             side="left", padx=4)
+        self.report_tree.bind("<<TreeviewSelect>>", self.on_select_report)
 
     # -- plan form ---------------------------------------------------
 
@@ -773,9 +853,12 @@ class PanelApp:
             report = message.get("report") or {}
             report_id = str(report.get("id") or "")
             self.report_cache[report_id] = report
+            self._set_graph_report(report)
             if self.pending_csv == report_id:
                 self.pending_csv = None
                 self._save_csv(report)
+            elif self.pending_graph == report_id:
+                self.pending_graph = None       # fetched only for the graph
             else:
                 self._show_report(report)
 
@@ -791,9 +874,23 @@ class PanelApp:
             var.set(values.get(key, "-"))
         previous = pm.phase(self._last_state)
         self._refresh_buttons(view["state"])
+        self._collect_live_sample(view["state"], previous)
         if view["state"] == "finished" and previous != "finished":
             self.on_refresh_reports()
         self._last_state = self.state
+
+    def _collect_live_sample(self, current, previous):
+        """Keep the running graph fed (and start a fresh one per run)."""
+        if current in ("starting", "warmup") and previous not in (
+                "starting", "warmup", "running", "paused"):
+            self.live_samples = []
+            self.graph_report = None
+        if current in ("warmup", "running", "paused"):
+            sample = pm.live_sample(self.state)
+            if sample is not None:
+                self.live_samples.append(sample)
+                del self.live_samples[:-1200]      # 20 min at 1 Hz
+            self._draw_graph()
 
     # -- reports -----------------------------------------------------
 
@@ -804,6 +901,71 @@ class PanelApp:
     def _selected_report_id(self):
         selection = self.report_tree.selection()
         return selection[0] if selection else ""
+
+    def _meta_for(self, report_id):
+        """Metadata of one report id (id, file, folder, …), possibly empty."""
+        for meta in self.reports or []:
+            if str(meta.get("id")) == str(report_id):
+                return meta
+        return {"id": report_id} if report_id else {}
+
+    def _selected_meta(self):
+        """Metadata of the selected report, if any."""
+        return self._meta_for(self._selected_report_id())
+
+    def on_select_report(self, _event=None):
+        """Plot the selected report; fetch it when it is not cached yet."""
+        report_id = self._selected_report_id()
+        if not report_id:
+            self._set_graph_report(None)
+            return
+        cached = self.report_cache.get(report_id)
+        if cached is not None:
+            self._set_graph_report(cached)
+            return
+        self.pending_graph = report_id
+        self._send(pm.report_payload(report_id), f"graph {report_id}")
+
+    def on_browse_report(self):
+        self._open_folder(self._selected_meta())
+
+    def _open_folder(self, meta):
+        """Open a run's folder in the OS file manager (Explorer on Windows)."""
+        folder = pm.report_folder(meta, ROOT)
+        if not folder.is_dir():
+            self.status_var.set(f"report folder not found here: {folder}")
+            return None
+        try:
+            if sys.platform.startswith("win"):
+                os.startfile(str(folder))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(folder)])
+            else:
+                subprocess.Popen(["xdg-open", str(folder)])
+        except (OSError, AttributeError) as exc:
+            self.status_var.set(f"could not open {folder}: {exc}")
+            return None
+        self.status_var.set(f"opened {folder}")
+        return folder
+
+    def on_save_graph(self):
+        """Save the graph on screen (selected report or the live run) as PNG."""
+        report = self.graph_report or {"id": "live", "samples":
+                                       list(self.live_samples), "events": []}
+        path = filedialog.asksaveasfilename(
+            parent=self.root, defaultextension=".png",
+            initialfile=f"{report.get('id') or 'live'}.png",
+            title="Save run graph",
+            filetypes=[("PNG", "*.png"), ("all files", "*.*")])
+        if not path:
+            return None
+        try:
+            pm.save_graph(report, path)
+        except (OSError, ValueError) as exc:
+            self.status_var.set(f"graph export failed: {exc}")
+            return None
+        self.status_var.set(f"graph saved: {path}")
+        return path
 
     def on_open_report(self):
         report_id = self._selected_report_id()
@@ -845,6 +1007,7 @@ class PanelApp:
         return path
 
     def _show_report(self, report):
+        self._set_graph_report(report)          # graph follows the opened report
         window = tk.Toplevel(self.root)
         window.title(f"Report {report.get('id', '?')}")
         window.geometry("820x600")
@@ -852,6 +1015,10 @@ class PanelApp:
         bar.pack(side="bottom", fill="x")
         ttk.Button(bar, text="Export CSV\u2026",
                    command=lambda: self._save_csv(report)).pack(side="left")
+        ttk.Button(bar, text="Browse folder\u2026",
+                   command=lambda: self._open_folder(
+                       self._meta_for(report.get("id")))).pack(side="left",
+                                                                padx=4)
         ttk.Button(bar, text="Close", command=window.destroy).pack(side="right")
         text = tk.Text(window, wrap="none", font=("Consolas", 9))
         text.pack(side="top", fill="both", expand=True)

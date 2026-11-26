@@ -4,6 +4,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from common import config as C
+from common import graph as graph_mod
 from common import pipeline as P
 from common import report as report_mod
 from common.net import lan_ip, quiet_handshake_errors
@@ -1167,6 +1168,11 @@ class TestRunner:
                                       self.events, environment,
                                       report_id=self.report_id)
             self.report_paths = report_mod.write(self.directory, report)
+            # WS4.2: the run's graph sits next to its report in the run folder.
+            try:
+                graph_mod.png(report, self.report_paths["png"])
+            except Exception as exc:          # a graph must never lose a run
+                print(f"[{time.strftime('%X')}] graph failed: {exc!r}")
             state["reports"] = report_mod.list_reports(self.directory)
             print(f"[{time.strftime('%X')}] test report: "
                   f"{self.report_paths['json']}")

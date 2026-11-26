@@ -1144,5 +1144,37 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps
     "window looks cut off" row was added to Common problems.
   - Gate: 160 tests OK, selftest hash unchanged, check_plans 18/18. Not pushed yet.
 
+[2026-11-26 | from Y / home PC — WS4.2: run graphs + one folder per run]
+  - Layout: Y now writes logs/reports/<id>/ with <id>.json, <id>.csv AND <id>.png. Reports before
+    this change (flat logs/reports/<id>.json, 43 of them) still load: common/report.iter_reports()
+    globs both, list_reports() adds "folder" to the metadata, load() tries the run folder first.
+    compare_reports.py --ids and tools/report_peek.py use the same resolver (folder, file or bare
+    id all work).
+  - common/graph.py (new, no new dependency): scale() = pure geometry (2 panels: e2e/RTT/delay in
+    ms, X/Y/Z fps, shared time axis with readable ticks, timeline events as dashed markers,
+    axis tops rounded to 1/1.5/2/2.5/3/4/5/6/8/10 x 10^n); png() draws that geometry with Pillow.
+    Y renders the PNG right after the report (a graph failure is logged, never loses a run).
+  - Panel: new "Graph" frame between Live metrics and Reports (canvas, draws the live run from
+    the 1 Hz state pushes and switches to the selected report, which it fetches automatically);
+    Reports tree is now 4 rows (was 7) so both fit in 1200x900; new Browse... (Explorer via
+    os.startfile, xdg-open/open elsewhere) and Save graph... buttons, plus Browse folder... in
+    the JSON viewer. Right column rows: Run 0, metrics 1, graph 2, reports 3 (weight).
+  - tools/panel_model.py: live_sample(), graph_caption(), report_folder(), report_png(),
+    save_graph(), graph_geometry() - all pure and unit-tested.
+  - Tests: 177 (17 new). tests/test_graph.py covers series/scale/nice ticks/events/PNG size and an
+    empty report; test_report.py covers the folder write, nested+legacy listing and loading;
+    test_panel_model.py covers live_sample, captions, folder/PNG paths and the PNG writer;
+    test_panel_smoke.py covers the canvas (live and report) and the frame layout (graph directly
+    above reports).
+  - Live check (isolated 8010-8012, 8 s all_cloud smoke): report 20261126-154658 ->
+    logs/reports/20261126-154658/ with .csv 4 KB, .json 21 KB, .png 12 KB; report_peek prints the
+    graph path; compare_reports.py picked the nested report next to the legacy flat ones.
+  - Screenshots checked: PNG (heading/graph/legend) and the panel at 1200x900 (graph 220 px,
+    reports 4 rows, all buttons visible).
+  - Docs: README (Output & Logs, reports, WS4.2), docs/test-panel.md (Graph frame, Browse, folder
+    layout, 3 new troubleshooting rows, file list), commands.md (report_peek by folder/id).
+  - Gate: 177 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans
+    18/18. Not pushed yet.
+
 END OF SYNC
 

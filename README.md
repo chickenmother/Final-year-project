@@ -473,7 +473,8 @@ Y sends a safe overlay with the test start (`player.max_hp=1000`, `obstacle_dama
 on Y disables the overlay when a run is supposed to end in a game over. Z logs the effective
 values as `test-safe config: hp=…, …`.
 
-Y writes `logs/reports/<id>.json` and `.csv`: date/time, plan, environment, applied events,
+Y writes `logs/reports/<id>/<id>.json`, `.csv` and `.png` (one folder per run — see
+[Reports](#reports)): date/time, plan, environment, applied events,
 5 Hz samples (mode, RTT, injected delay, e2e, X/Y/Z FPS, decode/encode when available) and
 p50/p90/p99/max summaries. Paused samples are excluded from the summaries. The CLI prints the
 summary when the run finishes; the raw per-frame logs remain in `logs/log_x/y/z.csv`.
@@ -687,6 +688,13 @@ state upload.
 
 ### WS4.2 — comparison report (tooling implemented)
 
+Each run is stored as a folder — `logs/reports/<id>/` with the report `.json`, its `.csv` and a
+graph `.png` — and the panel shows that graph above the report list (**Graph** frame: e2e / RTT /
+delay, X/Y/Z fps, timeline events as markers). Selecting a report plots it; **Browse…** opens the
+run folder in Explorer; **Save graph…** writes the PNG anywhere. The graph is drawn from
+`common/graph.scale()` and rendered by Pillow, so no new dependency is involved and the live canvas
+and the saved PNG are the same picture.
+
 `tools/compare_reports.py` + `common/compare.py` build the cross-pattern table straight from Y's
 reports: it picks the newest report per placement (optionally filtered by workload), prints
 markdown, and writes `.md`/`.csv`. It adds the Δ against a baseline and shows the tier that
@@ -808,7 +816,9 @@ Otherwise Y may sit in fallback permanently or flap. The same applies to
 ## Output & Logs
 
 All three tiers write into **`logs/`** (git-ignored except `.gitkeep`); files are truncated on each
-start. `logs/reports/` holds test reports; `logs/raw/` holds archived historical logs.
+start. `logs/reports/<id>/` holds one folder per test run (report `.json`, `.csv` and the graph
+`.png`; older flat `logs/reports/<id>.json` files still load); `logs/raw/` holds archived
+historical logs.
 
 `logs/log_x.csv` — written by Cloud X for every rendered frame:
 
@@ -851,8 +861,9 @@ Use only `first=1` rows for latency statistics; repeats for the same input would
 `e2e_ms` sent to Y and shown on the dashboard is updated only on `first=1` frames. Y flushes on
 every sample; Z flushes every 30 frames.
 
-Test reports (`logs/reports/<id>.json` + `.csv`) contain the plan, environment, events, 5 Hz
-samples and the p50/p90/p99/max summary; see [docs/test-panel.md](docs/test-panel.md).
+Test reports (`logs/reports/<id>/` with `.json` + `.csv` + the graph `.png`) contain the plan,
+environment, events, 5 Hz samples and the p50/p90/p99/max summary; see
+[docs/test-panel.md](docs/test-panel.md).
 
 ---
 
@@ -888,7 +899,7 @@ version lines too: a different Python version is the most likely reason for a mi
 
 Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config clamping,
 snapshot/restore determinism, test-plan validation/timeline, report writing, the panel model and
-the WS3.5 placement/chain model (160 tests). `tools/check_plans.py` loads and validates every
+the WS3.5 placement/chain model (177 tests). `tools/check_plans.py` loads and validates every
 bundled plan, so a plan-schema change cannot silently break `tools/plans/*.json`.
 
 ### Test runner

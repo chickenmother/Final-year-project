@@ -105,6 +105,60 @@ class PlanEditingTests(unittest.TestCase):
         self.assertTrue(line.startswith("⚠ "))
         self.assertIn("did not confirm chain support", line)
 
+    def test_graph_caption_and_report_folders(self):
+        self.assertEqual(pm.graph_caption(None, live=True), "live (no run yet)")
+        self.assertEqual(pm.graph_caption(None), "-")
+        report = {"id": "20261126-151214",
+                  "plan": {"name": "split", "placement": "custom"},
+                  "summary": {"e2e": {"n": 10, "p50": 15.1}}}
+        caption = pm.graph_caption(report)
+        self.assertIn("20261126-151214", caption)
+        self.assertIn("split", caption)
+        self.assertIn("custom", caption)
+        self.assertIn("15.1", caption)
+        # a per-run folder wins over the flat file path
+        root = Path(r"C:\repo")
+        self.assertEqual(pm.report_folder(
+            {"folder": str(root / "logs" / "reports" / "20261126-151214"),
+             "file": "ignored"}, root),
+            root / "logs" / "reports" / "20261126-151214")
+        self.assertEqual(pm.report_folder(
+            {"file": str(root / "logs" / "reports" / "20261119-171500.json")},
+            root), root / "logs" / "reports")
+        self.assertEqual(pm.report_folder({}, root), root / "logs" / "reports")
+        self.assertEqual(
+            pm.report_png({"id": "20261126-151214",
+                           "folder": str(root / "run")}, root),
+            root / "run" / "20261126-151214.png")
+
+    def test_live_sample_reads_a_state_push(self):
+        idle = {"test": {"state": "idle"}}
+        self.assertIsNone(pm.live_sample(idle))
+        self.assertIsNone(pm.live_sample({"test": {"state": "finished"}}))
+        state = {"test": {"state": "running", "elapsed_s": 5.5},
+                 "e2e": 12.0, "rtt": 4.0, "delay_ms": 100, "rtt_zy": 1.5,
+                 "x_fps": 60.0, "y_fps": 59.0, "mode": "Y",
+                 "z_stats": {"fps": 58.5}}
+        sample = pm.live_sample(state)
+        self.assertEqual(sample["t"], 5.5)
+        self.assertEqual((sample["e2e"], sample["rtt"], sample["delay"]),
+                         (12.0, 4.0, 100.0))
+        self.assertEqual(sample["z_fps"], 58.5)
+        self.assertEqual(sample["mode"], "Y")
+        geometry = pm.graph_geometry([sample, dict(sample, t=6.5)],
+                                     300, 160)
+        self.assertFalse(geometry["empty"])
+
+    def test_save_graph_writes_a_png(self):
+        report = {"id": "live", "samples": [{"t": 0, "e2e": 10},
+                                            {"t": 1, "e2e": 20}],
+                  "events": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pm.save_graph(report, Path(tmp) / "graph.png",
+                                 width=320, height=180)
+            self.assertTrue(Path(path).is_file())
+            self.assertEqual(Path(path).read_bytes()[:4], b"\x89PNG")
+
     def test_chain_summary_and_titles(self):
         self.assertIn("legacy", pm.chain_summary({}))
         summary = pm.chain_summary(pm.preset_tasks("offload_ab"))

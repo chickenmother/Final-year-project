@@ -55,14 +55,45 @@ class PanelSmokeTests(unittest.TestCase):
             root.update()
             rows = {name: int(frame.grid_info()["row"])
                     for name, frame in app.frames.items()}
-            self.assertEqual(set(rows), {"plan", "tasks", "events", "timeline"})
-            # one frame per grid row: sharing a row stacks them on top of
-            # each other (that is how the placement grid disappeared)
-            self.assertEqual(len(set(rows.values())), len(rows), rows)
-            self.assertEqual(rows["plan"], 0)
-            self.assertEqual(rows["tasks"] + 1, rows["events"])
+            self.assertEqual(set(rows), {"plan", "tasks", "events", "timeline",
+                                         "graph", "reports"})
+            # left column: one frame per grid row (sharing a row stacks them,
+            # which is how the placement grid disappeared)
+            left = [rows[name] for name in
+                    ("plan", "tasks", "events", "timeline")]
+            self.assertEqual(len(set(left)), len(left), rows)
+            self.assertEqual(left[0], 0)
+            self.assertEqual(left[1] + 1, left[2])
+            # right column: the graph sits directly above the report list
+            self.assertEqual(rows["graph"] + 1, rows["reports"])
             # the placement frame needs real height to show five rows + label
             self.assertGreater(app.frames["tasks"].winfo_reqheight(), 40)
+        finally:
+            app.on_close()
+
+    def test_graph_canvas_draws_live_and_report(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:      # no display / Tcl without Tk
+            self.skipTest(f"no Tk display: {exc}")
+        root.withdraw()
+        app = test_panel.PanelApp(root, uri="ws://127.0.0.1:9", plan=None)
+        try:
+            root.update()
+            self.assertTrue(hasattr(app, "canvas"))
+            app._draw_graph()                   # nothing plotted yet
+            self.assertIn("live", app.graph_var.get())
+            report = {"id": "20261126-151214",
+                      "samples": [{"t": 0, "e2e": 10.0, "rtt": 2.0},
+                                  {"t": 1, "e2e": 25.0, "rtt": 3.0}],
+                      "events": [{"at_s": 0.5, "kind": "delay", "value": 60}],
+                      "plan": {"name": "demo"},
+                      "summary": {"e2e": {"n": 2, "p50": 17.5}}}
+            app._set_graph_report(report)
+            self.assertIn("20261126-151214", app.graph_var.get())
+            self.assertGreater(len(app.canvas.find_all()), 0)
+            app._set_graph_report(None)         # back to the live view
+            self.assertIn("live", app.graph_var.get())
         finally:
             app.on_close()
 

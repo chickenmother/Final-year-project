@@ -447,6 +447,85 @@ def chain_description(tasks):
     return describe_chain(tasks) if tasks else describe_placement({})
 
 
+# -- graph + report folders (WS4.2) -------------------------------------
+
+def live_sample(state):
+    """One graph sample from Y's state push (same keys as a report sample).
+
+    Returns ``None`` outside a run, so the panel only plots real measurements.
+    """
+    view = progress(state or {})
+    if view["state"] not in ("warmup", "running", "paused"):
+        return None
+    state = state or {}
+    z_stats = state.get("z_stats") or {}
+    return {
+        "t": round(_number(view.get("elapsed_s")), 2),
+        "e2e": _number(state.get("e2e")),
+        "rtt": _number(state.get("rtt")),
+        "delay": _number(state.get("delay_ms")),
+        "rtt_zy": _number(state.get("rtt_zy")),
+        "x_fps": _number(state.get("x_fps")),
+        "y_fps": _number(state.get("y_fps")),
+        "z_fps": _number(z_stats.get("fps")),
+        "mode": state.get("mode") or "",
+        "paused": bool(state.get("paused")),
+    }
+
+
+def graph_caption(report, live=False):
+    """One-line caption above the graph: ``<id> · <plan> · <summary>``."""
+    if not report:
+        return "live (no run yet)" if live else "-"
+    plan = report.get("plan") or {}
+    parts = [str(report.get("id") or "live")]
+    name = plan.get("name") or report.get("name")
+    if name:
+        parts.append(str(name))
+    if plan.get("placement"):
+        parts.append(str(plan["placement"]))
+    summary = summary_line(report.get("summary"))
+    if summary and summary != "-":
+        parts.append(summary)
+    return " · ".join(parts)
+
+
+def report_folder(report_or_meta, root):
+    """Local folder holding a report: per-run folder, else the report dir.
+
+    Falls back to ``<root>/logs/reports`` when the metadata carries no path, so
+    **Browse** always has something to open.
+    """
+    meta = report_or_meta or {}
+    for key in ("folder", "file"):
+        value = meta.get(key)
+        if value:
+            path = Path(value)
+            return path if key == "folder" else path.parent
+    return Path(root) / "logs" / "reports"
+
+
+def report_png(report_or_meta, root):
+    """Path of the run graph PNG next to a report (whether or not it exists)."""
+    meta = report_or_meta or {}
+    report_id = str(meta.get("id") or meta.get("file") or "graph")
+    return report_folder(meta, root) / f"{Path(report_id).stem}.png"
+
+
+def save_graph(report, path, width=900, height=430):
+    """Write a report's graph to ``path`` (thin wrapper over common.graph)."""
+    from common import graph
+
+    return graph.png(report, Path(path), width=width, height=height)
+
+
+def graph_geometry(samples, width, height, events=None):
+    """Geometry for the panel's Canvas (shared with the PNG renderer)."""
+    from common import graph
+
+    return graph.scale(samples, width, height, events)
+
+
 
 def parse_message(raw):
     """Classify one dashboard frame; ``None`` for frames the panel ignores.
