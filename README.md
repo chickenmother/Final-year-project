@@ -648,6 +648,14 @@ independently, so all 32 A–E assignments are expressible; the presets stay as 
   the longest local run of stages and forwards at a crossing. `game/simulation.py` now splits
   `step_ab` into `step_a` (input/physics/contacts/shooting) and `step_b` (bot AI, bullets), with
   tests proving `step_a`+`step_b` = `step_ab` = the original fused tick.
+- **Flow control** (`common/pipeline.FlowGate`): one tick in flight. Y does not start a chain tick
+  while the previous round trip is outstanding, so X's returning snapshot can never overwrite a
+  newer Y state — without the gate the game clock *went backwards* in 207 of 882 samples of a
+  two-crossing run. The permit is released when the tick returns, or expires after
+  `max(0.5 s, 4×RTT)` (`FYP_CHAIN_TIMEOUT` overrides) with a stall counted and one warning, so a
+  dead X cannot freeze Y. The honest consequence: **a chain runs at 1/(round trip) ticks per
+  second** — a 200 ms RTT with two crossings gives ~4.7 tick/s, not 60. The report records
+  `ticks_per_s`, `tick_backwards` (must be 0) and `chain_timeouts`.
 - **Channels**: crossings carry JSON state (~7-8 KB/tick at medium) — or, when D and E are split,
   **rendered pixels**: JPEG at the renderer's quality (~88 KB/frame at 1280x720) or RGBA with
   `FYP_PIXELS_RAW=1` (~2.8 MB/frame, opt-in). Stalls are counted, never fatal.
@@ -685,6 +693,11 @@ Local matrix (isolated ports 8010-8012, 1280x720 H.264, loopback so RTT ≈ 0):
 The pixels split is what WS3.5 adds to the study: the same pipeline with D and E on different
 tiers pays the frame transfer (JPEG ~15 ms, raw ~120 MB/s and a frame-rate drop) instead of the
 state upload.
+
+The chain rows above were measured before the flow-control gate, so their e2e p90s include the
+rollback artefact. Re-measured with the gate (`A/D/E on Y`, B/C on X, heavy, 2 crossings):
+0 ms → e2e p50 22.8 ms / p90 26.1 ms at 60 tick/s, **0 backwards**; 200 ms injected →
+p50 191.7 ms / p90 220.1 ms at 4.7 tick/s (≈ 1/round trip). Report `20261126-163635`.
 
 ### WS4.2 — comparison report (tooling implemented)
 
@@ -898,9 +911,11 @@ version lines too: a different Python version is the most likely reason for a mi
 ```
 
 Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config clamping,
-snapshot/restore determinism, test-plan validation/timeline, report writing, the panel model and
-the WS3.5 placement/chain model (177 tests). `tools/check_plans.py` loads and validates every
-bundled plan, so a plan-schema change cannot silently break `tools/plans/*.json`.
+snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
+report writing and per-run folders, the graph geometry, the panel model and the WS3.5
+placement/chain model with its flow-control gate (190 tests). `tools/check_plans.py` loads and
+validates every bundled plan, so a plan-schema change cannot silently break
+`tools/plans/*.json`.
 
 ### Test runner
 

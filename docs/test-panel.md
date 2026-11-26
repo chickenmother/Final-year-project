@@ -72,7 +72,11 @@ A plan is plain JSON. The full example lives in
 Event kinds:
 
 - **delay** — sets the injected X↔Y RTT (`0–400 ms`). Holds until the next delay
-  event or `hold_s`.
+  event or `hold_s`. Several delay events form a sequence (each window ends where the
+  next one starts), but their **windows may not overlap**: a delay starting inside a
+  previous window is rejected on Apply/Preview with a message naming both windows
+  (`delay 200 ms at 120 s starts inside the window 50 → 150 s`). Leave `hold_s` empty
+  for “until the next event or the end of the run”.
 - **mode** — temporarily overrides Y’s RTT auto-switch; reverts to the plan’s
   `mode` after `hold_s`.
 - **pause** — freezes the game/clock for `hold_s`; paused samples are excluded
@@ -289,9 +293,12 @@ Notes:
    Fields: name, warm-up, duration, seed, workload, mode (legacy whole-pipeline), video preset,
    input pattern, placement (task table). The default is a blank 5+60 s light plan.
 5. Timeline events: *at s* + *kind* (`delay`/`mode`/`pattern`/`pause`) + *value* + *hold s* →
-   **Add**; select a row → **Remove**. The **Timeline** panel shows the resulting bars.
+   **Add**; select a row → **Remove**. The list shows each event's **hold** and its resulting
+   **window** (`50 s` and `50 → 100 s`; `50 → end` when the hold is empty), so you can see how
+   long a delay stays applied. The **Timeline** panel shows the resulting bars.
    `delay` = injected X↔Y ms, `mode` = temporary tier override, `pattern` = Z input,
-   `pause` = freeze the clock (paused samples are excluded from the summary).
+   `pause` = freeze the clock (paused samples are excluded from the summary). Overlapping delay
+   windows are rejected when you Apply or Preview.
 6. **Preview** asks Y to validate the plan without starting; **Save as…** writes it under
    `tools/plans/`. Invalid values pop a *Plan error* dialog and appear in the status bar.
 

@@ -4,7 +4,7 @@ Last updated : 2026-11-26 (from Y / home PC)
 
 Repo   : https://github.com/chickenmother/Final-year-project.git
 Branch : dev   (feature/ws3.5-free-placement fast-forwarded into it; main = PR #1)
-HEAD   : WS3.5 free placement + docs truth pass + build stamps
+HEAD   : WS3.5 free placement + docs truth pass + build stamps + flow control + WS4.2 graphs
          (home Y/Z; lab X at cda0f52 (WS1.2) until it pulls;
           WS1.3 + WS2.x + WS3.x + WS3.5 + WS4.2 tooling; tag v0.4-ws2.2)
 
@@ -1175,6 +1175,37 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps
     layout, 3 new troubleshooting rows, file list), commands.md (report_peek by folder/id).
   - Gate: 177 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans
     18/18. Not pushed yet.
+
+[2026-11-26 | from Y / home PC — WS3.5 flow control + panel event fixes]
+  - BUG FOUND IN A REAL RUN (user's 20261126-161611, A=Y B=X C=X D=Y E=Y, heavy, 200 ms at
+    50 s): the game tick went BACKWARDS in 207 of 882 samples. chain_tick() fired every 16.7 ms
+    without waiting for the previous round trip, so X's returning snapshot was restored over a
+    newer Y state. Baseline 0-delay numbers were therefore fake (16.5 tick/s, e2e p90 701 ms).
+  - Fix: common/pipeline.FlowGate - one chain tick in flight. begin() refuses while a trip is
+    outstanding (the tick is skipped, Y never steps A ahead of it), done() releases on the
+    return, expire() times out at max(0.5 s, 4xRTT) and counts a chain_timeout with a
+    rate-limited warning so a dead X cannot freeze Y. FYP_CHAIN_TIMEOUT overrides. Reset on
+    every on_game_start. Report gains ticks_per_s, tick_backwards, chain_timeouts.
+  - Consequence to expect: with one tick in flight a chain runs at 1/(round trip) tick/s. That is
+    honest, not a regression - the old 16.5 tick/s was rollback artefact. A WAN chain therefore
+    needs a short RTT budget or tick batching (FYP_CHAIN_BATCH, NOT implemented - next step).
+  - Live re-run of the user's configuration (20261126-163635, A/D/E on Y, B/C on X, heavy,
+    200 ms at 8 s for 8 s): 0 backwards in 98 pairs; 0-8 s = 60.0 tick/s e2e p50 22.8 / p90 26.1;
+    8-16 s = 4.7 tick/s e2e p50 191.7 / p90 220.1 (1/round trip); 16 s+ recovers to 56 tick/s.
+    Report folder has json+csv+png.
+  - Panel events: "Remove" was 1 px wide (packed off-screen at the end of the row) - the entry
+    row is now a 2-row grid. Event list gains hold + window columns (50 s, 50 -> 100 s, or
+    "50 s -> end"); hold_label()/window_label() in panel_model. Overlapping delay windows are
+    rejected by TestPlan.validate() with a message naming both windows. PlanEvent.label() is
+    unchanged so reports/CSV text and existing tests do not churn.
+  - Tests: 190 (13 new): FlowGate start/skip/complete/timeout/reset, tick stats, hold/window
+    labels, overlap rejection + allowed sequential delays, event columns, no-squeezed-control
+    layout check. Gate: 190 OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged,
+    check_plans 18/18.
+  - Docs: README (WS3.5 flow-control bullet + a "measured before/after the gate" note under the
+    matrix), docs/test-panel.md (event hold/window, overlap rule, walkthrough step), roadmap
+    (three new progress rows + next-step note), context.md.
+  - Not pushed yet.
 
 END OF SYNC
 

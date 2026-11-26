@@ -31,7 +31,18 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 177 tests; `tools/check_plans.py` loads all 18 plans.
+  without confirming chain support. 190 tests; `tools/check_plans.py` loads all 18 plans.
+- WS3.5 flow control shipped: `common/pipeline.FlowGate` keeps one chain tick in flight, so X's
+  returning snapshot can no longer roll Y's game clock back (207/882 backwards samples before the
+  fix). Reports carry `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`
+  overrides the default `max(0.5 s, 4×RTT)`. A chain therefore runs at 1/(round trip) tick/s —
+  `20261126-163635` measured 60 tick/s at 0 ms and 4.7 tick/s at 200 ms with 0 backwards.
+- Panel event list now shows each event's `hold` and `window`, `Remove` is visible (it was packed
+  off-screen at 1 px), and overlapping delay windows are rejected on Apply/Preview.
+- WS4.2 per-run folders + graph shipped: `logs/reports/<id>/` holds `<id>.json`, `<id>.csv` and
+  `<id>.png`; `common/graph.py` produces the geometry (shared by the panel canvas and the PNG);
+  the panel has a **Graph** frame above the (4-row) Reports list plus **Browse…** (Explorer) and
+  **Save graph…**. Legacy flat reports stay readable.
 - Lab X pulled to `cda0f52` (WS1.2) and needs a pull for WS2.3/WS3.x/WS3.5; those E2Es used a
   local X. No X/Y/Z left running (the E2E tiers were stopped). One Y and one Z at a time.
 - WS1.3 complete: `20261123-153034`. WS2.2: `20261123-161423`. WS2.3: `20261123-164025`.

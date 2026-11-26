@@ -80,7 +80,13 @@ Adjust the sequence to the FYP deadline.
   The JPEG D→E hop costs ~15 ms of e2e at 1280x720/60 (88 KB per frame); raw costs
   ~120 MB/s and drops Z to ~47 fps without a stall or an IDR loop, because the sender
   declares its stride so Z never mistakes a gap for a lost packet.
-- Validation gate: 177 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
+
+  The chain rows above predate the flow-control gate (`common/pipeline.FlowGate`, one tick in
+  flight). Re-measured with it (`A/D/E on Y`, B/C on X, heavy, 2 crossings, `20261126-163635`):
+  0 ms → e2e p50 22.8 / p90 26.1 ms at 60 tick/s and **0 backwards**; 200 ms → p50 191.7 /
+  p90 220.1 ms at 4.7 tick/s, i.e. 1/round trip. Before the gate the same run reported 207 of 882
+  samples with the game tick going backwards and a fake 16.5 tick/s.
+- Validation gate: 190 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
 
 ## Current progress
 
@@ -104,6 +110,9 @@ Adjust the sequence to the FYP deadline.
 | WS3.5 Free placement (F1) | Done | `Chain`/`resolve_chain`/`describe_chain`, `placement: custom` + `placement_tasks`, panel A-E rows, L pinned |
 | WS3.5 Chain executor (F2) | Done | `common/pipeline.py` routing + wire format, `step_a`/`step_b`, Y/X generic executors, pixels channel (JPEG/raw), stride declaration |
 | WS3.5 Reporting + build guard | Done | `pipeline.report_fields` (every report has `crossings`/`stalls`, 0 on presets), `Y_BUILD`/`X_BUILD` stamps, `chain_warning` + panel `⚠` |
+| WS3.5 Flow control | Done | `pipeline.FlowGate` one tick in flight; report `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`; live run `20261126-163635` shows 0 backwards |
+| WS3.5 Panel events | Done | event list shows `hold` + `window`; `Remove` visible (pack→grid); overlapping delay windows rejected on Apply/Preview |
+| WS4.2 Per-run folders + graph | Done | `logs/reports/<id>/` with json/csv/png; `common/graph.py` geometry + Pillow PNG; panel **Graph** frame above Reports; **Browse…** in Explorer |
 | WS4.1 Local/lab validation | Ongoing | repeatable runs; duplicate-process hygiene |
 | WS4.2 Comparison report | Tooling done | `common/compare.py` + `tools/compare_reports.py`; 9 tests; local table generated; WAN runs pending |
 | WS4.3 Docs/archive | Ongoing | this roadmap; README/AGENTS/sync |
@@ -126,7 +135,10 @@ first-frame e2e ~13.1 ms, decode ~3.9 ms; intra-refresh max frame ~17 KB.
    run the three patterns over the real WAN, then
    `tools/compare_reports.py --workload medium --out logs\reports\comparison_wan.md`.
 3. Repeat the WS3.5 chain matrix over the WAN (the two-tier hops are where the crossings cost real
-   RTT) and fold the chain columns into the comparison tool (F3, optional).
+   RTT) and fold the chain columns into the comparison tool (F3, optional). Note the flow-control
+   consequence: with one tick in flight a chain runs at 1/(round trip) ticks per second, so a WAN
+   chain needs either a short RTT budget or tick batching (`FYP_CHAIN_BATCH`, not implemented yet)
+   to keep game time near real time.
 4. Fine tuning after the WAN runs (the user's call), then WS4.3: fold the WAN table into the
    README/docs, merge `dev` → `main` and tag the release (`v0.5-ws3.5` or later).
 
