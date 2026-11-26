@@ -262,6 +262,8 @@ Notes:
    Top-right should read `connected ws://<ip>:8002`; the status bar says
    *connected to Y (panel hello accepted)*. If it says `offline`, Y is not up / 8002 is blocked —
    the panel retries every 2 s (`Connect` / `Disconnect` force it).
+   The window opens at 1200×900 (shrunk to the screen on a smaller display) and cannot go below
+   1200×680 — that is the smallest size at which the *Task placement* grid keeps its labels.
 
 **Choose the plan**
 
@@ -329,6 +331,7 @@ Notes:
 | Start stays greyed | a test is already active — Pause/Terminate first |
 | Leaderboard says Y closed the link | Y is older than `bd9a1f5`; pull `dev` and restart |
 | chain line shows `⚠ Cloud X (…) did not confirm chain support` | X is older than WS3.5 — pull `dev` on X and restart it, then re-apply the placement |
+| Window looks cut off / a frame is missing | it will not shrink below 1200×680 (the size the placement grid needs); on a smaller screen scroll is not supported, so use a 1280-wide-or-better display |
 
 ## WS2.3 — X runtime video/stats/stop
 

@@ -43,6 +43,29 @@ class PanelSmokeTests(unittest.TestCase):
     def test_focus_window_is_safe(self):
         self.assertIn(test_panel.focus_window("no-such-window-title"), (True, False))
 
+    def test_left_column_frames_do_not_overlap(self):
+        """The Task placement grid must not hide under another frame (WS3.5)."""
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:      # no display / Tcl without Tk
+            self.skipTest(f"no Tk display: {exc}")
+        root.withdraw()
+        app = test_panel.PanelApp(root, uri="ws://127.0.0.1:9", plan=None)
+        try:
+            root.update()
+            rows = {name: int(frame.grid_info()["row"])
+                    for name, frame in app.frames.items()}
+            self.assertEqual(set(rows), {"plan", "tasks", "events", "timeline"})
+            # one frame per grid row: sharing a row stacks them on top of
+            # each other (that is how the placement grid disappeared)
+            self.assertEqual(len(set(rows.values())), len(rows), rows)
+            self.assertEqual(rows["plan"], 0)
+            self.assertEqual(rows["tasks"] + 1, rows["events"])
+            # the placement frame needs real height to show five rows + label
+            self.assertGreater(app.frames["tasks"].winfo_reqheight(), 40)
+        finally:
+            app.on_close()
+
     def test_task_rows_follow_preset_and_custom(self):
         try:
             root = tk.Tk()

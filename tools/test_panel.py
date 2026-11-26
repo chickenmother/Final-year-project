@@ -162,6 +162,7 @@ class PanelApp:
         self.event_vars = {}
         self.metric_vars = {}
         self.controls = {}
+        self.frames = {}                # named LabelFrames, for layout checks
         self._build()
         self._load_plan_into_form(self.plan)
         self._refresh_plan_views()
@@ -174,8 +175,14 @@ class PanelApp:
 
     def _build(self):
         self.root.title("FYP test control panel (WS2.2)")
-        self.root.geometry("1200x860")
-        self.root.minsize(980, 700)
+        # Fit smaller laptops: shrink the default window to the screen, and keep
+        # the minimum low enough that the 2-row button block still fits.
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        self.root.geometry(f"{min(1200, screen_w - 80)}x{min(900, screen_h - 100)}")
+        # 1200 px is the width where the 3-across placement grid keeps its
+        # labels intact (measured; narrower squeezes "A simulation").
+        self.root.minsize(1200, 680)
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(1, weight=1)
         self._build_topbar()
@@ -187,7 +194,7 @@ class PanelApp:
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         left.columnconfigure(0, weight=1)
-        left.rowconfigure(2, weight=1)
+        left.rowconfigure(2, weight=1)          # Timeline events grows
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
         right.columnconfigure(0, weight=1)
@@ -227,6 +234,7 @@ class PanelApp:
     def _build_plan_frame(self, parent):
         frame = ttk.LabelFrame(parent, text="Plan", padding=6)
         frame.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        self.frames["plan"] = frame
         frame.columnconfigure(1, weight=1)
         frame.columnconfigure(3, weight=1)
 
@@ -262,34 +270,48 @@ class PanelApp:
 
         buttons = ttk.Frame(frame)
         buttons.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(4, 0))
+        for column in range(3):
+            buttons.columnconfigure(column, weight=1)
         self.controls["apply"] = ttk.Button(buttons, text="Apply",
                                             command=self.on_apply)
-        self.controls["apply"].pack(side="left")
-        ttk.Button(buttons, text="Load\u2026",
-                   command=self.on_load).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Save as\u2026",
-                   command=self.on_save).pack(side="left")
+        self.controls["apply"].grid(row=0, column=0, sticky="ew")
+        ttk.Button(buttons, text="Load\u2026", command=self.on_load).grid(
+            row=0, column=1, sticky="ew", padx=2)
+        ttk.Button(buttons, text="Save as\u2026", command=self.on_save).grid(
+            row=0, column=2, sticky="ew")
         self.controls["preview"] = ttk.Button(buttons, text="Preview",
                                               command=self.on_preview)
-        self.controls["preview"].pack(side="left", padx=4)
+        self.controls["preview"].grid(row=1, column=0, sticky="ew",
+                                      pady=(2, 0))
         self.controls["apply_video"] = ttk.Button(
             buttons, text="Apply video to X", command=self.on_apply_video)
-        self.controls["apply_video"].pack(side="left")
+        self.controls["apply_video"].grid(row=1, column=1, sticky="ew",
+                                          padx=2, pady=(2, 0))
         self.controls["apply_placement"] = ttk.Button(
             buttons, text="Apply placement", command=self.on_apply_placement)
-        self.controls["apply_placement"].pack(side="left", padx=4)
+        self.controls["apply_placement"].grid(row=1, column=2, sticky="ew",
+                                              pady=(2, 0))
         files = [path.name for path in pm.plan_files(PLAN_DIR)]
-        self.plan_picker = ttk.Combobox(buttons, textvariable=self.plan_file_var,
-                                        values=files, width=22,
+        # The picker gets its own row: packed on the buttons' row it collapsed
+        # to zero width once the window was narrower than ~1150 px.
+        bundled = ttk.Frame(frame)
+        bundled.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(4, 0))
+        bundled.columnconfigure(1, weight=1)
+        ttk.Label(bundled, text="bundled:").grid(row=0, column=0, sticky="e",
+                                                 padx=(0, 4))
+        self.plan_picker = ttk.Combobox(bundled, textvariable=self.plan_file_var,
+                                        values=files, width=26,
                                         state="readonly")
-        self.plan_picker.pack(side="right")
+        self.plan_picker.grid(row=0, column=1, sticky="ew")
         self.plan_picker.bind("<<ComboboxSelected>>", self.on_pick_plan)
-        ttk.Label(buttons, text="bundled:").pack(side="right", padx=(0, 4))
 
     def _build_tasks_frame(self, parent):
         """WS3.5: per-stage placement rows (A-E + L) with a cost label."""
         frame = ttk.LabelFrame(parent, text="Task placement (X / Y)", padding=6)
+        # row 1: below the Plan frame and above Timeline events (row 2).  The
+        # two used to share row 1, which hid this grid under the events tree.
         frame.grid(row=1, column=0, sticky="ew", pady=(0, 6))
+        self.frames["tasks"] = frame
         for column in range(4):
             frame.columnconfigure(column, weight=1)
         self.task_vars = {}
@@ -360,7 +382,8 @@ class PanelApp:
 
     def _build_events_frame(self, parent):
         frame = ttk.LabelFrame(parent, text="Timeline events", padding=6)
-        frame.grid(row=1, column=0, sticky="nsew", pady=(0, 6))
+        frame.grid(row=2, column=0, sticky="nsew", pady=(0, 6))
+        self.frames["events"] = frame
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
         self.event_tree = ttk.Treeview(frame, columns=("at", "kind", "label"),
@@ -401,7 +424,8 @@ class PanelApp:
 
     def _build_timeline_frame(self, parent):
         frame = ttk.LabelFrame(parent, text="Timeline", padding=6)
-        frame.grid(row=2, column=0, sticky="ew")
+        frame.grid(row=3, column=0, sticky="ew")
+        self.frames["timeline"] = frame
         frame.columnconfigure(0, weight=1)
         self.timeline = tk.Text(frame, height=7, wrap="none",
                                 font=("Consolas", 9))

@@ -1118,5 +1118,31 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps
     "custom chain A/C/D/E on X, B on Y - 2 crossing(s) (state), stream from X", X tasks
     A, C, D, E, L (build ws3.5), e2e p50 15.1 / p90 16.7, crossings 2, stalls 0.
 
+[2026-11-26 | from Y / home PC — WS3.5 panel: the placement grid was invisible]
+  - User report: "after I launch the panel, I cannot see the grid."
+  - Cause: _build_tasks_frame() and _build_events_frame() BOTH gridded into
+    left(row=1, column=0). Tk stacks same-cell widgets, so the Timeline-events frame was drawn
+    on top of the Task placement frame - the A-E rows had never been visible since F1 (the smoke
+    test only checked the widget states, not the layout).
+  - Fix: left column rows are now unique - plan 0, tasks 1, events 2 (weight=1), timeline 3;
+    timeline moved 2 -> 3 and events 1 -> 2. LabelFrame references are kept in self.frames
+    ("plan"/"tasks"/"events"/"timeline") so the layout can be asserted.
+  - Also fixed while verifying (both measured, not guessed):
+    - the "bundled:" plan picker was pack(side="right") on the buttons row and collapsed to
+      0-9 px wide once the window was narrower than ~1150; it now has its own row.
+    - the six plan buttons were one pack row (~537 px) and clipped at narrower widths; they are
+      now a 3x2 grid (Apply/Load/Save as, then Preview/Apply video to X/Apply placement).
+    - window: geometry shrinks to the screen (min(1200, sw-80) x min(900, sh-100)) and minsize
+      is 1200x680 - the smallest width where the 3-across grid keeps every label intact
+      (measured: 0 clipped widgets at 1200, 7 at 1000).
+  - Verified with real windows + screenshots (Pillow ImageGrab, temp only): frames at
+    y=41/284/386/713, all mapped, tasks frame 96 px tall, combo A mapped; default 1200x900 and
+    minimum 1200x680 both render the full grid.
+  - Tests: new test_left_column_frames_do_not_overlap (unique grid rows, plan 0, tasks+1=events,
+    placement frame reqheight > 40). 160 tests.
+  - Docs: docs/test-panel.md walkthrough step 3 documents the default/minimum size and the
+    "window looks cut off" row was added to Common problems.
+  - Gate: 160 tests OK, selftest hash unchanged, check_plans 18/18. Not pushed yet.
+
 END OF SYNC
 
