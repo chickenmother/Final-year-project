@@ -134,9 +134,29 @@ def remove_event(plan, index):
 
 
 def event_rows(plan):
+    """Rows for the panel's event list, including each event's window."""
     return [{"index": index, "at_s": f"{event.at_s:g}", "kind": event.kind,
-             "label": event.label()}
+             "label": event.label(),
+             "hold": hold_label(event),
+             "window": window_label(event, plan)}
             for index, event in enumerate(plan.sorted_events())]
+
+
+def hold_label(event):
+    """``50 s`` for a held event, ``—`` when it runs until the next one."""
+    hold = getattr(event, "hold_s", None)
+    return f"{hold:g} s" if hold else "—"
+
+
+def window_label(event, plan):
+    """``50 → 100 s`` (or ``50 → end``) for one event."""
+    start = float(event.at_s)
+    hold = getattr(event, "hold_s", None)
+    if hold:
+        return f"{start:g} → {start + float(hold):g} s"
+    if event.kind == "pause":
+        return f"{start:g} s"
+    return f"{start:g} s → end"
 
 
 def timeline_rows(plan, width=60):
@@ -308,6 +328,12 @@ def chain_line(state):
     stalls = max(_number(channels.get("stalls")),
                  _number(x_channels.get("stalls")))
     parts.append(f"{int(stalls)} stall(s)")
+    rate = state.get("chain_ticks_s")
+    if rate is not None:                     # WS3.5 flow control, live
+        parts.append(f"{fmt(rate, 1)} tick/s")
+    timeouts = int(_number(state.get("chain_timeouts")))
+    if timeouts:
+        parts.append(f"⚠ {timeouts} timeout(s)")
     return " · ".join(parts)
 
 

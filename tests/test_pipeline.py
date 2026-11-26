@@ -148,6 +148,59 @@ class WireFormatTests(unittest.TestCase):
         self.assertEqual(pipeline.bytes_per_tick("state", 9000, 0), 0.0)
 
 
+class FlowGateTests(unittest.TestCase):
+    """One chain tick in flight: no rollback, but a dead peer must not freeze."""
+
+    def test_one_permit_at_a_time(self):
+        gate = pipeline.FlowGate(timeout=1.0)
+        self.assertEqual(gate.begin(10, 100.0), pipeline.FlowGate.START)
+        self.assertTrue(gate.busy)
+        self.assertEqual(gate.begin(11, 100.1), pipeline.FlowGate.SKIP)
+        self.assertEqual(gate.tick, 10)          # the held tick, not the new one
+        gate.done()
+        self.assertFalse(gate.busy)
+        self.assertEqual(gate.begin(11, 100.2), pipeline.FlowGate.START)
+
+    def test_timeout_releases_the_permit(self):
+        gate = pipeline.FlowGate(timeout=0.5)
+        gate.begin(1, 0.0)
+        self.assertEqual(gate.begin(2, 0.4), pipeline.FlowGate.SKIP)
+        self.assertEqual(gate.begin(2, 0.6), pipeline.FlowGate.TIMEOUT)
+        self.assertEqual(gate.timeouts, 1)
+        self.assertFalse(gate.busy)
+        self.assertEqual(gate.begin(2, 0.7), pipeline.FlowGate.START)
+
+    def test_reset_clears_the_permit_and_the_counter(self):
+        gate = pipeline.FlowGate(timeout=0.1)
+        gate.begin(1, 0.0)
+        gate.begin(2, 1.0)                       # expires
+        gate.reset()
+        self.assertFalse(gate.busy)
+        self.assertEqual(gate.timeouts, 0)
+
+    def test_timeout_tracks_the_round_trip(self):
+        self.assertEqual(pipeline.chain_timeout(0), 0.5)
+        self.assertEqual(pipeline.chain_timeout(50), 0.5)
+        self.assertEqual(pipeline.chain_timeout(200), 0.8)
+        self.assertEqual(pipeline.chain_timeout(500), 2.0)
+
+    def test_tick_stats_counts_rollbacks(self):
+        clean = [{"t": 0, "tick": 10}, {"t": 1, "tick": 20},
+                 {"t": 2, "tick": 30}]
+        self.assertEqual(pipeline.tick_stats(clean), (10.0, 0))
+        rolled = [{"t": 0, "tick": 10}, {"t": 1, "tick": 25},
+                  {"t": 2, "tick": 20}, {"t": 3, "tick": 30}]
+        rate, backwards = pipeline.tick_stats(rolled)
+        self.assertEqual(backwards, 1)
+        self.assertEqual(rate, 6.67)             # net advance over the window
+
+    def test_tick_stats_ignores_junk_and_short_runs(self):
+        self.assertEqual(pipeline.tick_stats([]), (None, 0))
+        self.assertEqual(pipeline.tick_stats([{"t": 0, "tick": 1}]), (None, 0))
+        self.assertEqual(pipeline.tick_stats([None, {"t": 0}, {"tick": 3}]),
+                         (None, 0))
+
+
 class ReportFieldsTests(unittest.TestCase):
     """Every report has the WS3.5 keys, preset runs included (compare tooling)."""
 
@@ -183,6 +236,18 @@ class ReportFieldsTests(unittest.TestCase):
         self.assertEqual(fields["crossings"], 0)
         self.assertEqual(fields["stream_tier"], "Y")
         self.assertIsNone(fields["pixels_format"])
+        # flow-control keys exist on every report; a preset reports zeros
+        self.assertIsNone(fields["ticks_per_s"])
+        self.assertEqual(fields["tick_backwards"], 0)
+        self.assertEqual(fields["chain_timeouts"], 0)
+
+    def test_chain_run_records_flow_control(self):
+        fields = pipeline.report_fields({}, {}, Chain(table("XXXXX")),
+                                       ticks_per_s=16.5, tick_backwards=0,
+                                       chain_timeouts=2)
+        self.assertEqual(fields["ticks_per_s"], 16.5)
+        self.assertEqual(fields["tick_backwards"], 0)
+        self.assertEqual(fields["chain_timeouts"], 2)
 
 
 class BuildGuardTests(unittest.TestCase):

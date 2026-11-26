@@ -73,7 +73,12 @@ SAFE_TEST_CONFIG = {
 # unless FYP_PIXELS_RAW=1 asks for RGBA bytes (2.8 MB per 720p frame).
 chain = None                             # common.pipeline.Chain or None
 chain_stats = ChannelStats()             # crossings/stalls/stage timings
+# WS3.5 flow control: one chain tick in flight at a time, so the returning
+# snapshot can never roll back local progress (see common.pipeline.FlowGate).
+chain_gate = P.FlowGate()
+chain_ticks = collections.deque(maxlen=120)   # (monotonic, tick) for tick/s
 PIXELS_RAW = os.environ.get("FYP_PIXELS_RAW", "0") == "1"
+CHAIN_TIMEOUT = os.environ.get("FYP_CHAIN_TIMEOUT")
 
 
 def count_offload(nbytes):
@@ -316,6 +321,7 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
                 state["tick"] = game.tick
                 state["game"] = game_summary()
                 chain_stats.mirror(len(msg))
+            chain_gate.done()            # the tick E ran elsewhere is complete
         elif m["t"] == "pong":
             rtt = (time.monotonic() - m["ts"]) * 1000
             state["rtt"] = 0.7 * state["rtt"] + 0.3 * rtt if state["rtt"] else rtt
@@ -525,6 +531,9 @@ def refresh_task_stats():
         snap["stream_tier"] = chain.stream_tier
         state["channels"] = snap
         state["stalls"] = snap["stalls"]
+        state["chain_ticks_s"] = chain_tick_rate()
+        state["chain_timeouts"] = chain_gate.timeouts
+        state["chain_inflight"] = chain_gate.busy
 
 
 def send_to_z(data):
@@ -546,7 +555,25 @@ def send_to_z(data):
 # The three presets keep their old, separately tested paths.
 # ---------------------------------------------------------------------------
 def chain_tick(keys, seq):
-    """One tick of a custom placement, starting at A's owner."""
+    """One tick of a custom placement, starting at A's owner.
+
+    Only one tick may be in flight: the other tier still owes the return of the
+    previous one, and stepping A meanwhile would be rolled back by it (the
+    signature was a tick that goes backwards in the report).
+    """
+    if CHAIN_TIMEOUT:
+        chain_gate.timeout = float(CHAIN_TIMEOUT)
+    else:
+        chain_gate.timeout = P.chain_timeout(state.get("rtt"))
+    verdict = chain_gate.begin(game.tick + 1, time.monotonic())
+    if verdict == P.FlowGate.SKIP:
+        return False
+    if verdict == P.FlowGate.TIMEOUT:
+        print(f"[{time.strftime('%X')}] chain: no answer for "
+              f"{chain_gate.timeout:.2f}s; resuming ({chain_gate.timeouts} "
+              f"timeout(s) so far)")
+        chain_gate.begin(game.tick + 1, time.monotonic())
+    chain_ticks.append((time.monotonic(), game.tick))
     entry = chain.first()
     if entry["tier"] == "Y":
         run_chain("A", keys, seq)
@@ -555,6 +582,21 @@ def chain_tick(keys, seq):
         chain_stats.crossing(P.STATE, len(payload))
         if up is None or not up.put(payload):
             chain_stats.stall(game.tick + 1)
+            chain_gate.done()                # nothing will come back
+    return True
+
+
+def chain_tick_rate():
+    """Ticks per second over the last second of chain ticks (for the panel)."""
+    if len(chain_ticks) < 2:
+        return None
+    now = time.monotonic()
+    recent = [item for item in chain_ticks if item[0] >= now - 2.0]
+    if len(recent) < 2:
+        return None
+    (t0, k0), (t1, k1) = recent[0], recent[-1]
+    span = t1 - t0
+    return round((k1 - k0) / span, 1) if span > 0 else None
 
 
 def run_chain(stage, keys="", seq=0, snapshot=None, pixels=None):
@@ -575,6 +617,8 @@ def run_chain(stage, keys="", seq=0, snapshot=None, pixels=None):
         on_chain_game_over()
     if forward is not None:
         forward_chain(forward, keys, seq, frame)
+    else:
+        chain_gate.done()                # this tier ran E: the tick is complete
     return True
 
 
@@ -857,6 +901,8 @@ class TestRunner:
         state["placement_pattern"] = plan.placement
         state["placement_applied"] = False
         state["chain_warning"] = ""        # WS3.5: cleared per run
+        chain_gate.reset()                 # WS3.5: no permit leaks between runs
+        chain_ticks.clear()
         state["edge_only"] = edge_pipeline(table)
         # A/B on Y alone does not mean "ship the state up": with the whole
         # pipeline on Y (All Edge) X is idle, so there is nothing to upload.
@@ -1161,8 +1207,12 @@ class TestRunner:
             encode_fps = ((channels.get("encode_frames") or 0)
                           + (x_channels.get("encode_frames") or 0)) \
                 / max(0.001, self._elapsed() + self.plan.warmup_s)
-        environment.update(P.report_fields(channels, x_channels, chain,
-                                          pixels_fmt, encode_fps))
+        # WS3.5 flow control: proven from the samples, not from the live flag.
+        ticks_per_s, tick_backwards = P.tick_stats(self.samples)
+        environment.update(P.report_fields(
+            channels, x_channels, chain, pixels_fmt, encode_fps,
+            ticks_per_s=ticks_per_s, tick_backwards=tick_backwards,
+            chain_timeouts=chain_gate.timeouts))
         try:
             report = report_mod.build(self.plan, started, ended, self.samples,
                                       self.events, environment,

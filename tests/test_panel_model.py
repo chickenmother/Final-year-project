@@ -159,6 +159,37 @@ class PlanEditingTests(unittest.TestCase):
             self.assertTrue(Path(path).is_file())
             self.assertEqual(Path(path).read_bytes()[:4], b"\x89PNG")
 
+    def test_event_rows_show_the_hold_and_the_window(self):
+        plan = pm.build_plan({"name": "events", "duration_s": 60,
+                              "placement": "legacy"}, ())
+        plan = pm.add_event(plan, 10, "delay", 200, 20)
+        plan = pm.add_event(plan, 40, "delay", 400, None)
+        rows = pm.event_rows(plan)
+        self.assertEqual(rows[0]["hold"], "20 s")
+        self.assertEqual(rows[0]["window"], "10 → 30 s")
+        self.assertEqual(rows[1]["hold"], "—")
+        self.assertEqual(rows[1]["window"], "40 s → end")
+        # the panel's own label helper used to hide the hold entirely
+        self.assertEqual(rows[0]["label"], "delay 200 ms")
+
+    def test_overlapping_delays_are_refused_by_add_event(self):
+        plan = pm.build_plan({"name": "events", "duration_s": 60}, ())
+        plan = pm.add_event(plan, 10, "delay", 200, 20)
+        with self.assertRaises(PlanError) as caught:
+            pm.add_event(plan, 20, "delay", 400, 10)
+        self.assertIn("starts inside the window", str(caught.exception))
+
+    def test_chain_line_shows_the_tick_rate_and_timeouts(self):
+        line = pm.chain_line({"chain_crossings": 2,
+                              "channels": {"stream_tier": "Y"},
+                              "chain_ticks_s": 16.5, "chain_timeouts": 0})
+        self.assertIn("16.5 tick/s", line)
+        self.assertNotIn("timeout", line)
+        flagged = pm.chain_line({"channels": {"stream_tier": "Y"},
+                                 "chain_ticks_s": 4.0, "chain_timeouts": 2})
+        self.assertIn("4.0 tick/s", flagged)
+        self.assertIn("2 timeout(s)", flagged)
+
     def test_chain_summary_and_titles(self):
         self.assertIn("legacy", pm.chain_summary({}))
         summary = pm.chain_summary(pm.preset_tasks("offload_ab"))

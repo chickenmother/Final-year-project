@@ -390,11 +390,13 @@ class PanelApp:
         self.frames["events"] = frame
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
-        self.event_tree = ttk.Treeview(frame, columns=("at", "kind", "label"),
-                                       show="headings", height=6,
-                                       selectmode="browse")
-        for column, title, width in (("at", "at_s", 70), ("kind", "kind", 90),
-                                     ("label", "value", 320)):
+        self.event_tree = ttk.Treeview(
+            frame, columns=("at", "kind", "label", "hold", "window"),
+            show="headings", height=6, selectmode="browse")
+        for column, title, width in (("at", "at_s", 60), ("kind", "kind", 80),
+                                     ("label", "value", 210),
+                                     ("hold", "hold", 70),
+                                     ("window", "window", 150)):
             self.event_tree.heading(column, text=title)
             self.event_tree.column(column, width=width, anchor="w")
         self.event_tree.grid(row=0, column=0, sticky="nsew")
@@ -409,22 +411,33 @@ class PanelApp:
         self.event_vars["kind"] = tk.StringVar(value="delay")
         self.event_vars["value"] = tk.StringVar()
         self.event_vars["hold_s"] = tk.StringVar()
-        ttk.Label(row, text="at s").pack(side="left")
-        ttk.Entry(row, textvariable=self.event_vars["at_s"], width=6).pack(
-            side="left", padx=(4, 8))
+        # Grid, not pack: packed on one line the Remove button collapsed to
+        # 1 px once Add filled the row (the delete button looked missing).
+        row.columnconfigure(1, weight=1)
+        row.columnconfigure(3, weight=1)
+        row.columnconfigure(5, weight=1)
+        ttk.Label(row, text="at s").grid(row=0, column=0, sticky="w")
+        ttk.Entry(row, textvariable=self.event_vars["at_s"], width=6).grid(
+            row=0, column=1, sticky="ew", padx=(4, 8))
         ttk.Combobox(row, textvariable=self.event_vars["kind"],
                      values=("delay", "mode", "pattern", "pause"), width=8,
-                     state="readonly").pack(side="left")
-        ttk.Label(row, text="value").pack(side="left", padx=(8, 0))
-        ttk.Entry(row, textvariable=self.event_vars["value"], width=10).pack(
-            side="left", padx=(4, 8))
-        ttk.Label(row, text="hold s").pack(side="left")
-        ttk.Entry(row, textvariable=self.event_vars["hold_s"], width=6).pack(
-            side="left", padx=(4, 8))
-        ttk.Button(row, text="Add", command=self.on_add_event).pack(side="left")
+                     state="readonly").grid(row=0, column=2, sticky="w")
+        ttk.Label(row, text="value").grid(row=0, column=3, sticky="w",
+                                          padx=(8, 0))
+        ttk.Entry(row, textvariable=self.event_vars["value"], width=8).grid(
+            row=0, column=4, sticky="ew", padx=(4, 8))
+        ttk.Label(row, text="hold s").grid(row=0, column=5, sticky="w")
+        ttk.Entry(row, textvariable=self.event_vars["hold_s"], width=6).grid(
+            row=0, column=6, sticky="ew", padx=(4, 8))
+        ttk.Button(row, text="Add", command=self.on_add_event).grid(
+            row=0, column=7, sticky="ew")
         self.controls["remove_event"] = ttk.Button(row, text="Remove",
                                                    command=self.on_remove_event)
-        self.controls["remove_event"].pack(side="left", padx=4)
+        self.controls["remove_event"].grid(row=1, column=6, columnspan=2,
+                                           sticky="ew", pady=(4, 0))
+        ttk.Label(row, text="delays may not overlap; hold is the window length",
+                  foreground="#666").grid(row=1, column=0, columnspan=6,
+                                          sticky="w", pady=(4, 0))
 
     def _build_timeline_frame(self, parent):
         frame = ttk.LabelFrame(parent, text="Timeline", padding=6)
@@ -721,7 +734,8 @@ class PanelApp:
         for row in pm.event_rows(self.plan):
             self.event_tree.insert("", "end", iid=str(row["index"]),
                                    values=(row["at_s"], row["kind"],
-                                           row["label"]))
+                                           row["label"], row["hold"],
+                                           row["window"]))
         self.timeline.configure(state="normal")
         self.timeline.delete("1.0", "end")
         for row in pm.timeline_rows(self.plan, width=40):

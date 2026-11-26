@@ -270,6 +270,25 @@ class TestPlan:
                     raise PlanError("event pattern is invalid")
             elif ev.kind == "pause" and ev.hold_s is None:
                 raise PlanError("pause events need hold_s")
+        return self._check_delay_windows()
+
+    def _check_delay_windows(self):
+        """Reject overlapping delay windows: the hold reset would cut them short.
+
+        Sequential windows are fine (each one is cut at the next event's
+        ``at_s``), but two windows that overlap have no defined winner — the
+        older event's reset can clear the newer delay early.
+        """
+        windows = sorted((ev for ev in self.events
+                          if ev.kind == "delay" and ev.hold_s),
+                         key=lambda ev: ev.at_s)
+        for previous, current in zip(windows, windows[1:]):
+            end = previous.at_s + float(previous.hold_s)
+            if current.at_s < end:
+                raise PlanError(
+                    f"delay {current.delay_ms} ms at {current.at_s:g}s starts "
+                    f"inside the window {previous.at_s:g} -> {end:g}s "
+                    f"({previous.delay_ms} ms)")
         return self
 
     def sorted_events(self):

@@ -97,6 +97,43 @@ class PanelSmokeTests(unittest.TestCase):
         finally:
             app.on_close()
 
+    def test_no_control_is_squeezed_out_of_its_frame(self):
+        """A widget packed behind its row looks like a missing button.
+
+        This one shows the window for a moment: geometry is only real once the
+        window is mapped (a withdrawn root reports 1 px for every child).
+        """
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:      # no display / Tcl without Tk
+            self.skipTest(f"no Tk display: {exc}")
+        app = test_panel.PanelApp(root, uri="ws://127.0.0.1:9", plan=None)
+        try:
+            root.geometry("1200x900+40+20")
+            root.deiconify()
+            for _ in range(8):
+                root.update()
+            row = app.controls["remove_event"].master
+            width = row.winfo_width()
+            self.assertGreater(width, 100)
+            for child in row.winfo_children():
+                text = ""
+                try:
+                    text = child.cget("text")
+                except tk.TclError:
+                    pass
+                right = (child.winfo_rootx() - row.winfo_rootx()
+                         + child.winfo_width())
+                self.assertLessEqual(right, width + 1,
+                                     f"{text!r} overflows the event row")
+                self.assertGreaterEqual(child.winfo_width(), 20,
+                                        f"{text!r} collapsed to "
+                                        f"{child.winfo_width()} px")
+            self.assertGreater(app.controls["remove_event"].winfo_width(), 20)
+            self.assertEqual(len(app.event_tree["columns"]), 5)
+        finally:
+            app.on_close()
+
     def test_task_rows_follow_preset_and_custom(self):
         try:
             root = tk.Tk()

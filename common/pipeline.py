@@ -225,8 +225,91 @@ def merge_channels(into, other):
     return into
 
 
+DEFAULT_CHAIN_TIMEOUT = 0.5     # seconds; a dead peer must not freeze the loop
+
+
+class FlowGate:
+    """One-in-flight flow control for a stage chain (WS3.5).
+
+    The chain is not pipelined: Y must not step A again while the other tier
+    still owes it the return of the previous tick.  Otherwise the returning
+    snapshot rolls the local state back — the tick goes backwards, frames are
+    rendered from stale states and the measured latency is meaningless (a real
+    run showed 207 of 882 samples with a decreasing tick).
+
+    One permit at a time, and the permit covers the whole tick — including the
+    second crossing of a Y→X→Y chain — so it is released only when the chain
+    finishes (the tier that runs E), never when a tier merely forwards it on.
+    A permit that is not returned within ``timeout`` expires, so a dead tier
+    cannot freeze the loop forever.
+    """
+
+    START = "start"
+    SKIP = "skip"
+    TIMEOUT = "timeout"
+
+    def __init__(self, timeout=DEFAULT_CHAIN_TIMEOUT):
+        self.timeout = float(timeout)
+        self.tick = None
+        self.since = 0.0
+        self.timeouts = 0
+
+    @property
+    def busy(self):
+        return self.tick is not None
+
+    def begin(self, tick, now):
+        """START when this tick may run, SKIP or TIMEOUT otherwise."""
+        if self.tick is None:
+            self.tick = int(tick)
+            self.since = float(now)
+            return self.START
+        if float(now) - self.since > self.timeout:
+            self.timeouts += 1
+            self.tick = None
+            return self.TIMEOUT
+        return self.SKIP
+
+    def done(self):
+        self.tick = None
+
+    def reset(self):
+        self.tick = None
+        self.timeouts = 0
+
+
+def chain_timeout(rtt_ms):
+    """Timeout for one chain round trip: ``max(0.5 s, 4 x RTT)``."""
+    return max(DEFAULT_CHAIN_TIMEOUT, 4 * max(float(rtt_ms or 0.0), 0.0) / 1000)
+
+
+def tick_stats(samples):
+    """``(ticks_per_s, backwards_steps)`` over a report's samples.
+
+    ``backwards_steps`` counts samples where the tick decreased: the signature
+    of a chain that steps A locally while an older snapshot is still in flight.
+    """
+    points = []
+    for sample in samples or []:
+        try:
+            tick = int(sample["tick"])
+            t = float(sample["t"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        points.append((t, tick))
+    if len(points) < 2:
+        return None, 0
+    backwards = sum(1 for first, second in zip(points, points[1:])
+                    if second[1] < first[1])
+    span = points[-1][0] - points[0][0]
+    advance = points[-1][1] - points[0][1]
+    rate = round(advance / span, 2) if span > 0 else None
+    return rate, backwards
+
+
 def report_fields(channels, x_channels, chain=None, pixels_fmt=None,
-                  encode_fps=None):
+                  encode_fps=None, ticks_per_s=None, tick_backwards=0,
+                  chain_timeouts=0):
     """The WS3.5 keys a report always carries.
 
     A preset run has no chain, so it records ``crossings: 0`` / ``stalls: 0``
@@ -248,6 +331,10 @@ def report_fields(channels, x_channels, chain=None, pixels_fmt=None,
         "encode_fps": encode_fps if chain is not None else None,
         "stage_p50": channels.get("stage_p50") or {},
         "stage_p50_x": x_channels.get("stage_p50") or {},
+        # WS3.5 flow control: a chain that pipelines wrongly shows up here.
+        "ticks_per_s": ticks_per_s if chain is not None else None,
+        "tick_backwards": int(tick_backwards) if chain is not None else 0,
+        "chain_timeouts": int(chain_timeouts) if chain is not None else 0,
     }
 
 

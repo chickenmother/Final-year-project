@@ -94,6 +94,28 @@ class TestPlanTests(unittest.TestCase):
         self.assertEqual(pauses[0].start_s, 15)
         self.assertEqual(pauses[0].end_s, 17)
 
+    def test_two_sequential_delay_windows_are_allowed(self):
+        plan = TestPlan(duration_s=60, events=[
+            Event(at_s=10, kind="delay", delay_ms=200, hold_s=20),
+            Event(at_s=35, kind="delay", delay_ms=400, hold_s=10),
+        ])
+        plan.validate()
+        delays = [s for s in plan.segments() if s.kind == "delay"]
+        self.assertTrue(any(s.value == 200 and s.start_s == 10
+                            and s.end_s == 30 for s in delays))
+        self.assertTrue(any(s.value == 400 and s.start_s == 35
+                            and s.end_s == 45 for s in delays))
+
+    def test_overlapping_delay_windows_are_rejected(self):
+        plan = TestPlan(duration_s=60, events=[
+            Event(at_s=10, kind="delay", delay_ms=200, hold_s=20),
+            Event(at_s=20, kind="delay", delay_ms=400, hold_s=10),
+        ])
+        with self.assertRaises(PlanError) as caught:
+            plan.validate()
+        self.assertIn("starts inside the window", str(caught.exception))
+        self.assertIn("10 -> 30s", str(caught.exception))
+
     def test_percentile(self):
         self.assertIsNone(percentile([], 0.5))
         self.assertEqual(percentile([5], 0.9), 5)
