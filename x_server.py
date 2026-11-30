@@ -4,7 +4,7 @@ from websockets.asyncio.server import serve
 from common import config as C
 from common import pipeline as P
 from common.leaderboard import Leaderboard, LeaderboardError
-from common.net import lan_ip, quiet_handshake_errors
+from common.net import lan_ip, ping_reply, quiet_handshake_errors
 from common.placement import (
     PlacementError,
     TASKS,
@@ -347,8 +347,13 @@ async def handler(ws):
                     # E ran here, so Y has no other way to see this tick.
                     await send(P.final_message(game.tick, seq, game.snapshot()))
                 continue
-            if t == "pong":
-                await send(json.dumps({"t": "pong", "ts": m["ts"]}))
+            # Y probes the X<->Y RTT every 200 ms (WS1.4): echo its stamp back
+            # so it can measure the round trip on one clock.  This used to
+            # answer "pong" to a "pong" request that nobody sent, which is why
+            # every report recorded rtt = 0.0.
+            reply = ping_reply(m)
+            if reply is not None:
+                await send(json.dumps(reply))
             elif t == "snap":
                 config = m.get("config")
                 if config:
