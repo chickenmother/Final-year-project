@@ -137,9 +137,13 @@ first-frame e2e ~13.1 ms, decode ~3.9 ms; intra-refresh max frame ~17 KB.
    `tools/compare_reports.py --workload medium --out logs\reports\comparison_wan.md`.
 3. Repeat the WS3.5 chain matrix over the WAN (the two-tier hops are where the crossings cost real
    RTT) and fold the chain columns into the comparison tool (F3, optional). Note the flow-control
-   consequence: with one tick in flight a chain runs at 1/(round trip) ticks per second, so a WAN
-   chain needs either a short RTT budget or tick batching (`FYP_CHAIN_BATCH`, not implemented yet)
-   to keep game time near real time.
+   consequence: with one tick in flight a chain runs at 1/(round trip) ticks per second.
+   **Tick batching was rejected** (2026-11-30): `game/simulation.py` builds the pending-damage
+   queue in `step_a`/`step_b` and consumes it in `step_c`, so `A×N` then `B,C×N` would discard
+   N−1 ticks of damage — a different game, not a faster one. Overlapping ticks would need
+   prediction/rollback. Consequence for the table: preset rows stay at 60 tick/s at any RTT (they
+   are pipelined) while chain rows run at ~1/RTT, so compare chain rows **per tick**, not on
+   per-run totals.
 4. Fine tuning after the WAN runs (the user's call), then WS4.3: fold the WAN table into the
    README/docs, merge `dev` → `main` and tag the release (`v0.5-ws3.5` or later).
 

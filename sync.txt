@@ -1232,5 +1232,29 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps + flow control + 
   - Tests: 194 (4 new). Gate: 194 OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged,
     check_plans 18/18. Not pushed yet.
 
+[2026-11-30 | from Y / home PC — decision: no tick batching; WAN matrix is next]
+  - Question raised: should a WAN chain batch N ticks per crossing so game time stays near real
+    time (the standard "server ticks 30-60 Hz, state sync 10-20 Hz" trick)? Decision: NO.
+  - Why: game/simulation.py builds the pending-damage queue in step_a (self.contacts = [] then
+    appends) and step_b (bullet hits), and step_c consumes it to apply damage/score/deaths/waves.
+    Running A x N then B,C x N clears that queue N-1 times per batch -> N-1 ticks of damage are
+    silently lost and bullets advance from a stale base. A batched run is a different game, so its
+    numbers could not share a table with the batch-1 rows. Hiding the RTT that way would cost the
+    legitimacy of the placement comparison.
+  - Overlapping ticks (pipeline depth K) also rejected: tick N+1's A step needs tick N's completed
+    state, which is still on the other tier; without prediction/rollback there is nothing to
+    overlap. Prediction is a research-sized component, out of scope for this deliverable.
+  - Accepted consequence (documented in roadmap + README): a chain runs at 1/(round trip) tick/s.
+    At 200 ms injected that is ~4.7 tick/s, i.e. a 60 s run executes ~280 ticks instead of 3600.
+    Preset rows are pipelined and keep 60 tick/s at any RTT, so chain rows must be compared per
+    tick (latency, stage p50) rather than on per-run totals, and a chain row is never directly
+    comparable to a preset row on "amount of game executed".
+  - What stands instead of batching: (a) report the bound e2e ~ RTT + sum(stages) and tick/s,
+    (b) the placement guidance "split after render, never before it" (2 legs -> 1 leg -> 0),
+    (c) tick_rate matched to the RTT if a coherent slow game is wanted.
+  - F3 (chain columns in compare_reports) deferred at the user's request; if it is added later it
+    should show ticks/s and ticks next to each row so this caveat is visible in the table itself.
+  - No code change in this entry; 194 tests still pass, dev pushed at 9c90e56.
+
 END OF SYNC
 
