@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 205 tests; `tools/check_plans.py` loads all 18 plans.
+  without confirming chain support. 205 tests; `tools/check_plans.py` loads all 21 plans.
 - WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
   `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
   gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
@@ -74,6 +74,13 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   Caveat: the three rows ran at different RTTs and All Edge streamed at 30 fps
   (`FYP_Y_STREAM_EVERY=2`), so a matched matrix needs a fixed injected delay and
   `FYP_Y_STREAM_EVERY=1`.
+- **Matched-RTT matrix done on this PC** (`ws4_2_wan_100ms_*.json`: delay event 100 ms at t=0, all rows
+  720p60 via `x_video`/`y_video`; medium, 5+60 s): All Cloud `20261130-155244` e2e p50 117.1 / p90
+  119.2 / p99 124.7 (rtt 102.8), Offload A/B `20261130-155409` 117.2 / 119.6 (rtt 102.9, 526 KB/s),
+  All Edge `20261130-155543` **19.4 / 20.8 / 25.0** (rtt 103.5, not on its path; Y sustained 720p60,
+  encode 4.94 ms). `e2e − rtt` = 14.3 ms on both X rows vs 14.85/15.70 local. This is the quotable
+  placement table (`logs/reports/comparison_wan_emulated.md`); the real-WAN run
+  `20261130-152809/152948/153112` (76.6 / 55.7 / 11.5) is the field version.
 - `tools/compare_reports.py` now prints `rtt p50` and `e2e − rtt` (blank when the frame path skips
   the X↔Y leg); `--workload` keeps the newest report per placement, so a WAN table must be
   generated with `--ids …` (it picked an older local `custom` run otherwise).

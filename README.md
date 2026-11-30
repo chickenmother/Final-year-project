@@ -778,7 +778,40 @@ but it renders on the weaker node (1.68 ms vs 0.70 ms) and cannot use X's encode
 an extra hop but keeps the fast renderer; Offload A/B keeps X's fast D/E and pays ~9 KB/tick of
 state upload.
 
-### WS4.2 — the same three presets over the WAN (measured)
+### WS4.2 — matched-RTT matrix: WAN emulated on one PC (measured, the primary table)
+
+The three presets on **one PC** with the X↔Y leg delayed by a fixed **100 ms** (`delay` event at
+`at_s: 0`, no hold = the whole window) and **all three rows at 720p/60** (`x_video` on the X rows,
+`y_video` on All Edge — the WS2.3.1 per-tier settings, which is why All Edge can finally match the
+X rows' frame rate without a restart). Bundled plans: `ws4_2_wan_100ms_*.json`, medium, 5 + 60 s:
+
+| Pattern | Report | rtt p50 | e2e p50 | e2e − rtt | Δ vs baseline | p90 / p99 | X / Y / Z fps | render p50 | encode p50 | upload |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all_cloud | `20261130-155244` | 102.80 ms | 117.10 ms | 14.30 ms | +0.00 ms (+0.0%) | 119.20 / 124.71 ms | 60 / 60 / 60 | X 0.67 | X 5.96 | — |
+| offload_ab | `20261130-155409` | 102.90 ms | 117.20 ms | 14.30 ms | +0.10 ms (+0.1%) | 119.64 / 125.30 ms | 60 / 60 / 60 | X 0.57 | X 5.56 | 526.0 KB/s |
+| all_edge | `20261130-155543` | 103.50 ms | 19.40 ms | — | −97.70 ms (−83.4%) | 20.76 / 25.00 ms | 0 / 60 / 60 | X 0.57 / Y 0.60 | X 5.56 / Y 4.94 | — |
+
+This is the **defensible** comparison: one stack, one RTT (±0.7 ms across the rows), one video
+setting, so the Δ column is placement and nothing else.
+
+- **All Edge is 97.7 ms (83%) faster** at the same resolution and frame rate, with a p99 of 25 ms
+  against 125 ms. The 100 ms on the X↔Y link simply is not on its path.
+- **Offload A/B is +0.1 ms over All Cloud** — statistically nothing — and pays 526 KB/s of state
+  upload for it on this workload. That is the WS3.2 result restated at a controlled RTT: the A/B
+  split moves ~0.06 ms of compute and adds a serialised leg.
+- **`e2e − rtt` is 14.3 ms on both X rows**, versus 14.85 / 15.70 ms measured locally with no
+  injected delay — so the pipeline share is stable and `e2e ≈ rtt + pipeline` holds to a few tenths
+  of a millisecond.
+- y encode 4.94 ms at 720p60 (60 fps sustained) against X's 5.56–5.96 ms: on this medium workload
+  the laptop's encoder is not the bottleneck the WS3.3 notes assumed at 30 fps.
+- The 400 ms / 1.5 s p99 spikes of the real-WAN run below are **absent** here (p99 124.7 ms), which
+  pins them on the link (keyframe bursts + head-of-line blocking), not on the pipeline.
+
+### WS4.2 — the same three presets over the real WAN (measured)
+
+Field corroboration of the table above, with the link's own (drifting) RTT and All Edge at its
+default 30 fps — keep this for "it also works on a real network", quote the matched matrix for
+placement claims.
 
 Lab topology: **X** on the cloud PC, **Y** on the laptop, **Z** beside Y. Bundled plans
 (`ws3_1_all_cloud_medium.json`, `ws3_2_offload_ab.json`, `ws3_3_all_edge.json`), medium, 5 + 60 s:
@@ -808,12 +841,10 @@ What it says:
 Caveats for this table (read before quoting a Δ):
 
 1. **The three rows did not share one RTT** (62.7 / 40.9 / 32.8 ms) — the lab link drifts. The
-   `Δ vs baseline` column therefore mixes placement with network; compare the `e2e − rtt` column
-   (or re-run the set with a fixed injected delay, e.g. 100 ms on the dashboard slider, which is
-   deterministic and repeats).
+   `Δ vs baseline` column therefore mixes placement with network; the matched-RTT matrix above is
+   the controlled version of this measurement.
 2. **All Edge streamed at 30 fps** (`FYP_Y_STREAM_EVERY=2`, its default) while the X rows streamed
-   60 fps, so it also encodes fewer frames. For a video-matched row set `FYP_Y_STREAM_EVERY=1` on Y
-   and Z.
+   60 fps, so it also encodes fewer frames. The matched matrix sets `y_video` to 720p60 instead.
 3. `e2e − rtt` is blank for All Edge by design: the measured X↔Y RTT is not on its frame path.
 4. Old reports (before the probe fix) have `rtt 0.0`, so `e2e − rtt` equals `e2e` there. Only rows
    with a real RTT are comparable this way.

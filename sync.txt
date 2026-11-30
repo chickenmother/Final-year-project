@@ -1336,5 +1336,35 @@ HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.
   - No Python changed; 205 tests + selftest hash + check_plans unaffected (re-ran as a regression
     check).
 
+[2026-11-30 | from Y / home PC — matched-RTT matrix (100 ms injected, one PC)]
+  - Ran the controlled version of the preset matrix on this PC: single stack on isolated ports
+    8010-8012, X/Y/Z + Z in test mode, and the X<->Y leg delayed a fixed 100 ms by a plan `delay`
+    event at at_s 0 (no hold = whole window). New plans (validated, 21 total):
+      tools/plans/ws4_2_wan_100ms_all_cloud.json   placement=all_cloud, video_preset=A1, x_video 720p60
+      tools/plans/ws4_2_wan_100ms_offload_ab.json  placement=offload_ab, A1, x_video 720p60
+      tools/plans/ws4_2_wan_100ms_all_edge.json    placement=all_edge, y_video 720p60 (WS2.3.1)
+    All three rows therefore share one RTT and one video setting, so the delta column is placement.
+  - Results (medium, 5+60 s):
+      all_cloud 20261130-155244  rtt 102.8 -> e2e p50 117.1 / p90 119.2 / p99 124.7   60/60/60
+      offload   20261130-155409  rtt 102.9 -> e2e p50 117.2 / p90 119.6 / p99 125.3   60/60/60, 526 KB/s
+      all_edge  20261130-155543  rtt 103.5 -> e2e p50  19.4 / p90  20.8 / p99  25.0   0/60/60
+    e2e - rtt = 14.3 ms on both X rows (local, no delay: 14.85 / 15.70). All Edge is 97.7 ms (83%)
+    better with a 25 ms p99, and Y held 720p60 with encode 4.94 ms (X: 5.56-5.96) - so on medium the
+    laptop encoder is not the constraint the WS3.3 30 fps note implied.
+    The 400 ms / 1.5 s p99 of the real-WAN run did NOT reproduce here (p99 124.7), which pins those
+    spikes on the link (keyframe bursts + HOL), not the pipeline.
+  - Table: logs/reports/comparison_wan_emulated.md (+ .csv), generated with
+      .\compare.cmd --ids 20261130-155244,20261130-155409,20261130-155543 --out logs\reports\comparison_wan_emulated.md
+  - CORRECTION to the previous entry's concern: the "two of every tier" was the CPython venv
+    launcher stub (python.exe, 4 MB / 2 threads) plus its real interpreter child (58-64 MB), i.e.
+    ONE tier each - not a duplicated stack. Killing the launcher takes its child with it, which is
+    why clearing the "duplicates" ended every tier at once. So the real-WAN runs above were made on
+    a single stack; the CPU-contention caveat is withdrawn. The drifting-RTT and 30 fps All Edge
+    caveats stand.
+  - Operational note: a test_cli killed mid-run (my shell has a 30 s command cap) does NOT abort the
+    run - Y owns the timeline and still writes the report. Monitor with the CLI, don't depend on it.
+  - Stack killed afterwards; ports 8000-8002 and 8010-8012 are free. Plans count 18 -> 21, so the
+    README/roadmap/context gate lines now say 21/21. 205 tests, selftest hash and check_plans re-run.
+
 END OF SYNC
 
