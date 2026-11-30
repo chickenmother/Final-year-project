@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 190 tests; `tools/check_plans.py` loads all 18 plans.
+  without confirming chain support. 194 tests; `tools/check_plans.py` loads all 18 plans.
 - WS3.5 flow control shipped: `common/pipeline.FlowGate` keeps one chain tick in flight, so X's
   returning snapshot can no longer roll Y's game clock back (207/882 backwards samples before the
   fix). Reports carry `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`

@@ -86,7 +86,7 @@ Adjust the sequence to the FYP deadline.
   0 ms → e2e p50 22.8 / p90 26.1 ms at 60 tick/s and **0 backwards**; 200 ms → p50 191.7 /
   p90 220.1 ms at 4.7 tick/s, i.e. 1/round trip. Before the gate the same run reported 207 of 882
   samples with the game tick going backwards and a fake 16.5 tick/s.
-- Validation gate: 190 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
+- Validation gate: 194 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
 
 ## Current progress
 
@@ -112,6 +112,7 @@ Adjust the sequence to the FYP deadline.
 | WS3.5 Reporting + build guard | Done | `pipeline.report_fields` (every report has `crossings`/`stalls`, 0 on presets), `Y_BUILD`/`X_BUILD` stamps, `chain_warning` + panel `⚠` |
 | WS3.5 Flow control | Done | `pipeline.FlowGate` one tick in flight; report `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`; live run `20261126-163635` shows 0 backwards |
 | WS3.5 Panel events | Done | event list shows `hold` + `window`; `Remove` visible (pack→grid); overlapping delay windows rejected on Apply/Preview |
+| WS1.4 RTT probe | Fixed | X now answers Y's `{"t":"ping"}` (it used to answer a `pong` nobody sent, so every report had `rtt 0.0`); `common/net.ping_reply` + 4 tests; live `20261130-144047` shows 0.8 ms baseline / 201.3 ms at 200 ms injected |
 | WS4.2 Per-run folders + graph | Done | `logs/reports/<id>/` with json/csv/png; `common/graph.py` geometry + Pillow PNG; panel **Graph** frame above Reports; **Browse…** in Explorer |
 | WS4.1 Local/lab validation | Ongoing | repeatable runs; duplicate-process hygiene |
 | WS4.2 Comparison report | Tooling done | `common/compare.py` + `tools/compare_reports.py`; 9 tests; local table generated; WAN runs pending |

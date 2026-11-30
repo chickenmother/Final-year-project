@@ -1207,5 +1207,30 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps + flow control + 
     (three new progress rows + next-step note), context.md.
   - Not pushed yet.
 
+[2026-11-30 | from Y / home PC — X<->Y RTT probe was dead; fixed + cost model]
+  - Found while answering "why does one remote stage make input->display jump": the report's `rtt`
+    column is 0.0 in EVERY report. Y sends {"t":"ping","ts":<monotonic>} every 200 ms
+    (y_gateway.ping_loop) but X only had `if t == "pong"` and nothing ever sends "pong" to X.
+    `git log -S '== "ping"' -- x_server.py` is empty -> the handler never existed in this history.
+    Consequences: state["rtt"] stayed 0, so update_mode()'s RTT-based X->Y switch could never fire
+    (only placement overrides, mode events and link loss moved the tier) and the panel/report RTT
+    fields were decorative.
+  - Fix: common/net.ping_reply(message) -> {"t":"pong","ts":...} (pure, unit-tested); x_server calls
+    it right after the "stage" branch and the dead "pong" branch is gone. tests/test_net.py pins
+    the contract (4 tests: echo, missing stamp, everything else ignored, Y-side field names).
+  - Live proof (report 20261130-144047, All Edge, 12 s, 200 ms window at 3-9 s):
+      pre    rtt p50 0.8 ms (real loopback), e2e p50 18.0
+      during rtt p50 201.3 / p90 202.1 ms,   e2e p50 17.6   (All Edge: no WAN on the path)
+      post   rtt p50 20.7 (decaying as queued pings drain), e2e p50 17.5
+    Also verified X alone answers a raw ping: {"t":"pong","ts":123.456}.
+  - IMPORTANT for the write-up: reports before this fix have rtt 0.0 and must not be compared on
+    that column; legacy `mode: auto` runs will now actually switch tiers on RTT (placement runs
+    are unaffected - mode_override wins).
+  - Added the cost model to README (WS3.5): per-stage p50 A 0.03 / B 0.51 / C 0.05 / D 2.55 /
+    E 3.29 ms vs 100 ms per crossing at 200 ms injected -> a split can never hide the sequential
+    dependency; only "no pre-render stage on the far tier" (All Edge) keeps the WAN off the path.
+  - Tests: 194 (4 new). Gate: 194 OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged,
+    check_plans 18/18. Not pushed yet.
+
 END OF SYNC
 

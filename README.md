@@ -699,6 +699,18 @@ rollback artefact. Re-measured with the gate (`A/D/E on Y`, B/C on X, heavy, 2 c
 0 ms → e2e p50 22.8 ms / p90 26.1 ms at 60 tick/s, **0 backwards**; 200 ms injected →
 p50 191.7 ms / p90 220.1 ms at 4.7 tick/s (≈ 1/round trip). Report `20261126-163635`.
 
+**Cost model (why a split cannot hide latency).** A tick is ordered `A → B → C → D → E`, so a stage
+placed on the far tier costs one network leg per direction **whenever it lies between input and
+render**, regardless of what it computes — one-way delay is `injected / 2` (`y_gateway.py:511`).
+Measured per-stage p50 on this workload (`20261126-163635`): A 0.03, B 0.51, C 0.05, D 2.55,
+E 3.29 ms. At 200 ms injected, one crossing costs 100 ms to save at most 3.29 ms of compute —
+~30× against for the most expensive stage, ~2000× for hit registration. So placement is a
+*compute/throughput* tool here, not a latency tool: only a configuration with **no pre-render
+stage on the far tier** keeps the WAN off the latency path. All Edge measured 17.6 ms p50 with
+200 ms injected (report `20261130-144047`) — unaffected — while All Cloud and every pre-render
+split pay roughly one RTT (one leg up, one down) per displayed frame. Hiding that RTT needs
+pipelining/prediction or tick batching, not a better placement.
+
 ### WS4.2 — comparison report (tooling implemented)
 
 Each run is stored as a folder — `logs/reports/<id>/` with the report `.json`, its `.csv` and a
@@ -913,7 +925,8 @@ version lines too: a different Python version is the most likely reason for a mi
 Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config clamping,
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
-placement/chain model with its flow-control gate (190 tests). `tools/check_plans.py` loads and
+placement/chain model with its flow-control gate and the X↔Y RTT probe (194 tests).
+`tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.
 
@@ -972,8 +985,11 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 - **TCP transport.** All traffic is WebSocket over TCP. The simulator models *constant* one-way
   delay only — there is no packet loss, reordering or jitter, and a stalled TCP segment stalls
   every later frame (head-of-line blocking). A production cloud-gaming stack would use UDP/WebRTC.
-- **Measured RTT includes X's own processing.** Pongs are answered from the same loop that renders
-  frames, so a busy X inflates `rtt_ms`. This is realistic “cloud lag”, but it is not network-only.
+- **Measured RTT includes X's own processing.** The `ping` is answered from the same loop that
+  renders frames, so a busy X inflates `rtt_ms`. This is realistic “cloud lag”, but it is not
+  network-only. (Until 2026-11-30 nothing answered it at all — X replied `pong` only to a `pong`
+  request, while Y sends `ping` — so every older report shows `rtt 0.0`; `tests/test_net.py`
+  now pins the contract.)
 - **Lock-step replay.** X advances only on inputs forwarded by Y, so in `CLOUD X` mode the frame Z
   displays corresponds to a state roughly one RTT old. Switching back from `EDGE Y` can therefore
   show a brief rewind.
