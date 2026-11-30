@@ -37,6 +37,11 @@ py -3.13 -m venv venv
   `.\venv\Scripts\python.exe tools\compare_reports.py --workload medium` from the project root).
   Add `--out logs\reports\comparison.md --csv logs\reports\comparison.csv`; `--ids` for explicit
   reports. `compare.cmd` works from any directory and keeps those paths repo-relative.
+- Campaign (WS4.3): `.\venv\Scripts\python.exe tools\run_matrix.py --repeat 3 --x-host <X_ADDRESS>`
+  `--plan tools\plans\ws4_2_wan_100ms_all_cloud.json --plan … --require-valid`
+  `--out logs\reports\comparison_campaign.md`. Start X/Y/Z first; run the capacity plan
+  (`ws4_3_z_capacity.json`) once before the matrix. Freeze the video setting on **Y's** environment
+  (`FYP_VIDEO_SIZE`, `FYP_VIDEO_FPS`). Writes the table, a CSV and `<out>.manifest.json`.
 - Matched WAN runs (same workload, ~60 s each): `ws3_1_all_cloud_medium.json`,
   `ws3_2_offload_ab.json`, `ws3_3_all_edge.json`, then the comparison above.
   All Edge cannot use the A1 X preset (Y encodes), so it runs `current` by design.
