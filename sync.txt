@@ -1400,5 +1400,32 @@ HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.
   - Gate: 210 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 25/25. Stack
     killed afterwards; ports 8000-8002 and 8010-8012 free.
 
+[2026-11-30 | from Y / home PC — real-WAN chain confirmation]
+  - Field check of the chain matrix: lab X (matslabsungky, 100.110.89.20) + Y/Z on this PC
+    (chicken-mother), Tailscale DIRECT at 31 ms ICMP (tailscale ping shows via 133.17.164.238:41641,
+    not DERP). No injected delay; three new plans (28 total):
+      tools/plans/ws4_2_wan_chain_all_on_y.json      A-E on Y (control, 0 crossings)
+      tools/plans/ws4_2_wan_chain_pipeline_on_y.json A,B on X -> C,D,E on Y (1 crossing)
+      tools/plans/ws4_2_wan_chain_split_ab.json      A on X -> B on Y -> C,D,E on X (2 crossings)
+  - Results (medium, 3+20 s, 720p60 both tiers):
+      all_on_y     20261130-162720  rtt 34.1  e2e p50 15.9  60.0 tick/s  0 back 0 timeouts 0 stalls
+      pipeline_on_y 20261130-162750 rtt 43.0  e2e p50 53.8  20.4 tick/s  0 back 0 timeouts 0 stalls
+      split_ab     20261130-162819  rtt 47.6  e2e p50 88.4  11.9 tick/s  0 back 0 timeouts 0 stalls
+    Per-tick round trip 49.1 ms (1 crossing) and 83.8 ms (2) -> +34.7 ms per crossing against the
+    31 ms ICMP RTT. Same shape as the 100 ms emulated matrix, so the cost is the link's round trip
+    and not the injection.
+  - Caveat to keep in the write-up: on a real link the app-level RTT is an upper bound, because the
+    ping rides the same TCP socket as the 720p60 stream. Y read 109 ms while X was streaming, 34 ms
+    during the idle-X control run, 43-48 ms during the crossing runs (ICMP 31). Consequence:
+    e2e - n*rtt is 10.8 ms at 1 crossing but -6.8 ms at 2 (2 x ping > measured e2e), so read the
+    per-crossing cost from ticks/s (1/ticks_per_s = the chain's round trip), not from the
+    subtraction. The tool prints both, and README says which to quote.
+  - Table: logs/reports/comparison_chain_wan.md (+ .csv).
+  - Address note: X's public 133.17.164.238:8001 does NOT answer from home (lab firewall/NAT), so Y
+    must dial the Tailscale address 100.110.89.20. `run_y.cmd`'s default 192.168.0.181 is the home
+    LAN and is wrong for the lab X - pass the address explicitly.
+  - Exit: Y/Z/test_cli on this PC killed (no listeners on 8000-8002); the lab X is left running for
+    the user. Gate: 210 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 28/28.
+
 END OF SYNC
 

@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 210 tests; `tools/check_plans.py` loads all 25 plans.
+  without confirming chain support. 210 tests; `tools/check_plans.py` loads all 28 plans.
 - WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
   `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
   gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
@@ -87,7 +87,17 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   **1.9 tick/s with 44 gate timeouts**; 2 crossings `20261130-161111` 223.7 (+2 RTT, 4.6 tick/s).
   `e2e − n·rtt` 16.7 / 19.8 / 19.7 ms and `tick_backwards` 0 in all four: placement buys/removes
   network legs, it does not change per-tick cost. Table: `logs/reports/comparison_chain_100ms.md`.
-- `tools/compare_reports.py` now prints `chain` (the placement table), `ticks/s · back · timeouts`
+- **Real-WAN chain field check done** (`ws4_2_wan_chain_*.json`, lab X ↔ this PC over Tailscale
+  direct, ICMP 31 ms, no injected delay, medium 3+20 s, 720p60): 0 crossings `20261130-162720`
+  e2e p50 15.9 @ 60 tick/s; 1 crossing `20261130-162750` 53.8 (20.4 tick/s = 49.1 ms/tick);
+  2 crossings `20261130-162819` 88.4 (11.9 tick/s = 83.8 ms/tick) → **+34.7 ms per crossing** against
+  the 31 ms ICMP RTT, 0 backwards/timeouts/stalls. Same shape as the emulated matrix. Caveat: Y's
+  app-level RTT carries X's video queueing (43-48 ms here, 34 ms with X idle, 109 ms while X was
+  streaming), so read per-crossing cost from `ticks/s` — `e2e − n·rtt` goes slightly negative at 2
+  crossings. Table: `logs/reports/comparison_chain_wan.md`.
+- Machine facts for the lab link: this PC is **chicken-mother** (100.90.88.64 home); the lab X is
+  **matslabsungky** at 100.110.89.20 (public 133.17.164.238, Tailscale direct at 31 ms). Y dials
+  `FYP_X_IP=100.110.89.20`; the public IP does not answer from here (lab firewall/NAT).
   and `e2e − n·rtt` (n = one per crossing, one for a preset streaming from X, none for All Edge), so
   a chain matrix is readable straight from the tool (F3 implemented; 16 tests in
   `tests/test_compare.py`).

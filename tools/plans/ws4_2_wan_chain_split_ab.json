@@ -1,0 +1,15 @@
+{
+  "name": "WS4.2 WAN chain - A on X / B on Y / C,D,E on X (2 crossings, no injected delay)",
+  "warmup_s": 3,
+  "duration_s": 20,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "placement_tasks": {"A": "X", "B": "Y", "C": "X", "D": "X", "E": "X", "L": "X"},
+  "input_pattern": "strafe",
+  "x_video": {"size": "1280x720", "fps": 60},
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": []
+}

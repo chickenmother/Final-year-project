@@ -840,6 +840,30 @@ Table generated with `.\compare.cmd --ids 20261130-160919,20261130-161015,202611
 `ticks/s · back · timeouts` and computes `e2e − n·rtt` with `n` = the legs the frame path pays
 (one per crossing, one for a preset that streams from X, none for All Edge).
 
+### WS4.2 — chain matrix on the real WAN (field check)
+
+Same three chains on the real link (lab X ↔ this PC, Tailscale direct, ICMP 31 ms, **no injected
+delay**), medium, 3 + 20 s, 720p60 (`ws4_2_wan_chain_*.json`):
+
+| chain | Report | rtt p50 | e2e p50 | Δ vs 0 crossings | ticks/s · back · timeouts | per-tick round trip |
+|---|---|---|---|---|---|---|
+| A,B,C,D,E→Y | `20261130-162720` | 34.10 ms | 15.90 ms | +0.00 ms (+0.0%) | 60.0 · 0 · 0 | — |
+| A,B→X · C,D,E→Y | `20261130-162750` | 43.00 ms | 53.80 ms | +37.90 ms (+238.4%) | 20.4 · 0 · 0 | 49.1 ms |
+| A→X · B→Y · C,D,E→X | `20261130-162819` | 47.60 ms | 88.40 ms | +72.50 ms (+456.0%) | 11.9 · 0 · 0 | 83.8 ms |
+
+- **Same shape as the emulated matrix**: the 0-crossing chain is untouched by the link (15.9 ms),
+  and each crossing adds one round trip — 49.1 ms of tick period at 1 crossing, 83.8 ms at 2, i.e.
+  **+34.7 ms per crossing against a 31 ms ICMP RTT**.
+- Read the per-crossing cost from `ticks/s`, not from `e2e − n·rtt`: the app-level ping shares X's
+  socket with the 720p60 stream, so it carries queueing (34–48 ms measured against 31 ms ICMP) and
+  subtracting n×ping over-subtracts — that is why the 2-crossing row's `e2e − 2·rtt` is slightly
+  negative (−6.8 ms). The tick rate is the honest denominator: one round trip per crossing.
+- 0 backwards, 0 timeouts, 0 stalls in all three runs, with Y holding 60 fps on the control row and
+  20.4 / 11.9 tick/s on the crossing rows.
+- Side note on the RTT probe (documented limitation, seen from outside): Y read **109 ms** while X
+  was streaming video at the start of the session and **34 ms** during the idle-X control run. The
+  ping rides the same TCP connection as the frames, so a busy X inflates it.
+
 ### WS4.2 — the same three presets over the real WAN (measured)
 
 Field corroboration of the table above, with the link's own (drifting) RTT and All Edge at its
