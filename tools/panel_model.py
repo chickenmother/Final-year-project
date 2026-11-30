@@ -25,6 +25,10 @@ from common.testplan import (
     PLACEMENTS,
     PlanError,
     TestPlan,
+    VIDEO_FPS,
+    VIDEO_SIZES,
+    parse_size,
+    stream_every,
     video_payload,
 )
 
@@ -49,11 +53,12 @@ def blank_plan(name="WS2.2 panel run"):
 
 # -- plan editing -------------------------------------------------------
 
-def build_plan(fields, events=(), tasks=None):
+def build_plan(fields, events=(), tasks=None, x_video=None, y_video=None):
     """Turn form values (usually strings) into a validated plan.
 
     ``tasks`` is the per-stage table used when ``fields["placement"]`` is
-    ``"custom"`` (WS3.5).
+    ``"custom"`` (WS3.5); ``x_video``/``y_video`` are the explicit per-tier
+    video blocks (WS2.3 extension), passed through untouched when given.
     """
     raw = {key: fields[key] for key in PLAN_FIELDS if key in fields}
     raw["events"] = [dict(event) for event in events]
@@ -61,6 +66,10 @@ def build_plan(fields, events=(), tasks=None):
         raw["placement_tasks"] = {str(key).strip().upper():
                                   str(value).strip().upper()
                                   for key, value in tasks.items()}
+    if x_video:
+        raw["x_video"] = dict(x_video)
+    if y_video:
+        raw["y_video"] = dict(y_video)
     return TestPlan.from_dict(raw)
 
 
@@ -270,6 +279,7 @@ def metrics(state):
         "x_kf": fmt(x_stats.get("keyframes_s"), 2),
         "x_kb": fmt(x_stats.get("frame_kb"), 1),
         "x_video": video_label(state.get("x_video")),
+        "y_video": video_label(state.get("y_video")),
         "placement": describe_placement(state.get("placement")),
         "chain": chain_line(state),
         "task_sim": task_line(state.get("task_stats"), "sim"),
@@ -351,13 +361,41 @@ def task_line(task_stats, task):
 
 
 def video_label(applied):
-    """Compact description of the preset Cloud X confirmed (WS2.3)."""
+    """Compact description of a tier's applied video settings (WS2.3)."""
     if not applied:
         return "-"
     size = applied.get("size") or []
     dims = f"{size[0]}x{size[1]}" if len(size) == 2 else "?"
     text = f"{dims} GOP {applied.get('gop')}"
+    fps = applied.get("fps")
+    if fps:
+        text = f"{dims} @ {fps} fps · GOP {applied.get('gop')}"
     return text + (" intra" if applied.get("intra_refresh") else "")
+
+
+def video_choices():
+    """``(["1920x1080", ...], ["60", "30", ...])`` for the panel combos."""
+    return ([f"{w}x{h}" for w, h in VIDEO_SIZES],
+            [str(fps) for fps in VIDEO_FPS])
+
+
+def video_command(target, size=None, fps=None):
+    """Dashboard ``video`` command for one tier (WS2.3 extension).
+
+    ``target`` is ``"x"`` or ``"y"``; ``size`` may be ``"960x540"``, a pair or
+    ``None`` (keep the current size); ``fps`` is a number or ``None``.
+    """
+    target = str(target or "").strip().lower()
+    if target not in ("x", "y"):
+        raise PlanError("video target must be 'x' or 'y'")
+    payload = {"cmd": "video", "target": target}
+    if size not in (None, ""):
+        width, height = parse_size(size)
+        payload["size"] = [width, height]
+    if fps not in (None, ""):
+        payload["fps"] = int(fps)
+        payload["stream_every"] = stream_every(int(fps))
+    return payload
 
 
 

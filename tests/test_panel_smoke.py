@@ -134,6 +134,29 @@ class PanelSmokeTests(unittest.TestCase):
         finally:
             app.on_close()
 
+    def test_video_rows_offer_both_tiers(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:      # no display / Tcl without Tk
+            self.skipTest(f"no Tk display: {exc}")
+        root.withdraw()
+        app = test_panel.PanelApp(root, uri="ws://127.0.0.1:9", plan=None)
+        try:
+            root.update()
+            self.assertEqual(set(app.video_vars),
+                             {"x_size", "x_fps", "y_size", "y_fps"})
+            self.assertEqual(app.video_vars["x_size"].get(), "1280x720")
+            self.assertEqual(app.video_vars["y_size"].get(), "960x540")
+            self.assertEqual(app.video_vars["y_fps"].get(), "30")
+            # loading a plan with explicit blocks fills the combos
+            plan = test_panel.pm.TestPlan.from_dict(
+                {"name": "v", "x_video": {"size": "960x540", "fps": 30}})
+            app._load_plan_into_form(plan)
+            self.assertEqual(app.video_vars["x_size"].get(), "960x540")
+            self.assertEqual(app.video_vars["x_fps"].get(), "30")
+        finally:
+            app.on_close()
+
     def test_task_rows_follow_preset_and_custom(self):
         try:
             root = tk.Tk()

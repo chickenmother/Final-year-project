@@ -31,7 +31,15 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 194 tests; `tools/check_plans.py` loads all 18 plans.
+  without confirming chain support. 203 tests; `tools/check_plans.py` loads all 18 plans.
+- WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
+  `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
+  gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
+  used to rebuild a 540p encoder while X kept rendering 720p). `stream_every(fps)` maps 60/30/20/15
+  to 1/2/3/4 ticks; plans take optional `x_video`/`y_video` blocks applied at `test_start` (report
+  `video_applied` / `video_applied_y`), the panel has **X**/**Y** size×fps rows with **Apply X**/
+  **Apply Y**, and the dashboard accepts `{"cmd":"video","target":"x"|"y","size":[w,h],"fps":n}`
+  (Y rebuilds locally; a stride is pushed to Z unless a chain is running).
 - WS3.5 flow control shipped: `common/pipeline.FlowGate` keeps one chain tick in flight, so X's
   returning snapshot can no longer roll Y's game clock back (207/882 backwards samples before the
   fix). Reports carry `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`
@@ -54,6 +62,9 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   All Edge 17.6 / A-B on X + C-E on Y 13.4 / split A/B 15.5 / A-D on X + E on Y (JPEG, 30 s
   medium) 28.1 at 60 fps / A-D on Y + E on X (raw) 30.0 at ~47 fps / A-E on Y 12.4. Reports:
   `20261124-143954`, `-144012`, `-144129`, `-144414`, `-144629`, `-145508`, `-145259`, `-144955`.
+- WS2.3.1 video check (isolated loopback, light, 2+8 s): X `20261130-151435` 960x540@30 (x_fps 30,
+  z_fps 30, e2e p50 20.0) and Y `20261130-151541` 640x360@30 (All Edge, y_fps 30, z_fps 30, e2e
+  p50 6.9). Both reports carry the applied blocks.
 - Next: WAN runs of the three presets — pull **X and Y** (and Z) to the current commit first, since
   WS3.5 changed both gateways and Z's frame handling — then `tools/compare_reports.py
   --workload medium`; then the WS3.5 chain matrix over the WAN and the chain columns in the

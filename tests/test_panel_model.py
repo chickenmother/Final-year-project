@@ -427,6 +427,40 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pm.control_payload("launch")
 
+    def test_video_command_targets_and_partial_settings(self):
+        self.assertEqual(pm.video_command("y", "960x540", 30),
+                         {"cmd": "video", "target": "y", "size": [960, 540],
+                          "fps": 30, "stream_every": 2})
+        self.assertEqual(pm.video_command("X", None, "20"),
+                         {"cmd": "video", "target": "x", "fps": 20,
+                          "stream_every": 3})
+        self.assertEqual(pm.video_command("x"), {"cmd": "video",
+                                                 "target": "x"})
+        with self.assertRaises(PlanError):
+            pm.video_command("z", "960x540", 30)
+        with self.assertRaises(PlanError):
+            pm.video_command("x", "999x999", 30)
+
+    def test_video_choices_and_labels(self):
+        sizes, rates = pm.video_choices()
+        self.assertEqual(sizes[0], "1920x1080")
+        self.assertIn("960x540", sizes)
+        self.assertEqual(rates, ["60", "30", "20", "15"])
+        self.assertEqual(pm.video_label({}), "-")
+        self.assertEqual(pm.video_label({"size": [960, 540], "gop": 120}),
+                         "960x540 GOP 120")
+        self.assertEqual(pm.video_label({"size": [960, 540], "fps": 30,
+                                         "gop": 10}),
+                         "960x540 @ 30 fps · GOP 10")
+
+    def test_build_plan_keeps_the_explicit_video_blocks(self):
+        plan = pm.build_plan({"name": "v", "placement": "legacy"}, (), None,
+                             {"size": "960x540", "fps": 30},
+                             {"fps": 20})
+        self.assertEqual(plan.x_video["stream_every"], 2)
+        self.assertEqual(plan.y_video["fps"], 20)
+        self.assertEqual(plan.to_dict()["x_video"]["size"], [960, 540])
+
     def test_x_runtime_payloads(self):
         self.assertEqual(pm.x_video_payload("A1"),
                          {"cmd": "x_video", "preset": "A1"})

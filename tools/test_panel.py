@@ -272,8 +272,36 @@ class PanelApp:
         self.placement_combo.bind("<<ComboboxSelected>>",
                                   self.on_placement_preset)
 
+        # WS2.3 extension: runtime resolution/fps per tier.  Separate rows so
+        # nothing is packed off the edge (the Remove-button lesson).
+        sizes, rates = pm.video_choices()
+        self.video_vars = {}
+        video = ttk.Frame(frame)
+        video.grid(row=5, column=0, columnspan=4, sticky="ew")
+        video.columnconfigure(2, weight=1)
+        video.columnconfigure(5, weight=1)
+        defaults = {"x": ("1280x720", "60"), "y": ("960x540", "30")}
+        for index, tier in enumerate(("x", "y")):
+            size_default, fps_default = defaults[tier]
+            size_var = tk.StringVar(value=size_default)
+            fps_var = tk.StringVar(value=fps_default)
+            self.video_vars[f"{tier}_size"] = size_var
+            self.video_vars[f"{tier}_fps"] = fps_var
+            ttk.Label(video, text=tier.upper()).grid(row=index, column=0,
+                                                     sticky="w")
+            ttk.Combobox(video, textvariable=size_var, values=sizes, width=9,
+                         state="readonly").grid(row=index, column=1,
+                                                sticky="w", padx=(4, 6))
+            ttk.Combobox(video, textvariable=fps_var, values=rates, width=4,
+                         state="readonly").grid(row=index, column=2,
+                                                sticky="w", padx=(0, 4))
+            ttk.Label(video, text="fps").grid(row=index, column=3, sticky="w")
+            ttk.Button(video, text=f"Apply {tier.upper()}",
+                       command=lambda t=tier: self.on_apply_video_tier(t)
+                       ).grid(row=index, column=5, sticky="e", padx=(8, 0))
+
         buttons = ttk.Frame(frame)
-        buttons.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(4, 0))
+        buttons.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(4, 0))
         for column in range(3):
             buttons.columnconfigure(column, weight=1)
         self.controls["apply"] = ttk.Button(buttons, text="Apply",
@@ -299,7 +327,7 @@ class PanelApp:
         # The picker gets its own row: packed on the buttons' row it collapsed
         # to zero width once the window was narrower than ~1150 px.
         bundled = ttk.Frame(frame)
-        bundled.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(4, 0))
+        bundled.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(4, 0))
         bundled.columnconfigure(1, weight=1)
         ttk.Label(bundled, text="bundled:").grid(row=0, column=0, sticky="e",
                                                  padx=(0, 4))
@@ -482,7 +510,7 @@ class PanelApp:
                   ("y_fps", "Y fps"), ("z_fps", "Z fps"),
                   ("x_encode", "X encode p50 ms"), ("x_encode_p95", "p95 ms"),
                   ("x_kf", "X keyframes/s"), ("x_kb", "frame KB"),
-                  ("x_video", "X video"), ("placement", "placement"),
+                  ("placement", "placement"),
                   ("task_sim", "sim p50 X / Y"), ("task_hit", "hit p50 X / Y"),
                   ("task_render", "render p50 X / Y"),
                   ("task_encode", "encode p50 X / Y"),
@@ -505,9 +533,18 @@ class PanelApp:
         self.metric_vars["chain"] = var
         ttk.Label(chain_row, textvariable=var, anchor="w",
                   font=("Consolas", 9)).pack(side="left")
+        # WS2.3 extension: what each tier's encoder is actually doing.
+        video_row = ttk.Frame(frame)
+        video_row.grid(row=12, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        ttk.Label(video_row, text="video X / Y").pack(side="left", padx=(0, 4))
+        for key in ("x_video", "y_video"):
+            var = tk.StringVar(value="-")
+            self.metric_vars[key] = var
+            ttk.Label(video_row, textvariable=var, anchor="w",
+                      font=("Consolas", 9)).pack(side="left", padx=(0, 14))
         ttk.Label(frame, text="intra-refresh needs Z started with "
                               "FYP_X_INTRA_REFRESH=1",
-                  foreground="#666").grid(row=12, column=0, columnspan=4,
+                  foreground="#666").grid(row=13, column=0, columnspan=4,
                                           sticky="w", pady=(4, 0))
 
     def _build_graph_frame(self, parent):
@@ -632,8 +669,19 @@ class PanelApp:
             text = f"{float(value):g}" if key in ("warmup_s",
                                                   "duration_s") else str(value)
             self.form_vars[key].set(text)
+        self._load_video_vars(plan)
         self._set_task_vars(pm.tasks_for(plan))
         self._refresh_task_states()
+
+    def _load_video_vars(self, plan):
+        """Show a plan's explicit X/Y video blocks in the panel combos."""
+        for tier in ("x", "y"):
+            block = (plan.x_video if tier == "x" else plan.y_video) or {}
+            size = block.get("size")
+            if size:
+                self.video_vars[f"{tier}_size"].set(f"{size[0]}x{size[1]}")
+            if block.get("fps"):
+                self.video_vars[f"{tier}_fps"].set(str(block["fps"]))
 
     def _form_fields(self):
         return {key: var.get() for key, var in self.form_vars.items()}
@@ -648,7 +696,8 @@ class PanelApp:
         try:
             plan = pm.build_plan(self._form_fields(),
                                  self.plan.to_dict()["events"],
-                                 self._tasks_from_form())
+                                 self._tasks_from_form(),
+                                 self.plan.x_video, self.plan.y_video)
         except PlanError as exc:
             return self._plan_error(exc)
         self.plan = plan
@@ -718,6 +767,16 @@ class PanelApp:
                                 "startup encoder")
             return
         self._send(payload, f"apply video {preset} to X")
+
+    def on_apply_video_tier(self, tier):
+        """Apply an explicit size/fps to X or Y (WS2.3 extension)."""
+        size = self.video_vars[f"{tier}_size"].get()
+        fps = self.video_vars[f"{tier}_fps"].get()
+        try:
+            payload = pm.video_command(tier, size, fps)
+        except PlanError as exc:
+            return self._plan_error(exc)
+        self._send(payload, f"video {tier.upper()} {size} @ {fps} fps")
 
     def on_apply_placement(self):
         """Switch Y's router placement without starting a run (WS3.1/WS3.5)."""

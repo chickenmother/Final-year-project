@@ -64,6 +64,8 @@ A plan is plain JSON. The full example lives in
 | `placement` | `legacy`, `all_cloud`, `offload_ab`, `all_edge`, `custom` | WS3.1–WS3.3 task table; `custom` (WS3.5) places each stage on its own |
 | `placement_tasks` | `{"A":"X",…,"L":"X"}` | only with `placement: "custom"`: A–E plus L (L must stay on X) |
 | `video_preset` | `current`, `A0`, `A1`, `A2`, `intra` | recorded in WS2.1; applied to X at runtime (WS2.3) |
+| `x_video` | `{size, fps, bitrate, gop, intra_refresh}` | WS2.3: explicit Cloud X stream settings applied at start (`size` `1920x1080`/`1280x720`/`960x540`/`640x360` or `"960x540"`; `fps` 60/30/20/15 = stream rate) |
+| `y_video` | same shape | WS2.3: same for Edge Y (Y rebuilds its own encoder; All Edge can now be 60 fps without restarting) |
 | `input_pattern` | `idle`, `strafe`, `circle`, `figure8`, `shoot` | deterministic Z input |
 | `warmup_s` | 0–60 | excluded from the measurement |
 | `duration_s` | 0.1–600 | measurement window |
@@ -119,6 +121,7 @@ Panel → Y:
 | `list_reports` | — | reply `{"t":"reports","reports":[...]}` |
 | `get_report` | `{id}` | reply `{"t":"report","report":{...}}` |
 | `x_video` | `{preset}` | WS2.3: `A0`/`A1`/`A2`/`intra` → forward `video` to X |
+| `video` | `{target:"x"\|"y", size?, fps?}` | WS2.3 extension: explicit size/fps for one tier (Y rebuilds locally and answers `video_ok`; X answers through Y) |
 | `x_stats` | `{on}` | WS2.3: subscribe/unsubscribe X encoder stats |
 | `x_stop` | — | WS2.3: stop X stepping/streaming (process stays up) |
 | `placement` | `{pattern}` or `{tasks:{...}}` | WS3.1: switch the router table; forwards the X-owned tasks to X |
@@ -310,7 +313,10 @@ Notes:
 **Optional live controls (work before and during a run)**
 
 7. **Apply video to X** — `A0`/`A1`/`A2`/`intra` rebuilds the X encoder (`current` = leave it).
-   Intra-refresh needs Z started with `FYP_X_INTRA_REFRESH=1`.
+   Intra-refresh needs Z started with `FYP_X_INTRA_REFRESH=1`. The **X**/**Y** rows under the
+   preset apply an explicit *size* × *fps* to either tier (**Apply X** / **Apply Y**), which is
+   how resolution and stream rate are varied without restarting a tier; the same values can be
+   baked into a plan with `x_video`/`y_video`.
 8. **Apply placement** — `legacy`/`all_cloud`/`offload_ab`/`all_edge`/`custom`. A non-legacy run pins
    streaming to the pattern's E tier (All Cloud and Offload on X, All Edge on Y); for `custom` it is
    E's own row. All Edge leaves X idle (L only) and makes the video preset inert. The *Task
@@ -388,6 +394,12 @@ Y applies `plan.video_command()` at `test_start`, subscribes to stats, records
 `environment.video_runtime`/`video_applied`, and samples `x_encode`,
 `x_encode_p95` and `x_kf`. The panel shows X fps, encode p50/p95, keyframes/s,
 frame KB and the confirmed preset.
+
+For the explicit per-tier settings the same `test_start` applies `plan.x_video`
+to X and `plan.y_video` to Y (Y rebuilds its own encoder and clears its Z
+queues), records `environment.video_applied_y`, and keeps both tiers' effective
+settings in `state["x_video"]`/`state["y_video"]` — the panel prints them on the
+`video X / Y` line and prompts Z with the new stride.
 
 Caveats:
 

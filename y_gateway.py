@@ -1,4 +1,4 @@
-"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
+﻿"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
 import asyncio, collections, csv, io, json, os, struct, sys, time
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
@@ -20,7 +20,8 @@ from common.placement import (
     render_tier,
     validate as validate_placement,
 )
-from common.testplan import MODE_OVERRIDE, PlanError, TestPlan, video_payload
+from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
+                             stream_every as _stream_every)
 from common.win import hires_timer
 hires_timer()
 quiet_handshake_errors()
@@ -41,7 +42,8 @@ state = {"mode": "X", "rtt": 0.0, "rtt_zy": 0.0, "lag": 0, "delay_ms": 0,
          "edge_only": False, "leaderboard": [], "reports": [],
          "chain": {}, "chain_crossings": 0, "chain_desc": "",
          "channels": {}, "x_channels": {}, "stalls": 0,
-         "x_build": "", "x_chain": None, "chain_warning": ""}
+         "x_build": "", "x_chain": None, "chain_warning": "",
+         "y_video": {}}
 inp = {"keys": "", "seq": 0, "latch": False}
 zs = {}                # Z connection -> frame queue + capability slot
 last_fwd, bad, good_since = 0, 0, None
@@ -79,6 +81,17 @@ chain_gate = P.FlowGate()
 chain_ticks = collections.deque(maxlen=120)   # (monotonic, tick) for tick/s
 PIXELS_RAW = os.environ.get("FYP_PIXELS_RAW", "0") == "1"
 CHAIN_TIMEOUT = os.environ.get("FYP_CHAIN_TIMEOUT")
+# WS2.3 extension: the size/fps actually in force on Y.  Every render call and
+# the stream gating read this, so a runtime change keeps frames and encoder in
+# agreement (C.Y_SIZE alone cannot express "960x540 until the panel says so").
+y_video = {"size": tuple(C.Y_SIZE), "fps": C.Y_FPS,
+           "stream_every": C.Y_STREAM_EVERY, "bitrate": C.Y_BITRATE,
+           "gop": C.Y_GOP, "intra_refresh": False}
+
+
+def _y_size():
+    """Render size in force on Y."""
+    return tuple(y_video["size"])
 
 
 def count_offload(nbytes):
@@ -364,6 +377,12 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
                                 if key != "t"}
             if test_runner is not None:
                 test_runner.on_video_ok(state["x_video"])
+            # A new stream rate must be announced to Z, or its gap detector
+            # reads the new stride as dropped frames.  A chain stays irregular.
+            stride = m.get("stream_every")
+            if stride is not None:
+                send_to_z(P.stride_message("x", 0 if chain is not None
+                                           else int(stride)))
             print(f"[{time.strftime('%X')}] X video applied: "
                   f"{state['x_video'].get('size')} GOP "
                   f"{state['x_video'].get('gop')}, "
@@ -453,14 +472,14 @@ async def tick_loop():
         else:
             up.put(json.dumps({"t": "in", "tick": game.tick, "keys": keys,
                                "seq": seq}))
-        if state["mode"] == "Y" and game.tick % C.Y_STREAM_EVERY == 0:
+        if state["mode"] == "Y" and game.tick % y_video["stream_every"] == 0:
             if y_encoder is not None and all_h264():
                 try:
                     if y_force_key:
                         y_encoder.force_keyframe()
                         y_force_key = False
                     t_render = time.perf_counter()
-                    frame = game.render_surface(C.Y_SIZE, smooth=False)
+                    frame = game.render_surface(_y_size(), smooth=False)
                     t_encode = time.perf_counter()
                     packets = y_encoder.encode_surface(frame)
                     task_stats.add("render", (t_encode - t_render) * 1000, "Y")
@@ -475,11 +494,11 @@ async def tick_loop():
                     print(f"H.264 encode failed ({exc!r}); falling back to JPEG")
                     y_encoder = None
                     broadcast(b"Y" + struct.pack("!II", game.tick, seq)
-                              + game.render(C.Y_SIZE, C.Y_QUALITY, smooth=False),
+                              + game.render(_y_size(), C.Y_QUALITY, smooth=False),
                               keyframe=True)
             else:
                 broadcast(b"Y" + struct.pack("!II", game.tick, seq)
-                          + game.render(C.Y_SIZE, C.Y_QUALITY, smooth=False),
+                          + game.render(_y_size(), C.Y_QUALITY, smooth=False),
                           keyframe=True)
         now = time.monotonic()
         if nxt < now - 0.2:
@@ -632,7 +651,7 @@ def apply_stage(name, keys, seq, frame, pixels=None):
     elif name == "C":
         game.step_c()
     elif name == "D":
-        frame["surface"] = game.render_surface(C.Y_SIZE, smooth=False)
+        frame["surface"] = game.render_surface(_y_size(), smooth=False)
     elif name == "E":
         stream_frame(seq, frame, pixels)
     chain_stats.stage(name, (time.perf_counter() - t0) * 1000)
@@ -672,7 +691,7 @@ def offload_pixels(frame):
         return pygame.image.tobytes(surface, "RGBA"), fmt, surface.get_size()
     fmt = P.pixel_format(quality=C.Y_QUALITY)
     chain_stats.set_pixel_format(fmt)
-    return (game.render(C.Y_SIZE, C.Y_QUALITY, smooth=False), fmt, C.Y_SIZE)
+    return (game.render(_y_size(), C.Y_QUALITY, smooth=False), fmt, _y_size())
 
 
 def pixels_image(pixels):
@@ -719,9 +738,57 @@ def stream_frame(seq, frame, pixels=None):
     if pixels is not None and len(pixels) == 3 and pixels[0] != "raw":
         jpeg = pixels[2]                  # already JPEG: only re-framed here
     else:
-        jpeg = game.render(C.Y_SIZE, C.Y_QUALITY, smooth=False)
+        jpeg = game.render(_y_size(), C.Y_QUALITY, smooth=False)
     chain_stats.encoded()
     broadcast(b"Y" + struct.pack("!II", tick, seq) + jpeg, keyframe=True)
+
+
+async def apply_y_video(block):
+    """Rebuild Y's encoder for a runtime/plan video setting (WS2.3 extension).
+
+    ``block`` has the plan's shape (size/fps/bitrate/gop/intra_refresh); a
+    missing key keeps the value in force.  Returns the applied dict, which is
+    also stored in ``y_video`` so every render/gating site sees it, or
+    ``{"error": ...}`` when the rebuild cannot happen.
+    """
+    global y_encoder, y_force_key
+    try:
+        size = tuple(int(v) for v in (block.get("size") or y_video["size"]))
+        fps = int(block.get("fps") or y_video["fps"])
+        gop = int(block.get("gop") or y_video["gop"])
+        bitrate = int(block.get("bitrate") or y_video["bitrate"])
+        stream_every = _stream_every(fps)
+    except (TypeError, ValueError, PlanError) as exc:
+        return {"error": f"bad video settings: {exc}"}
+    if H264Encoder is None:
+        return {"error": "PyAV is unavailable; Y is streaming JPEG"}
+
+    def build():
+        return H264Encoder(size, fps, bitrate, gop, encoder=C.Y_ENCODER)
+
+    try:
+        new = await asyncio.to_thread(build)
+    except Exception as exc:                  # keep the old encoder alive
+        print(f"[{time.strftime('%X')}] Y video: rebuild failed ({exc!r})")
+        return {"error": f"Y encoder rebuild failed: {exc}"}
+    old, y_encoder = y_encoder, new
+    if old is not None:
+        try:
+            old.close()
+        except Exception:
+            pass
+    y_video.update(size=(size[0], size[1]), fps=fps, stream_every=stream_every,
+                   bitrate=bitrate, gop=gop)
+    state["y_video"] = dict(y_video)
+    y_force_key = True                        # the size change needs an IDR
+    for slot in zs.values():
+        slot["queue"].clear()
+    # Z must know the new stride or its gap detector reads frames as losses.
+    send_to_z(P.stride_message("y", 0 if chain is not None else stream_every))
+    print(f"[{time.strftime('%X')}] Y video: {new.name} "
+          f"{size[0]}x{size[1]} @ {fps} fps (every {stream_every} tick(s)), "
+          f"{bitrate} bps, GOP {gop}")
+    return dict(y_video)
 
 
 def on_chain_game_over():
@@ -777,6 +844,7 @@ class TestRunner:
         self.reason = ""
         self.video_requested = None      # WS2.3: presets sent to Cloud X
         self.video_applied = None        # ... and what X confirmed
+        self.video_applied_y = None      # WS2.3 extension: Y's own settings
 
     def _mode_override(self):
         """Render tier: the placement's D tier when it is not legacy (WS3.1).
@@ -886,6 +954,7 @@ class TestRunner:
         # the X link; without it the preset is recorded in the report only.
         self.video_requested = plan.video_command()
         self.video_applied = None
+        self.video_applied_y = None
         if state.get("linked"):
             if self.video_requested is not None:
                 send_x_control(self.video_requested)
@@ -895,6 +964,22 @@ class TestRunner:
         else:
             print(f"[{time.strftime('%X')}] test: Cloud X not linked; "
                   f"video preset {plan.video_preset} recorded only")
+        # WS2.3 extension: explicit per-tier size/fps from the plan.  Y rebuilds
+        # its own encoder here; X gets a command and confirms with video_ok.
+        if plan.y_video:
+            applied = await apply_y_video(plan.y_video)
+            if applied.get("error"):
+                print(f"[{time.strftime('%X')}] test: Y video not applied: "
+                      f"{applied['error']}")
+            else:
+                self.video_applied_y = dict(applied)
+        if plan.x_video:
+            if send_x_control({"t": "video", **plan.x_video}):
+                print(f"[{time.strftime('%X')}] test: X video requested "
+                      f"{plan.x_video.get('size')} @ {plan.x_video.get('fps')}")
+            else:
+                print(f"[{time.strftime('%X')}] test: X video not applied "
+                      f"(Cloud X is not linked)")
         # WS3.1: apply the plan's task placement and tell X which tasks it owns.
         table = plan.placement_table()
         state["placement"] = table or {}
@@ -1187,6 +1272,7 @@ class TestRunner:
                               else "current (fixed)"),
             "video_applied": self.video_applied,
             "video_requested": self.video_requested,
+            "video_applied_y": self.video_applied_y,
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1444,6 +1530,23 @@ async def dash_handler(ws):
                                          f"{m.get('preset')!r}; use A0/A1/A2/intra")
                     if not send_x_control(payload):
                         raise RuntimeError("Cloud X is not linked")
+                elif cmd == "video":
+                    # WS2.3 extension: explicit per-tier size/fps.
+                    target = str(m.get("target") or "x").strip().lower()
+                    block = {key: m[key] for key in
+                             ("size", "fps", "bitrate", "gop", "intra_refresh")
+                             if key in m}
+                    if target == "y":
+                        applied = await apply_y_video(block)
+                        if applied.get("error"):
+                            raise RuntimeError(applied["error"])
+                        await ws.send(json.dumps({"t": "video_ok",
+                                                  "target": "y", **applied}))
+                    elif target == "x":
+                        if not send_x_control({"t": "video", **block}):
+                            raise RuntimeError("Cloud X is not linked")
+                    else:
+                        raise ValueError(f"unknown video target {target!r}")
                 elif cmd == "x_stats":
                     if not send_x_control({"t": "stats",
                                            "on": bool(m.get("on", True))}):
@@ -1506,10 +1609,12 @@ async def main():
 
     if C.Y_CODEC == "h264" and H264Encoder is not None:
         try:
-            y_encoder = H264Encoder(C.Y_SIZE, C.Y_FPS, C.Y_BITRATE, C.Y_GOP,
+            y_encoder = H264Encoder(y_video["size"], y_video["fps"],
+                                    y_video["bitrate"], y_video["gop"],
                                     encoder=C.Y_ENCODER)
             print(f"Y fallback encoder: H.264 via {y_encoder.name} "
-                  f"({C.Y_SIZE[0]}x{C.Y_SIZE[1]} @ {C.Y_FPS} fps, {C.Y_BITRATE} bps)")
+                  f"({y_video['size'][0]}x{y_video['size'][1]} @ "
+                  f"{y_video['fps']} fps, {y_video['bitrate']} bps)")
         except Exception as exc:
             print(f"Y fallback encoder: H.264 unavailable ({exc}); using JPEG")
             y_encoder = None

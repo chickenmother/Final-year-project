@@ -8,9 +8,12 @@ from common.testplan import (
     PlanError,
     TestPlan,
     demo_plan,
+    parse_size,
     percentile,
+    stream_every,
     summarize,
     video_payload,
+    video_setting,
 )
 
 
@@ -115,6 +118,64 @@ class TestPlanTests(unittest.TestCase):
             plan.validate()
         self.assertIn("starts inside the window", str(caught.exception))
         self.assertIn("10 -> 30s", str(caught.exception))
+
+    def test_video_fps_maps_to_a_stream_stride(self):
+        self.assertEqual(stream_every(60), 1)
+        self.assertEqual(stream_every(30), 2)
+        self.assertEqual(stream_every(20), 3)
+        self.assertEqual(stream_every(15), 4)
+        with self.assertRaises(PlanError) as caught:
+            stream_every(45)
+        self.assertIn("fps must be one of 60, 30, 20, 15",
+                      str(caught.exception))
+
+    def test_video_size_accepts_pairs_and_text(self):
+        self.assertEqual(parse_size("960x540"), (960, 540))
+        self.assertEqual(parse_size([1280, 720]), (1280, 720))
+        self.assertEqual(parse_size((640, 360)), (640, 360))
+        for bad in ("1000x1000", "960", "abcxdef", [1, 2, 3]):
+            with self.assertRaises(PlanError, msg=bad):
+                parse_size(bad)
+
+    def test_video_setting_keeps_only_what_is_given(self):
+        self.assertEqual(video_setting(None), {})
+        self.assertEqual(video_setting({}), {})
+        self.assertEqual(video_setting({"fps": 30}),
+                         {"fps": 30, "stream_every": 2})
+        self.assertEqual(video_setting({"size": "960x540", "fps": 20}),
+                         {"size": [960, 540], "fps": 20, "stream_every": 3})
+        self.assertEqual(video_setting({"bitrate": 2_000_000, "gop": 30}),
+                         {"bitrate": 2_000_000, "gop": 30})
+        with self.assertRaises(PlanError):
+            video_setting({"size": "10x10"})
+        with self.assertRaises(PlanError):
+            video_setting({"gop": 0})
+        with self.assertRaises(PlanError):
+            video_setting({"bitrate": 5})
+        with self.assertRaises(PlanError):
+            video_setting("960x540")          # must be an object
+
+    def test_plan_carries_explicit_per_tier_video(self):
+        plan = TestPlan.from_dict({
+            "name": "video", "duration_s": 10,
+            "x_video": {"size": "960x540", "fps": 30},
+            "y_video": {"size": "640x360", "fps": 20},
+        })
+        self.assertEqual(plan.x_video["stream_every"], 2)
+        self.assertEqual(plan.y_video["size"], [640, 360])
+        saved = plan.to_dict()
+        self.assertEqual(saved["x_video"], {"size": [960, 540], "fps": 30,
+                                            "stream_every": 2})
+        self.assertEqual(saved["y_video"]["stream_every"], 3)
+        # absent blocks stay absent so old plans are byte-identical
+        plain = TestPlan.from_dict({"name": "plain", "duration_s": 5})
+        self.assertNotIn("x_video", plain.to_dict())
+        self.assertNotIn("y_video", plain.to_dict())
+
+    def test_plan_rejects_a_bad_video_block(self):
+        with self.assertRaises(PlanError) as caught:
+            TestPlan.from_dict({"name": "bad", "x_video": {"fps": 45}})
+        self.assertIn("fps must be one of", str(caught.exception))
 
     def test_percentile(self):
         self.assertIsNone(percentile([], 0.5))

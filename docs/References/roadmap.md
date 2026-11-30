@@ -86,7 +86,7 @@ Adjust the sequence to the FYP deadline.
   0 ms → e2e p50 22.8 / p90 26.1 ms at 60 tick/s and **0 backwards**; 200 ms → p50 191.7 /
   p90 220.1 ms at 4.7 tick/s, i.e. 1/round trip. Before the gate the same run reported 207 of 882
   samples with the game tick going backwards and a fake 16.5 tick/s.
-- Validation gate: 194 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
+- Validation gate: 203 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
 
 ## Current progress
 
@@ -102,6 +102,7 @@ Adjust the sequence to the FYP deadline.
 | WS2.1 Test runner/CLI | Done | `1c20dce`; 27 tests; plan/report protocol |
 | WS2.2 Tk panel | Done | `tools/test_panel.py` + `panel_model.py`; 28 new tests; E2E run `20261123-161423` |
 | WS2.3 X runtime video | Done | `video`/`stats`/`stop` + `common/xstats.py`; E2E `20261123-164025` |
+| WS2.3.1 Per-tier resolution/fps | Done | `x_video`/`y_video` state drives render+encode+header+gating (the A2 preset used to rebuild a 540p encoder while X rendered 720p); `stream_every(fps)` 60/30/20/15; plan blocks, panel **X**/**Y** rows, `{"cmd":"video","target":…}`; live `20261130-151435` (X 960x540@30, x_fps 30) + `20261130-151541` (Y 640x360@30, y_fps 30, `video_applied_y`) |
 | WS3.1 Router + All Cloud | Done | `common/placement.py`; All Cloud applied, L pinned; E2E `20261124-111232` |
 | WS3.2 Offload A/B | Done | `step_ab`/`step_c` split, `state` upload, `offload` metrics; E2E `20261124-115317` |
 | WS3.3 All Edge + Pinned L | Done | A-E on Y, X idle (L only), no upload; E2E `20261124-120713` |
@@ -117,6 +118,18 @@ Adjust the sequence to the FYP deadline.
 | WS4.1 Local/lab validation | Ongoing | repeatable runs; duplicate-process hygiene |
 | WS4.2 Comparison report | Tooling done | `common/compare.py` + `tools/compare_reports.py`; 9 tests; local table generated; WAN runs pending |
 | WS4.3 Docs/archive | Ongoing | this roadmap; README/AGENTS/sync |
+
+Measured video axis (WS2.3.1, isolated loopback, light workload, 2+8 s):
+
+| run | tier | settings | stream fps | e2e p50 |
+|---|---|---|---|---|
+| `20261130-151435` | X (All Cloud) | 960x540 @ 30 (every 2 ticks) | x 30 / z 30 | 20.0 ms |
+| `20261130-151541` | Y (All Edge) | 640x360 @ 30 (every 2 ticks) | y 30 / z 30 | 6.9 ms |
+
+Both swapped live from the 1280x720/960x540 start-up encoders and the report recorded the applied
+blocks (`video_applied` / `video_applied_y`). The All Edge row is the cheap-encode case: 640x360@30
+is ~4.5× fewer pixels per second than 1280x720@60, so e2e p50 falls from 13-17 ms to 6.9 ms — the
+render/encode budget, not the network, is what that configuration buys.
 
 ### WS1.1 baseline results (archived)
 

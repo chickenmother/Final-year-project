@@ -533,28 +533,40 @@ between presets:
 
 | Command | Payload | Effect |
 |---|---|---|
-| `video` | `{gop, size:[w,h], bitrate, intra_refresh}` | rebuild the H.264 encoder in a worker thread, drop queued frames, force an IDR; replies `video_ok` with the encoder actually used, or an `error` (the previous encoder stays) |
+| `video` | `{gop, size:[w,h], bitrate, intra_refresh, fps}` | rebuild the H.264 encoder in a worker thread, drop queued frames, force an IDR, announce the new stream stride to Z; replies `video_ok` with the encoder actually used and the applied `size`/`fps`/`stream_every`, or an `error` (the previous encoder stays) |
 | `stats` | `{on: true/false}` | push `x_stats` (`fps`, `encode_p50`, `encode_p95`, `keyframes_s`, `frame_kb`, `frames`) at 1 Hz |
 | `stop` | — | stop stepping/streaming without killing the process; replies `stopped` |
 
 How to drive it:
 
 - **Panel:** pick a preset, press **Apply video to X**; or set the plan's video preset — Y applies
-  it on `test_start`.
+  it on `test_start`. The **X**/**Y** rows next to the preset apply an explicit
+  *size* × *fps* to either tier at runtime (**Apply X** / **Apply Y**).
 - **Y dashboard protocol:** `{"cmd":"x_video","preset":"A1"}`, `{"cmd":"x_stats","on":true}`,
-  `{"cmd":"x_stop"}`.
+  `{"cmd":"x_stop"}`, and `{"cmd":"video","target":"x"|"y","size":[w,h],"fps":n}`.
+- **Plan:** optional `x_video` / `y_video` objects (`size`, `fps`, `bitrate`, `gop`,
+  `intra_refresh`), applied at `test_start` and recorded in the report as
+  `environment.video_applied` (X, what it confirmed) and `video_applied_y` (Y).
+
+Resolution and fps are *experimental axes*, so both tiers keep one source of truth for "what is in
+force": X renders, encodes, sizes its pixels-message header and gates its stream from `x_video`,
+and Y does the same from `y_video`. Changing a tier therefore cannot leave the encoder and the
+frames disagreeing (an A2 preset used to rebuild a 540p encoder while X kept rendering 720p).
+`fps` is the **stream** rate (`60 / every`): 60, 30, 20 or 15; the simulation tick stays 60, so
+determinism is untouched. Sizes are `1920x1080`, `1280x720`, `960x540` or `640x360`.
 
 The report now records `environment.video_runtime` (`applied (WS2.3)` / `current (fixed)`),
-`video_applied` (what X confirmed) and the samples carry `x_encode`, `x_encode_p95` and `x_kf`
-(summarised as p50/p90/p99/max like the other metrics).
+`video_applied` (what X confirmed), `video_applied_y` (what Y applied) and the samples carry
+`x_encode`, `x_encode_p95` and `x_kf` (summarised as p50/p90/p99/max like the other metrics).
 
 Caveats:
 
-- `A2` changes the resolution mid-stream; X forces an IDR and End Z resets its decoder on the
-  keyframe, which is why the swap is safe while streaming (verified at 60 fps).
+- A resolution change mid-stream forces an IDR; End Z resets its decoder on that keyframe, which is
+  why the swap is safe while streaming (verified at 60 fps, and again at 960x540@30 / 640x360@30).
 - `intra` switches x264 to intra-refresh, which has **no periodic IDR**; End Z must already be
   running with `FYP_X_INTRA_REFRESH=1` (the same rule as a normal start).
 - A rebuild failure keeps the old encoder and reports an error; the run continues.
+- A stream-rate change is announced to Z (`{"t":"stride"}`); a chain keeps stride `0` (irregular).
 
 ### WS3.1 — task router + All Cloud (implemented)
 
@@ -601,8 +613,9 @@ no stream) and does no work for the frame path. There is **no state upload**.
 - X accepts an All Edge table, replies `placement_ok` with `{L: X}` and stays idle even if a
   `start` arrives (`edge_mode`).
 - Y detects `game_over` itself in this pattern (X no longer sends it) and broadcasts it to Z.
-- The plan's `video_preset` only applies to X, so it is inert here: Y's fallback encoder is fixed
-  by `FYP_Y_*` at startup (`FYP_Y_STREAM_EVERY=1` gives 60 fps instead of the 30 fps default).
+- The plan's `video_preset` only applies to X, so it is inert here. Y starts from `FYP_Y_*`
+  (`FYP_Y_STREAM_EVERY=1` gives 60 fps instead of the 30 fps default) and can be changed at
+  runtime with `y_video` in the plan or the panel's **Y** row (WS2.3 extension).
 - Reproducible plan: `tools/plans/ws3_3_all_edge.json` (medium, 5+60 s).
 
 ### WS3.4 — L (SQLite on X) and the U leaderboard view (implemented)
@@ -925,7 +938,8 @@ version lines too: a different Python version is the most likely reason for a mi
 Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config clamping,
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
-placement/chain model with its flow-control gate and the X↔Y RTT probe (194 tests).
+placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
+settings (`stream_every`, size/fps blocks, dashboard command) (203 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.

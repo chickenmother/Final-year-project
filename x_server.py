@@ -1,4 +1,4 @@
-"""CLOUD X (the cloud tier). Runs the full game, renders high quality, streams to Y."""
+﻿"""CLOUD X (the cloud tier). Runs the full game, renders high quality, streams to Y."""
 import asyncio, collections, csv, io, json, os, struct, time
 from websockets.asyncio.server import serve
 from common import config as C
@@ -13,6 +13,7 @@ from common.placement import (
 )
 from common.pipeline import Chain, ChannelStats
 from common.win import hires_timer
+from common.testplan import stream_every as _stream_every
 from common.xstats import FrameStats
 hires_timer()
 quiet_handshake_errors()
@@ -29,6 +30,17 @@ x_encoder = None
 log_f = log_w = None
 n_logged = 0
 stats = FrameStats(window_s=2.0)         # rolling encoder stats (WS2.3)
+# WS2.3 extension: the size/fps/bitrate actually in force.  Render, encode,
+# the pixels-message header and the stream gating all read THIS, so a runtime
+# change cannot leave the encoder and the frames disagreeing.
+x_video = {"size": tuple(C.X_SIZE), "fps": C.X_FPS,
+           "stream_every": C.X_STREAM_EVERY, "bitrate": C.X_BITRATE,
+           "gop": C.X_GOP, "intra_refresh": C.X_INTRA_REFRESH}
+
+
+def _x_size():
+    """Render size in force; one place for encoder, frames and headers."""
+    return tuple(x_video["size"])
 placement_owner = list(TASKS)           # tasks Cloud X currently runs (WS3.1)
 leaderboard = None                      # L: SQLite store on X (WS3.4)
 chain = None                            # WS3.5 custom stage chain
@@ -48,16 +60,18 @@ async def apply_video(m):
         return {"t": "error", "command": "video",
                 "message": "PyAV is unavailable; X is streaming JPEG"}
     try:
-        size = tuple(int(v) for v in (m.get("size") or C.X_SIZE))
-        gop = int(m.get("gop") or C.X_GOP)
-        bitrate = int(m.get("bitrate") or C.X_BITRATE)
-        intra = bool(m.get("intra_refresh", C.X_INTRA_REFRESH))
+        size = tuple(int(v) for v in (m.get("size") or x_video["size"]))
+        fps = int(m.get("fps") or x_video["fps"])
+        gop = int(m.get("gop") or x_video["gop"])
+        bitrate = int(m.get("bitrate") or x_video["bitrate"])
+        intra = bool(m.get("intra_refresh", x_video["intra_refresh"]))
         encoder = str(m.get("encoder") or C.X_ENCODER)
+        stream_every = _stream_every(fps)
     except (TypeError, ValueError) as exc:
         return {"t": "error", "command": "video", "message": f"bad settings: {exc}"}
 
     def build():
-        return H264Encoder(size, C.X_FPS, bitrate, gop, encoder=encoder,
+        return H264Encoder(size, fps, bitrate, gop, encoder=encoder,
                            intra_refresh=intra)
 
     try:
@@ -72,11 +86,15 @@ async def apply_video(m):
             old.close()
         except Exception:
             pass
+    x_video.update(size=(size[0], size[1]), fps=fps, stream_every=stream_every,
+                   bitrate=bitrate, gop=gop, intra_refresh=intra)
     print(f"[{time.strftime('%X')}] X video: {new.name} "
-          f"{size[0]}x{size[1]} @ {C.X_FPS} fps, {bitrate} bps, GOP {gop}, "
+          f"{size[0]}x{size[1]} @ {fps} fps (every {stream_every} tick(s)), "
+          f"{bitrate} bps, GOP {gop}, "
           f"intra-refresh={'on' if intra else 'off'}")
     return {"t": "video_ok", "encoder": new.name, "gop": gop,
-            "size": [size[0], size[1]], "bitrate": bitrate,
+            "size": [size[0], size[1]], "fps": fps,
+            "stream_every": stream_every, "bitrate": bitrate,
             "intra_refresh": intra}
 
 
@@ -177,7 +195,7 @@ async def handler(ws):
                 ctx["hit_ms"] = (time.perf_counter() - t0) * 1000
             elif name == "D":
                 t0 = time.perf_counter()
-                ctx["surface"] = game.render_surface(C.X_SIZE, True)
+                ctx["surface"] = game.render_surface(_x_size(), True)
                 ctx["render_ms"] = (time.perf_counter() - t0) * 1000
             chain_stats.stage(name, (time.perf_counter() - t_stage) * 1000)
         if forward is None:
@@ -186,8 +204,8 @@ async def handler(ws):
             # D here, E on Y: ship the rendered pixels (JPEG unless RAW).
             fmt = P.pixel_format(raw=False, quality=C.X_QUALITY)
             chain_stats.set_pixel_format(fmt)
-            data = game.render(C.X_SIZE, C.X_QUALITY)
-            payload = P.pixels_message(game.tick, seq, fmt, C.X_SIZE,
+            data = game.render(_x_size(), C.X_QUALITY)
+            payload = P.pixels_message(game.tick, seq, fmt, _x_size(),
                                        game.snapshot(), data)
             chain_stats.crossing(P.PIXELS, len(payload))
             await send(payload)
@@ -217,7 +235,7 @@ async def handler(ws):
                 frame = ctx.get("surface")
                 if frame is None:
                     t_render = time.perf_counter()
-                    frame = game.render_surface(C.X_SIZE, True)
+                    frame = game.render_surface(_x_size(), True)
                     render_ms = (time.perf_counter() - t_render) * 1000
                 if force_key or out["need_key"]:
                     x_encoder.force_keyframe()
@@ -238,12 +256,12 @@ async def handler(ws):
             except Exception as exc:            # encoder failed: keep streaming
                 print(f"H.264 encode failed ({exc!r}); falling back to JPEG")
                 x_encoder = None
-                jpg = game.render(C.X_SIZE, C.X_QUALITY)
+                jpg = game.render(_x_size(), C.X_QUALITY)
                 out["jpeg"] = b"X" + struct.pack("!II", game.tick, seq) + jpg
                 out["ev"].set()
                 nbytes, codec, is_key = len(jpg), "jpeg", True
         else:
-            jpg = game.render(C.X_SIZE, C.X_QUALITY)
+            jpg = game.render(_x_size(), C.X_QUALITY)
             out["jpeg"] = b"X" + struct.pack("!II", game.tick, seq) + jpg
             out["ev"].set()
             nbytes, codec, is_key = len(jpg), "jpeg", True
@@ -538,7 +556,7 @@ async def handler(ws):
                     # machine, so render every stream tick. Skipping a tick used
                     # to force an IDR, which caused 100-200 KB keyframe bursts
                     # and the latency/jitter spikes.
-                    if not game.game_over and game.tick % C.X_STREAM_EVERY == 0 and streaming:
+                    if not game.game_over and game.tick % x_video["stream_every"] == 0 and streaming:
                         await emit_frame(m["seq"], {"sim_ms": sim_ms,
                                                     "hit_ms": hit_ms})
                     if (t == "in" and m["tick"] > game.tick + 1
@@ -567,12 +585,14 @@ async def main():
 
     if C.X_CODEC == "h264" and H264Encoder is not None:
         try:
-            x_encoder = H264Encoder(C.X_SIZE, C.X_FPS, C.X_BITRATE, C.X_GOP,
+            x_encoder = H264Encoder(x_video["size"], x_video["fps"],
+                                    x_video["bitrate"], x_video["gop"],
                                     encoder=C.X_ENCODER,
                                     intra_refresh=C.X_INTRA_REFRESH)
             print(f"X video encoder: H.264 via {x_encoder.name} "
-                  f"({C.X_SIZE[0]}x{C.X_SIZE[1]} @ {C.X_FPS} fps, "
-                  f"{C.X_BITRATE} bps, GOP {C.X_GOP}, "
+                  f"({x_video['size'][0]}x{x_video['size'][1]} @ "
+                  f"{x_video['fps']} fps, "
+                  f"{x_video['bitrate']} bps, GOP {x_video['gop']}, "
                   f"intra-refresh={'on' if C.X_INTRA_REFRESH else 'off'})")
         except Exception as exc:
             print(f"X video encoder: H.264 unavailable ({exc}); using JPEG")

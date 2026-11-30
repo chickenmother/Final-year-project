@@ -41,10 +41,89 @@ VIDEO_SETTINGS = {
               "intra_refresh": True},
 }
 
+# Explicit per-tier video settings (WS2.3 extension).  "fps" is the STREAM
+# rate (60 Hz simulation / every N ticks), not the simulation tick rate, so
+# changing it never touches determinism.  Fixed lists keep the comparison
+# tables tidy; the runtime command accepts the same values.
+VIDEO_SIZES = ((1920, 1080), (1280, 720), (960, 540), (640, 360))
+VIDEO_FPS = (60, 30, 20, 15)
+TICK_HZ = 60            # common.config.TICK_RATE; duplicated to avoid a cycle
+
 SUMMARY_KEYS = ("rtt", "delay", "e2e", "rtt_zy", "x_fps", "y_fps", "z_fps",
                 "x_encode", "x_encode_p95", "x_kf", "z_decode")
 
 _PRESET_NAMES = {preset.lower(): preset for preset in VIDEO_PRESETS}
+
+
+def stream_every(fps):
+    """Ticks between streamed frames for a target fps (60 Hz simulation)."""
+    try:
+        value = int(fps)
+    except (TypeError, ValueError):
+        raise PlanError(f"fps must be one of {', '.join(map(str, VIDEO_FPS))}") from None
+    if value not in VIDEO_FPS:
+        raise PlanError(f"fps must be one of {', '.join(map(str, VIDEO_FPS))}")
+    return max(1, TICK_HZ // value)
+
+
+def parse_size(raw, name="size"):
+    """``[w, h]``, ``(w, h)`` or ``"960x540"`` -> validated ``(w, h)``."""
+    token = raw
+    if isinstance(token, str):
+        parts = token.lower().replace(" ", "").split("x")
+        if len(parts) != 2:
+            raise PlanError(f"{name} must look like 960x540")
+        token = parts
+    try:
+        size = (int(token[0]), int(token[1]))
+    except (TypeError, ValueError, IndexError):
+        raise PlanError(f"{name} must be a [width, height] pair") from None
+    if size not in VIDEO_SIZES:
+        options = ", ".join(f"{w}x{h}" for w, h in VIDEO_SIZES)
+        raise PlanError(f"{name} must be one of {options}")
+    return size
+
+
+def video_setting(raw, name="video"):
+    """Validate a partial video block; only the keys given are returned.
+
+    A tier fills whatever is missing with its own startup values, so
+    ``{"fps": 30}`` means "keep the size, stream at 30 fps".  The returned
+    dict always carries ``stream_every`` next to ``fps`` so the streaming loop
+    does not have to recompute it.
+    """
+    if raw in (None, {}, ""):
+        return {}
+    if not isinstance(raw, dict):
+        raise PlanError(f"{name} must be an object")
+    out = {}
+    if raw.get("size") is not None:
+        size = parse_size(raw["size"], f"{name}.size")
+        out["size"] = [size[0], size[1]]
+    if raw.get("fps") is not None:
+        fps = int(raw["fps"]) if str(raw["fps"]).strip() else None
+        if fps is not None:
+            out["fps"] = fps
+            out["stream_every"] = stream_every(fps)
+    if raw.get("bitrate") is not None:
+        try:
+            bitrate = int(raw["bitrate"])
+        except (TypeError, ValueError):
+            raise PlanError(f"{name}.bitrate must be an integer") from None
+        if not 100_000 <= bitrate <= 20_000_000:
+            raise PlanError(f"{name}.bitrate must be 100000..20000000")
+        out["bitrate"] = bitrate
+    if raw.get("gop") is not None:
+        try:
+            gop = int(raw["gop"])
+        except (TypeError, ValueError):
+            raise PlanError(f"{name}.gop must be an integer") from None
+        if not 1 <= gop <= 600:
+            raise PlanError(f"{name}.gop must be 1..600")
+        out["gop"] = gop
+    if raw.get("intra_refresh") is not None:
+        out["intra_refresh"] = bool(raw["intra_refresh"])
+    return out
 
 
 def video_payload(preset):
@@ -172,6 +251,11 @@ class TestPlan:
     workload: str = "light"
     mode: str = "auto"
     video_preset: str = "current"
+    # Explicit per-tier video settings (WS2.3 extension), applied at test start:
+    # {"size": [w, h], "fps": n, "stream_every": k, "bitrate": b, "gop": g,
+    #  "intra_refresh": bool}.  Empty means "the tier keeps its startup values".
+    x_video: dict = field(default_factory=dict)
+    y_video: dict = field(default_factory=dict)
     placement: str = "legacy"
     placement_tasks: dict = field(default_factory=dict)
     input_pattern: str = "strafe"
@@ -196,6 +280,8 @@ class TestPlan:
             mode=_choice(raw.get("mode"), "mode", MODES, "auto"),
             video_preset=_choice(raw.get("video_preset"), "video_preset",
                                  VIDEO_PRESETS, "current"),
+            x_video=video_setting(raw.get("x_video"), "x_video"),
+            y_video=video_setting(raw.get("y_video"), "y_video"),
             placement=_choice(raw.get("placement"), "placement", PLACEMENTS,
                               "legacy"),
             placement_tasks={str(key).strip().upper(): str(value).strip().upper()
@@ -223,6 +309,10 @@ class TestPlan:
         }
         if self.placement == "custom":
             out["placement_tasks"] = dict(self.placement_tasks)
+        if self.x_video:
+            out["x_video"] = dict(self.x_video)
+        if self.y_video:
+            out["y_video"] = dict(self.y_video)
         return out
 
     def validate(self):
@@ -238,6 +328,10 @@ class TestPlan:
             raise PlanError("mode is invalid")
         if self.video_preset not in VIDEO_PRESETS:
             raise PlanError("video_preset is invalid")
+        # Re-validate the explicit blocks: a plan built in code (tests) or
+        # edited in the panel must not reach a tier with a bad size/fps.
+        video_setting(self.x_video, "x_video")
+        video_setting(self.y_video, "y_video")
         if self.placement not in PLACEMENTS:
             raise PlanError("placement is invalid")
         if self.placement == "custom":

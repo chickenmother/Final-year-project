@@ -1,11 +1,10 @@
 SYNC LOG — shared notes between Cloud X / Middle Y / End Z
 File created : 2026-11-03 12:32 +09:00   (from Y)
-Last updated : 2026-11-26 (from Y / home PC)
-
+Last updated : 2026-11-30 (from Y / home PC)
 Repo   : https://github.com/chickenmother/Final-year-project.git
 Branch : dev   (feature/ws3.5-free-placement fast-forwarded into it; main = PR #1)
-HEAD   : WS3.5 free placement + docs truth pass + build stamps + flow control + WS4.2 graphs
-         (home Y/Z; lab X at cda0f52 (WS1.2) until it pulls;
+HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.1 per-tier
+         resolution/fps (home Y/Z; lab X at cda0f52 (WS1.2) until it pulls;
           WS1.3 + WS2.x + WS3.x + WS3.5 + WS4.2 tooling; tag v0.4-ws2.2)
 
 ====================================================================
@@ -1255,6 +1254,42 @@ HEAD   : WS3.5 free placement + docs truth pass + build stamps + flow control + 
   - F3 (chain columns in compare_reports) deferred at the user's request; if it is added later it
     should show ticks/s and ticks next to each row so this caveat is visible in the table itself.
   - No code change in this entry; 194 tests still pass, dev pushed at 9c90e56.
+
+[2026-11-30 | from Y / home PC — WS2.3.1: per-tier resolution/fps]
+  - User asked for a resolution/fps option. Turned out to be a latent bug as much as a feature:
+    apply_video() rebuilt the encoder at the new size but every render site still used C.X_SIZE
+    (x_server.py render/pixels header) and C.Y_SIZE on Y (7 sites), so the A2 preset encoded a
+    960x540 encoder's worth of settings while rendering 1280x720 -> the swap was only "safe"
+    because x264 scaled nothing and Z decoded whatever the header said. Fixed by one source of
+    truth per tier.
+  - X: module state `x_video` {size, fps, stream_every, bitrate, gop, intra_refresh}; render,
+    the pixels-message header, the encoder build and `tick % stream_every` all read it (via
+    _x_size()). apply_video() now takes size+fps, sets x_video, and replies video_ok with
+    size/fps/stream_every (old callers that omit fps keep the current fps).
+  - Y: same pattern with `y_video` (7 render sites + stream gating + startup encoder), plus a real
+    handler: `{"cmd":"video","target":"y"|"x",...}` from the dashboard, and plan blocks applied at
+    test_start. apply_y_video() rebuilds in a thread (old encoder keeps streaming until the swap),
+    forces an IDR, clears the Z queues and pushes the new stride to Z (stride 0 when a chain runs).
+    Y also mirrors X's video_ok stride to Z, which is what stops Z's gap detector from reading a
+    30 fps stream as dropped frames.
+  - Model (common/testplan.py): VIDEO_SIZES 1920x1080/1280x720/960x540/640x360, VIDEO_FPS
+    60/30/20/15, stream_every(fps) = 60/fps, parse_size() accepts "960x540" or [w,h], video_setting()
+    validates a partial block. Plans get optional x_video/y_video (serialised only when set, so old
+    plans are unchanged); fps is the STREAM rate, the simulation stays 60 Hz (determinism intact).
+  - Panel: X and Y rows (size x fps + Apply X / Apply Y) under the video preset, a `video X / Y`
+    metric line, and loading a plan fills the combos. build_plan() preserves the blocks on Apply.
+  - Live proof (isolated loopback, light, 2+8 s):
+      X 20261130-151435  all_cloud + x_video 960x540@30 -> "X video: libx264 960x540 @ 30 fps
+        (every 2 tick(s))", x_fps 30.0, z_fps 30.0, e2e p50 20.0 ms, video_applied {960x540,30,2}
+      Y 20261130-151541  all_edge  + y_video 640x360@30 -> "Y video: libx264 640x360 @ 30 fps
+        (every 2 tick(s))", y_fps 30.0, z_fps 30.0, e2e p50 6.9 ms, video_applied_y recorded
+    So All Edge at 640x360@30 is ~4.5x fewer pixels/s than 720p60 and drops e2e p50 to 6.9 ms:
+    below ~750p the encode budget, not the network, is what the configuration buys.
+  - Tests: 203 (9 new: stream_every/parse_size/video_setting, plan round-trip + rejection, video_
+    command/choices/label, build_plan preservation, panel smoke for the new rows). Gate: 203 OK,
+    selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans 18/18.
+  - Still open: the three WAN preset runs (lab X needs the pull, Y/Z a restart) and the chain
+    confirmation at WAN RTT; F3 chain columns in compare_reports stay deferred.
 
 END OF SYNC
 
