@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 205 tests; `tools/check_plans.py` loads all 21 plans.
+  without confirming chain support. 210 tests; `tools/check_plans.py` loads all 25 plans.
 - WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
   `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
   gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
@@ -81,9 +81,16 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   encode 4.94 ms). `e2e − rtt` = 14.3 ms on both X rows vs 14.85/15.70 local. This is the quotable
   placement table (`logs/reports/comparison_wan_emulated.md`); the real-WAN run
   `20261130-152809/152948/153112` (76.6 / 55.7 / 11.5) is the field version.
-- `tools/compare_reports.py` now prints `rtt p50` and `e2e − rtt` (blank when the frame path skips
-  the X↔Y leg); `--workload` keeps the newest report per placement, so a WAN table must be
-  generated with `--ids …` (it picked an older local `custom` run otherwise).
+- **Chain matrix at the same 100 ms done** (`ws4_2_chain_100ms_*.json`, medium 3+20 s, 720p60 on both
+  encoders): 0 crossings `20261130-160919` e2e p50 15.5 (60.0 tick/s); 1 state crossing
+  `20261130-161015` 118.8 (+1 RTT, 8.6 tick/s); 1 pixels crossing `20261130-161043` 121.9 but only
+  **1.9 tick/s with 44 gate timeouts**; 2 crossings `20261130-161111` 223.7 (+2 RTT, 4.6 tick/s).
+  `e2e − n·rtt` 16.7 / 19.8 / 19.7 ms and `tick_backwards` 0 in all four: placement buys/removes
+  network legs, it does not change per-tick cost. Table: `logs/reports/comparison_chain_100ms.md`.
+- `tools/compare_reports.py` now prints `chain` (the placement table), `ticks/s · back · timeouts`
+  and `e2e − n·rtt` (n = one per crossing, one for a preset streaming from X, none for All Edge), so
+  a chain matrix is readable straight from the tool (F3 implemented; 16 tests in
+  `tests/test_compare.py`).
 - Next: WS3.5 chain matrix over the WAN (crossings cost real RTT), then WS4.3 (dev → main, tag
   `v0.5-ws3.5`) with the WAN table in the release notes. F3 chain columns stay optional.
   Roadmap/schedule: `docs/References/roadmap.md`.

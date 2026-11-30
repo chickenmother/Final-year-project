@@ -807,6 +807,39 @@ setting, so the Δ column is placement and nothing else.
 - The 400 ms / 1.5 s p99 spikes of the real-WAN run below are **absent** here (p99 124.7 ms), which
   pins them on the link (keyframe bursts + head-of-line blocking), not on the pipeline.
 
+### WS4.2 — chain matrix at the same 100 ms (measured)
+
+The four WS3.5 chains on one PC, same fixed 100 ms injection and 720p60 on both encoders
+(`ws4_2_chain_100ms_*.json`, medium, 3 + 20 s), so the only variable is **how many times a tick
+crosses the X↔Y link**:
+
+| chain | Report | crossings | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs 0 crossings | ticks/s · back · timeouts |
+|---|---|---|---|---|---|---|---|
+| A,B,C,D,E→Y | `20261130-160919` | 0 | 103.00 ms | 15.50 ms | — | +0.00 ms (+0.0%) | 60.0 · 0 · 0 |
+| A,B→X · C,D,E→Y | `20261130-161015` | 1 state | 102.10 ms | 118.80 ms | 16.70 ms | +103.30 ms (+666.5%) | 8.6 · 0 · 0 |
+| A,B,C,D→X · E→Y | `20261130-161043` | 1 pixels | 102.10 ms | 121.90 ms | 19.80 ms | +106.40 ms (+686.5%) | 1.9 · 0 · **44** |
+| A→X · B→Y · C,D,E→X | `20261130-161111` | 2 state | 102.00 ms | 223.70 ms | 19.70 ms | +208.20 ms (+1343.2%) | 4.6 · 0 · 0 |
+
+- **Each crossing costs exactly one RTT**: +103 / +208 ms for 1 / 2 crossings. Flow control then
+  sets the rate — 8.6 and 4.6 tick/s, i.e. `1/(round trip)` — which is why these rows must be read
+  per tick, never on per-run totals.
+- **The pipeline share (`e2e − n·rtt`) is 16.7 / 19.8 / 19.7 ms in every row.** Placement changes
+  the number of network legs, not the per-tick compute: this is the WS3.5 cost model measured
+  directly rather than inferred.
+- **0 crossings runs at 60 tick/s and 15.5 ms** — the same class as the All Edge preset (19.4 ms
+  at 720p60), so a "chain" that never crosses costs only bookkeeping.
+- **The D/E pixel split is the pathological case**: 1 crossing in *latency* (121.9 ms) but only
+  **1.9 tick/s with 44 gate timeouts**. One 720p JPEG (~88 KB) per tick over a 100 ms link cannot
+  feed the gate; the run stays coherent (0 backwards) but is effectively a 2 fps game. Splitting
+  render and encode across a WAN is not viable at this video setting — the local 30 s rows in WS3.5
+  (60 fps, 28.1 ms) hid that because the link had no delay.
+- `tick_backwards` is 0 in all four runs: the gate holds even when it is expiring.
+
+Table generated with `.\compare.cmd --ids 20261130-160919,20261130-161015,20261130-161043,20261130-161111
+--baseline custom --out logs\reports\comparison_chain_100ms.md`; the tool now prints `chain` and
+`ticks/s · back · timeouts` and computes `e2e − n·rtt` with `n` = the legs the frame path pays
+(one per crossing, one for a preset that streams from X, none for All Edge).
+
 ### WS4.2 — the same three presets over the real WAN (measured)
 
 Field corroboration of the table above, with the link's own (drifting) RTT and All Edge at its
@@ -1023,7 +1056,7 @@ Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config c
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
 placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
-settings (`stream_every`, size/fps blocks, dashboard command) (205 tests).
+settings (`stream_every`, size/fps blocks, dashboard command) (210 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.

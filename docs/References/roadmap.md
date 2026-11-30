@@ -86,7 +86,7 @@ Adjust the sequence to the FYP deadline.
   0 ms → e2e p50 22.8 / p90 26.1 ms at 60 tick/s and **0 backwards**; 200 ms → p50 191.7 /
   p90 220.1 ms at 4.7 tick/s, i.e. 1/round trip. Before the gate the same run reported 207 of 882
   samples with the game tick going backwards and a fake 16.5 tick/s.
-- Validation gate: 205 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (21/21 plans).
+- Validation gate: 210 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (25/25 plans).
 
 ## Current progress
 
@@ -112,6 +112,7 @@ Adjust the sequence to the FYP deadline.
 | WS3.5 Chain executor (F2) | Done | `common/pipeline.py` routing + wire format, `step_a`/`step_b`, Y/X generic executors, pixels channel (JPEG/raw), stride declaration |
 | WS3.5 Reporting + build guard | Done | `pipeline.report_fields` (every report has `crossings`/`stalls`, 0 on presets), `Y_BUILD`/`X_BUILD` stamps, `chain_warning` + panel `⚠` |
 | WS3.5 Flow control | Done | `pipeline.FlowGate` one tick in flight; report `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`; live run `20261126-163635` shows 0 backwards |
+| WS3.5 WAN chain matrix | Done | 100 ms injected, 720p60, medium (3+20 s): 0 crossings 15.5 ms @60 tick/s, 1 state crossing 118.8 (+1 RTT, 8.6 tick/s), 1 pixels crossing 121.9 but 1.9 tick/s with 44 gate timeouts, 2 crossings 223.7 (+2 RTT, 4.6 tick/s); pipeline share 16.7-19.7 ms in every row; `20261130-160919/161015/161043/161111` |
 | WS3.5 Panel events | Done | event list shows `hold` + `window`; `Remove` visible (pack→grid); overlapping delay windows rejected on Apply/Preview |
 | WS1.4 RTT probe | Fixed | X now answers Y's `{"t":"ping"}` (it used to answer a `pong` nobody sent, so every report had `rtt 0.0`); `common/net.ping_reply` + 4 tests; live `20261130-144047` shows 0.8 ms baseline / 201.3 ms at 200 ms injected |
 | WS4.2 Per-run folders + graph | Done | `logs/reports/<id>/` with json/csv/png; `common/graph.py` geometry + Pillow PNG; panel **Graph** frame above Reports; **Browse…** in Explorer |
@@ -153,16 +154,22 @@ first-frame e2e ~13.1 ms, decode ~3.9 ms; intra-refresh max frame ~17 KB.
    presets: 76.6 / 55.7 / 11.5 ms at rtt 62.7 / 40.9 / 32.8 (unmatched RTT, All Edge at 30 fps) —
    the field version. Quote (a) for placement claims; (b) shows it holds on a real link.
    Tables: `logs/reports/comparison_wan_emulated.md` and `comparison_wan.md`.
-3. Repeat the WS3.5 chain matrix over the WAN (the two-tier hops are where the crossings cost real
-   RTT) and fold the chain columns into the comparison tool (F3, optional). Note the flow-control
-   consequence: with one tick in flight a chain runs at 1/(round trip) ticks per second.
-   **Tick batching was rejected** (2026-11-30): `game/simulation.py` builds the pending-damage
-   queue in `step_a`/`step_b` and consumes it in `step_c`, so `A×N` then `B,C×N` would discard
-   N−1 ticks of damage — a different game, not a faster one. Overlapping ticks would need
-   prediction/rollback. Consequence for the table: preset rows stay at 60 tick/s at any RTT (they
-   are pipelined) while chain rows run at ~1/RTT, so compare chain rows **per tick**, not on
-   per-run totals.
-4. Fine tuning after the WAN runs (the user's call), then WS4.3: fold the WAN table into the
+3. **Done 2026-11-30:** the WS3.5 chain matrix at the same 100 ms (`ws4_2_chain_100ms_*.json`,
+   medium 3+20 s, 720p60 both tiers) — 0 crossings `20261130-160919` 15.5 ms @ 60 tick/s; 1 state
+   crossing `20261130-161015` 118.8 (+1 RTT, 8.6 tick/s); 1 pixels crossing `20261130-161043`
+   121.9 but **1.9 tick/s and 44 gate timeouts** (720p JPEG per tick over a 100 ms link cannot feed
+   the gate); 2 crossings `20261130-161111` 223.7 (+2 RTT, 4.6 tick/s). `e2e − n·rtt` = 16.7 /
+   19.8 / 19.7 ms → placement changes the number of legs, not the per-tick cost. `tick_backwards`
+   0 in all four. Table: `logs/reports/comparison_chain_100ms.md`.
+   Optional follow-up: one chain confirmation on the real WAN (`pipeline_on_y`), and F3 is now
+   implemented (chain + ticks/s · back · timeouts + `e2e − n·rtt` columns).
+**Rejected on the way (2026-11-30):** tick batching. `game/simulation.py` builds the pending-damage
+queue in `step_a`/`step_b` and consumes it in `step_c`, so `A×N` then `B,C×N` would discard N−1
+ticks of damage — a different game, not a faster one. Overlapping ticks would need
+prediction/rollback. Consequence for the tables: preset rows stay at 60 tick/s at any RTT (they are
+pipelined) while chain rows run at ~1/RTT, so chain rows are compared **per tick**, never on
+per-run totals.
+4. Fine tuning after the WAN runs (the user's call), then WS4.3: fold the WAN tables into the
    README/docs, merge `dev` → `main` and tag the release (`v0.5-ws3.5` or later).
 
 ## Old -> new mapping

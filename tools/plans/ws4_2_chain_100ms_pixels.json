@@ -1,0 +1,15 @@
+{
+  "name": "WS4.2 chain 100 ms - A-D on X / E on Y (1 pixels crossing)",
+  "warmup_s": 3,
+  "duration_s": 20,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "placement_tasks": {"A": "X", "B": "X", "C": "X", "D": "X", "E": "Y", "L": "X"},
+  "input_pattern": "strafe",
+  "x_video": {"size": "1280x720", "fps": 60},
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]
+}

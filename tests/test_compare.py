@@ -5,29 +5,42 @@ from common import compare as cmp
 
 
 def _report(report_id, placement, e2e=15.0, p90=16.0, fps=60.0,
-            workload="medium", offload=None, task_stats=None):
+            workload="medium", offload=None, task_stats=None, tasks=None,
+            ticks=None, crossings=None):
+    plan = {"placement": placement, "workload": workload,
+            "video_preset": "A1"}
+    if tasks:
+        plan["placement_tasks"] = dict(tasks)
+    summary = {
+        "e2e": {"n": 50, "p50": e2e, "p90": p90, "p99": p90 + 1},
+        "rtt": {"n": 50, "p50": 2.0, "p90": 3.0},
+        "x_fps": {"n": 50, "p50": fps},
+        "y_fps": {"n": 50, "p50": fps},
+        "z_fps": {"n": 50, "p50": fps},
+        "x_encode": {"n": 50, "p50": 5.5},
+        "x_encode_p95": {"n": 50, "p50": 6.0},
+        "z_decode": {"n": 50, "p50": 2.5},
+    }
+    if ticks is not None:
+        summary["ticks_per_s"] = {"n": 50, "p50": ticks}
+    environment = {
+        "placement": placement,
+        "placement_applied": placement != "legacy",
+        "mode_final": "Y" if placement == "all_edge" else "X",
+        "task_stats": task_stats or {},
+        "offload": offload or {},
+    }
+    if ticks is not None:                    # flow control is per run, not per sample
+        summary.pop("ticks_per_s")
+        environment.update(ticks_per_s=ticks, tick_backwards=0, chain_timeouts=0)
+    if crossings is not None:
+        environment["crossings"] = crossings
     return {
         "id": report_id,
         "duration_s": 12.0,
-        "plan": {"placement": placement, "workload": workload,
-                 "video_preset": "A1"},
-        "environment": {
-            "placement": placement,
-            "placement_applied": placement != "legacy",
-            "mode_final": "Y" if placement == "all_edge" else "X",
-            "task_stats": task_stats or {},
-            "offload": offload or {},
-        },
-        "summary": {
-            "e2e": {"n": 50, "p50": e2e, "p90": p90, "p99": p90 + 1},
-            "rtt": {"n": 50, "p50": 2.0, "p90": 3.0},
-            "x_fps": {"n": 50, "p50": fps},
-            "y_fps": {"n": 50, "p50": fps},
-            "z_fps": {"n": 50, "p50": fps},
-            "x_encode": {"n": 50, "p50": 5.5},
-            "x_encode_p95": {"n": 50, "p50": 6.0},
-            "z_decode": {"n": 50, "p50": 2.5},
-        },
+        "plan": plan,
+        "environment": environment,
+        "summary": summary,
         "samples": [{"t": index * 0.2} for index in range(10)],
     }
 
@@ -113,9 +126,11 @@ class OutputTests(unittest.TestCase):
                                                 "encode": {"X": {"p50": 5.6}}})])
         text = cmp.markdown(rows)
         header = text.splitlines()[0]
+        self.assertIn("chain", header)
+        self.assertIn("ticks/s", header)
         self.assertIn("rtt p50", header)
         self.assertIn("e2e p50", header)
-        self.assertIn("e2e − rtt", header)
+        self.assertIn("e2e − n·rtt", header)
         self.assertIn("all_cloud", text)
         self.assertIn("+1.50 ms (+10.0%)", text)
         self.assertIn("2.00 ms", text)      # rtt from the fixture
@@ -130,19 +145,20 @@ class OutputTests(unittest.TestCase):
                              "samples": []})
         text = cmp.markdown([row])
         cells = [cell.strip() for cell in text.splitlines()[2].split("|")]
-        self.assertEqual(cells[3], "2.00 ms")           # rtt still shown
-        self.assertEqual(cells[4:6], ["—", "—"])        # e2e, e2e − rtt
+        self.assertEqual(cells[3], "—")                 # chain
+        self.assertEqual(cells[4], "2.00 ms")           # rtt still shown
+        self.assertEqual(cells[5:7], ["—", "—"])        # e2e, e2e − rtt
 
     def test_beyond_net_blank_when_the_frame_path_skips_the_x_y_leg(self):
         edge = cmp.markdown(cmp.compare([_report("20260101-000001", "all_edge")]))
         cells = [cell.strip() for cell in edge.splitlines()[2].split("|")]
-        self.assertEqual(cells[3], "2.00 ms")            # rtt was measured
-        self.assertEqual(cells[4], "15.00 ms")           # e2e
-        self.assertEqual(cells[5], "—")                  # not on this path
+        self.assertEqual(cells[4], "2.00 ms")            # rtt was measured
+        self.assertEqual(cells[5], "15.00 ms")           # e2e
+        self.assertEqual(cells[6], "—")                  # not on this path
         cloud = cmp.markdown(cmp.compare(
             [_report("20260101-000002", "all_cloud")]))
         cloud_cells = [cell.strip() for cell in cloud.splitlines()[2].split("|")]
-        self.assertEqual(cloud_cells[5], "13.00 ms")     # 15.0 − 2.0
+        self.assertEqual(cloud_cells[6], "13.00 ms")     # 15.0 − 2.0
 
     def test_csv_round_trip(self):
         rows = cmp.compare([_report("20260101-000001", "all_cloud")])
@@ -151,6 +167,66 @@ class OutputTests(unittest.TestCase):
         self.assertTrue(header.startswith("id,placement,placement_applied"))
         self.assertIn("20260101-000001,all_cloud", text)
         self.assertEqual(len(text.strip().splitlines()), 2)
+
+
+class ChainLabelTests(unittest.TestCase):
+    def test_groups_consecutive_stages(self):
+        self.assertEqual(
+            cmp.chain_label({"A": "X", "B": "X", "C": "Y", "D": "Y", "E": "Y",
+                             "L": "X"}),
+            "A,B→X · C,D,E→Y")
+        self.assertEqual(
+            cmp.chain_label({"A": "X", "B": "Y", "C": "X", "D": "X",
+                             "E": "X", "L": "X"}),
+            "A→X · B→Y · C,D,E→X")
+        self.assertEqual(
+            cmp.chain_label({"A": "y", "B": "y", "C": "y", "D": "y",
+                             "E": "y"}), "A,B,C,D,E→Y")
+
+    def test_presets_have_no_chain(self):
+        self.assertEqual(cmp.chain_label({}), "—")
+        self.assertEqual(cmp.chain_label(None), "—")
+
+    def test_chain_and_tick_rate_reach_the_table(self):
+        rows = cmp.compare([
+            _report("20260101-000001", "all_cloud"),
+            _report("20260102-000001", "custom", e2e=120.0, ticks=9.8,
+                    tasks={"A": "X", "B": "X", "C": "Y", "D": "Y", "E": "Y",
+                           "L": "X"}),
+        ])
+        text = cmp.markdown(rows)
+        self.assertIn("A,B→X · C,D,E→Y", text)
+        self.assertIn("9.8 · 0 · 0", text)        # ticks/s · backwards · timeouts
+        row = [r for r in rows if r["placement"] == "custom"][0]
+        self.assertEqual(row["chain"], "A,B→X · C,D,E→Y")
+        self.assertEqual(row["ticks_per_s"], 9.8)
+        # the preset row keeps an explicit dash rather than a fake label
+        cloud = [r for r in rows if r["placement"] == "all_cloud"][0]
+        self.assertEqual(cloud["chain"], "—")
+
+
+    def test_chain_with_two_crossings_subtracts_two_legs(self):
+        # e2e 15.0, rtt 2.0, 2 crossings -> 15.0 - 4.0 = 11.0 ms of pipeline
+        rows = cmp.compare([_report("20260101-000001", "custom", e2e=15.0,
+                                    ticks=4.6, crossings=2,
+                                    tasks={"A": "X", "B": "Y", "C": "X",
+                                           "D": "X", "E": "X", "L": "X"})])
+        cells = [cell.strip() for cell in
+                 cmp.markdown(rows).splitlines()[2].split("|")]
+        self.assertEqual(cells[3], "A→X · B→Y · C,D,E→X")
+        self.assertEqual(cells[4], "2.00 ms")     # rtt
+        self.assertEqual(cells[5], "15.00 ms")    # e2e
+        self.assertEqual(cells[6], "11.00 ms")    # e2e - 2 x rtt
+
+    def test_chain_without_crossings_shows_no_beyond_column(self):
+        rows = cmp.compare([_report("20260101-000001", "custom", e2e=15.0,
+                                    ticks=60.0, crossings=0,
+                                    tasks={"A": "Y", "B": "Y", "C": "Y",
+                                           "D": "Y", "E": "Y", "L": "X"})])
+        cells = [cell.strip() for cell in
+                 cmp.markdown(rows).splitlines()[2].split("|")]
+        self.assertEqual(cells[6], "—")           # no leg to remove
+        self.assertEqual(cells[10], "60.0 · 0 · 0")
 
 
 if __name__ == "__main__":
