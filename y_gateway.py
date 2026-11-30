@@ -21,6 +21,7 @@ from common.placement import (
     validate as validate_placement,
 )
 from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
+                             parse_size as _parse_size,
                              stream_every as _stream_every)
 from common.win import hires_timer
 hires_timer()
@@ -709,8 +710,15 @@ def stream_frame(seq, frame, pixels=None):
 
     ``frame["surface"]`` is set when D also ran here; otherwise ``pixels`` is
     the (fmt, size, bytes) payload received from the tier that rendered.
+
+    The WS2.3.1 stream stride applies here too: a chain's E stage runs every
+    tick, so without this check ``FYP_VIDEO_FPS`` (or a plan's ``y_video``) would
+    be recorded as if applied while the wire still carried 60 fps.
     """
     global y_force_key, y_encoder
+    every = max(1, int(y_video.get("stream_every") or 1))
+    if every > 1 and game.tick % every:
+        return                           # stride: this tick is not displayed
     tick = game.tick
     surface = frame.get("surface")
     if y_encoder is not None and all_h264() and (surface is not None or pixels):
@@ -741,6 +749,28 @@ def stream_frame(seq, frame, pixels=None):
         jpeg = game.render(_y_size(), C.Y_QUALITY, smooth=False)
     chain_stats.encoded()
     broadcast(b"Y" + struct.pack("!II", tick, seq) + jpeg, keyframe=True)
+
+
+def video_override():
+    """Campaign-wide video setting from the environment, or ``{}``.
+
+    ``FYP_VIDEO_SIZE=1280x720`` / ``FYP_VIDEO_FPS=30`` pin one setting for every
+    run, so a frozen matrix does not depend on remembering to edit each plan.
+    Values are validated exactly like a plan's ``x_video``/``y_video`` block.
+    """
+    out = {}
+    size = os.environ.get("FYP_VIDEO_SIZE", "").strip()
+    fps = os.environ.get("FYP_VIDEO_FPS", "").strip()
+    if size:
+        width, height = _parse_size(size, "FYP_VIDEO_SIZE")
+        out["size"] = [width, height]
+    if fps:
+        try:
+            out["fps"] = int(fps)
+        except ValueError:
+            raise PlanError("FYP_VIDEO_FPS must be an integer") from None
+        out["stream_every"] = _stream_every(out["fps"])
+    return out
 
 
 async def apply_y_video(block):
@@ -964,19 +994,25 @@ class TestRunner:
         else:
             print(f"[{time.strftime('%X')}] test: Cloud X not linked; "
                   f"video preset {plan.video_preset} recorded only")
-        # WS2.3 extension: explicit per-tier size/fps from the plan.  Y rebuilds
-        # its own encoder here; X gets a command and confirms with video_ok.
-        if plan.y_video:
-            applied = await apply_y_video(plan.y_video)
+        # WS2.3 extension: explicit per-tier size/fps from the plan, with the
+        # campaign-wide override (FYP_VIDEO_SIZE/FPS) taking precedence.  Y
+        # rebuilds its own encoder here; X gets a command and confirms video_ok.
+        frozen = video_override()
+        if frozen:
+            print(f"[{time.strftime('%X')}] test: frozen video {frozen}")
+        y_block = {**plan.y_video, **frozen}
+        x_block = {**plan.x_video, **frozen}
+        if y_block:
+            applied = await apply_y_video(y_block)
             if applied.get("error"):
                 print(f"[{time.strftime('%X')}] test: Y video not applied: "
                       f"{applied['error']}")
             else:
                 self.video_applied_y = dict(applied)
-        if plan.x_video:
-            if send_x_control({"t": "video", **plan.x_video}):
+        if x_block:
+            if send_x_control({"t": "video", **x_block}):
                 print(f"[{time.strftime('%X')}] test: X video requested "
-                      f"{plan.x_video.get('size')} @ {plan.x_video.get('fps')}")
+                      f"{x_block.get('size')} @ {x_block.get('fps')}")
             else:
                 print(f"[{time.strftime('%X')}] test: X video not applied "
                       f"(Cloud X is not linked)")
@@ -1170,6 +1206,7 @@ class TestRunner:
             "rtt": round(float(state.get("rtt", 0.0)), 1),
             "delay": round(float(state.get("delay_ms", 0.0)), 1),
             "e2e": round(float(state.get("e2e", 0.0)), 1),
+            "e2e_raw": round(float(state.get("e2e_raw", 0.0)), 1),
             "rtt_zy": round(float(state.get("rtt_zy", 0.0)), 1),
             "x_fps": round(float(state.get("x_fps", 0.0)), 1),
             "y_fps": round(float(state.get("y_fps", 0.0)), 1),
@@ -1422,6 +1459,8 @@ async def z_handler(ws):
                 continue            # unknown control message: never kill the link
             inp["keys"], inp["seq"] = m["keys"], m["n"]
             state["e2e"] = m.get("e2e", 0.0)
+            # WS4.2: the true per-frame latency behind the EMA (see z_client.py).
+            state["e2e_raw"] = m.get("e2e_raw", state["e2e"])
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
             if "fps" in m or "decode" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),

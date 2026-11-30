@@ -1,0 +1,13 @@
+{
+  "name": "WS4.3 Z capacity check (720p60, All Edge)",
+  "warmup_s": 3,
+  "duration_s": 20,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_edge",
+  "input_pattern": "strafe",
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": []
+}

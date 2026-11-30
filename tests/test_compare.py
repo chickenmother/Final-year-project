@@ -229,5 +229,83 @@ class ChainLabelTests(unittest.TestCase):
         self.assertEqual(cells[10], "60.0 · 0 · 0")
 
 
+class RawLatencyTests(unittest.TestCase):
+    """e2e_raw (true per-frame latency) must win over the old EMA series."""
+
+    def test_raw_is_preferred_and_the_source_is_recorded(self):
+        report = _report("20260101-000001", "all_cloud", e2e=15.0)
+        report["summary"]["e2e_raw"] = {"n": 50, "p50": 18.0, "p90": 24.0,
+                                        "p99": 31.0}
+        row = cmp.summarise(report)
+        self.assertEqual(row["e2e_p50"], 18.0)
+        self.assertEqual(row["e2e_p90"], 24.0)
+        self.assertEqual(row["e2e_p99"], 31.0)
+        self.assertEqual(row["e2e_source"], "raw")
+        self.assertEqual(row["e2e_ema_p50"], 15.0)   # kept, for comparison
+
+    def test_old_reports_fall_back_to_the_ema(self):
+        row = cmp.summarise(_report("20260101-000001", "all_cloud", e2e=15.0))
+        self.assertEqual(row["e2e_p50"], 15.0)
+        self.assertEqual(row["e2e_source"], "ema")
+        self.assertIsNone(row["e2e_ema_p50"])
+
+
+class ValidityTests(unittest.TestCase):
+    def test_clean_run_is_valid(self):
+        rows = cmp.compare([_report("20260101-000001", "all_cloud",
+                                    ticks=60.0, crossings=0)])
+        self.assertTrue(rows[0]["valid"])
+        self.assertEqual(rows[0]["invalid_reason"], "")
+        self.assertIn("ok", cmp.markdown(rows))
+
+    def test_each_gate_flags_a_row(self):
+        checks = [
+            ({"samples": []}, "no samples"),
+            ({"rtt_p50": 0.0}, "rtt 0"),
+            ({"tick_backwards": 3}, "3 backwards"),
+            ({"stalls": 2}, "2 stalls"),
+            ({"z_fps": 41.0}, "z_fps 41"),
+        ]
+        base = {"samples": 300, "rtt_p50": 100.0, "z_fps": 60.0,
+                "tick_backwards": 0, "stalls": 0}
+        self.assertEqual(cmp.validity(base), [])
+        for override, fragment in checks:
+            row = dict(base, **override)
+            problems = cmp.validity(row)
+            self.assertTrue(any(fragment in item for item in problems),
+                            f"{override} -> {problems}")
+            self.assertFalse(cmp.annotate([row])[0]["valid"])
+
+    def test_min_z_fps_is_configurable(self):
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 55.0,
+               "tick_backwards": 0, "stalls": 0}
+        self.assertTrue(cmp.validity(row))             # 55 < 57 default
+        self.assertEqual(len(cmp.validity(row, min_z_fps=50.0)), 0)
+        self.assertTrue(cmp.annotate([dict(row)], min_z_fps=50.0)[0]["valid"])
+
+    def test_markdown_shows_rtt_zy_and_the_verdict(self):
+        report = _report("20260101-000001", "all_cloud", ticks=60.0,
+                         crossings=0)
+        report["summary"]["rtt_zy"] = {"n": 50, "p50": 1.8}
+        report["environment"]["channels"] = {"stalls": 1}
+        rows = cmp.compare([report])
+        cells = [cell.strip() for cell in
+                 cmp.markdown(rows).splitlines()[2].split("|")][1:-1]
+        self.assertEqual(cells[-2], "1.80 ms")         # rtt_zy p50
+        self.assertTrue(cells[-1].startswith("✗"))     # verdict
+        self.assertIn("stalls", cells[-1])
+
+
+    def test_chain_client_fps_is_judged_against_its_tick_rate(self):
+        # A 4.6 tick/s chain streams 4.6 fps: that is the design, not a fault.
+        chain = {"samples": 100, "rtt_p50": 100.0, "z_fps": 4.6,
+                 "tick_backwards": 0, "stalls": 0, "ticks_per_s": 4.6,
+                 "chain": "A→X · B→Y · C,D,E→X"}
+        self.assertEqual(cmp.validity(chain), [])
+        # ... but a chain whose client falls behind its own tick rate is flagged
+        lagging = dict(chain, z_fps=2.0)
+        self.assertTrue(any("z_fps" in item for item in cmp.validity(lagging)))
+
+
 if __name__ == "__main__":
     unittest.main()

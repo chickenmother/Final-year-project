@@ -748,6 +748,24 @@ Every table in this WS4.2 section is archived — with its `.csv`, the report id
 regeneration command — in **[docs/reports/](docs/reports/)**; that folder also says which table to
 quote for which claim.
 
+**What the numbers are made of (WS4.2.1).** `e2e` in an old report is the *EMA* Z sent for the
+dashboard, which damps p90/p99 and smears every delay step. Since WS4.2.1 Z also sends `e2e_raw`
+(the true latency of each input's first frame); the comparison tool quotes raw when present and
+prints `e2e_source` (`raw`/`ema`) so a mixed table cannot mislead. Measured on the same 100 ms
+run: p50 116.3 either way, p99 121.1 (EMA) vs 127.3 (raw) — the archived tables (and everything
+before 2026-11-30 17:00) are EMA-era; campaign rows are raw.
+
+The tool also prints `rtt_zy p50` (the Z↔Y hop, first-class now that Z is its own machine) and a
+`valid` verdict: a row is rejected when it has no samples, `rtt 0`, any backwards tick, any stall,
+or `z_fps` below `--min-z-fps` (default 57 — a laptop that cannot decode 60 fps measures itself, not
+the placement). `--require-valid` exits 2 if any row fails, so a campaign table cannot be published
+"green" by accident. To keep one video setting across a whole matrix, set `FYP_VIDEO_SIZE` /
+`FYP_VIDEO_FPS` on Y at start (see Configuration); the applied values land in
+`video_applied`/`video_applied_y`.
+
+`tools/plans/ws4_3_z_capacity.json` is the pre-campaign check: All Edge at 720p60 for 20 s, so
+`z_fps` answers "can this client decode 60 fps?" before the matrix is recorded.
+
 Run it from the project root with the venv interpreter, or use `.\compare.cmd`, which `cd`s to the
 project root first — that works from any directory and keeps `--out` inside the repo (a bare
 `compare_reports.py` is not on `PATH`, and `.\venv\Scripts\python.exe` does not exist in the parent
@@ -962,6 +980,7 @@ Network and streaming tunables live in `common/config.py`:
 | `Y_CODEC`, `Y_ENCODER` | `FYP_Y_CODEC`, `FYP_Y_ENCODER` | `h264`, `libx264` | fallback stream codec/encoder |
 | `Y_BITRATE` | `FYP_Y_BITRATE` | `2000000` | Edge H.264 bitrate |
 | `Y_GOP` | `FYP_Y_GOP` | `10` | Edge keyframe interval |
+| — | `FYP_VIDEO_SIZE`, `FYP_VIDEO_FPS` | unset | campaign freeze: overrides every plan's `x_video`/`y_video` (e.g. `1280x720`, `30`), so a whole matrix shares one video setting; recorded in `video_applied`/`video_applied_y` |
 | `HIGH_MS` | `FYP_HIGH_MS` | `80` | RTT above which a sample is “bad” (X → Y) |
 | `LOW_MS` | `FYP_LOW_MS` | `50` | RTT below which recovery can begin (Y → X) |
 | `BAD_COUNT` | `FYP_BAD_COUNT` | `3` | consecutive bad samples before switching to Y |
@@ -1084,7 +1103,7 @@ Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config c
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
 placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
-settings (`stream_every`, size/fps blocks, dashboard command) (210 tests).
+settings (`stream_every`, size/fps blocks, dashboard command) (217 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.

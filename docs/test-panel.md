@@ -202,14 +202,19 @@ the listing, `common/report.load`, `tools/report_peek.py` and
   per-task `task_stats`, Offload A/B `offload`, paused total).
 - **events** — applied timeline events with elapsed/wall times (drawn as vertical
   markers on the graph).
-- **samples** — 5 Hz: `t`, mode, RTT, injected delay, e2e, Z↔Y RTT, X/Y/Z FPS,
+- **samples** — 5 Hz: `t`, mode, RTT, injected delay, e2e, `e2e_raw`, Z↔Y RTT, X/Y/Z FPS,
   `x_encode`/`x_encode_p95`/`x_kf` (WS2.3), Z decode, tick/score/HP, paused flag.
+  `e2e` is the **EMA** Z sends for the dashboard (`0.9·old + 0.1·new`, α at 120 Hz input);
+  `e2e_raw` is the true latency of the last input's first frame. The comparison tool quotes
+  `e2e_raw` when a report has it and records `e2e_source` (`raw`/`ema`) otherwise, because an
+  EMA damps p90/p99 and smears every delay step (measured on a 100 ms run: p50 116.3 both ways,
+  p99 121.1 EMA vs 127.3 raw).
   `rtt` is Y's own probe of the X↔Y round trip (one `{"t":"ping"}` every 200 ms,
   echoed by X with the same stamp, so it includes X's reply time). **Reports written
   before 2026-11-30 record `rtt 0.0`**: X answered `"pong"` to a `"pong"` request
   while Y sends `"ping"`, so nothing was ever measured and the RTT-based tier
   switch could not fire. Do not compare that column across the fix.
-- **summary** — `n`, mean, p50, p90, p99, max for RTT, delay, e2e, X/Y/Z FPS,
+- **summary** — `n`, mean, p50, p90, p99, max for RTT, delay, e2e, e2e_raw, X/Y/Z FPS,
   X encode p50/p95, X keyframes/s, decode; paused samples excluded.
 
 The graph is the same picture the panel draws live: `common/graph.scale()` produces

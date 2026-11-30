@@ -53,19 +53,26 @@ def main(argv=None):
     parser.add_argument("--csv", default=None, help="write the CSV here")
     parser.add_argument("--json", action="store_true",
                         help="print the rows as JSON instead of markdown")
+    parser.add_argument("--min-z-fps", type=float, default=cmp.MIN_Z_FPS,
+                        help="rows whose Z fps is below this are marked invalid "
+                             "(default: %(default)s)")
+    parser.add_argument("--require-valid", action="store_true",
+                        help="exit 2 if any row is invalid (a campaign gate)")
     args = parser.parse_args(argv)
 
     directory = Path(args.reports)
     if args.ids:
         reports = [report_mod.load(directory, name.strip())
                    for name in args.ids.split(",") if name.strip()]
-        rows = cmp.add_deltas([cmp.summarise(report) for report in reports],
-                              baseline=args.baseline)
+        rows = cmp.annotate(cmp.add_deltas(
+            [cmp.summarise(report) for report in reports],
+            baseline=args.baseline), min_z_fps=args.min_z_fps)
     else:
         placements = (tuple(part.strip() for part in args.placement.split(","))
                       if args.placement else None)
         rows = cmp.compare(_load_dir(directory), baseline=args.baseline,
-                           placements=placements, workload=args.workload)
+                           placements=placements, workload=args.workload,
+                           min_z_fps=args.min_z_fps)
 
     if not rows:
         print("no reports matched")
@@ -74,6 +81,14 @@ def main(argv=None):
     paths = cmp.write_outputs(rows, args.out, args.csv)
     for kind, path in paths.items():
         print(f"{kind}: {path}")
+    invalid = [row for row in rows if not row.get("valid")]
+    if invalid:
+        print(f"invalid rows: {len(invalid)} of {len(rows)}", file=sys.stderr)
+        for row in invalid:
+            print(f"  {row.get('id')} ({row.get('placement')}): "
+                  f"{row.get('invalid_reason')}", file=sys.stderr)
+        if args.require_valid:
+            return 2
     return 0
 
 
