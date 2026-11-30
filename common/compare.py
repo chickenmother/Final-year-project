@@ -136,11 +136,19 @@ def _tier(x_value, y_value):
 
 
 def markdown(rows):
-    """Comparison table (latency, pipeline tier, per-task, upload)."""
+    """Comparison table (latency, network share, pipeline tier, per-task, upload).
+
+    ``e2e − rtt`` is the part of the latency the pipeline owns, and it is only
+    printed when the frame path actually crosses the X↔Y leg (``mode_final`` X).
+    All Edge streams Y→Z, so its measured X↔Y RTT is not on the path and the
+    column stays blank instead of going negative.  With RTT ≈ 0 — every local
+    run before the probe fix — the column equals e2e, so only WAN rows are
+    worth reading this way.
+    """
     lines = [
-        "| Pattern | Report | e2e p50 | Δ vs baseline | p90 | X / Y / Z fps "
-        "| render p50 | encode p50 | upload |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Pattern | Report | rtt p50 | e2e p50 | e2e − rtt | Δ vs baseline | p90 "
+        "| X / Y / Z fps | render p50 | encode p50 | upload |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         delta = row.get("e2e_p50_delta")
@@ -149,9 +157,16 @@ def markdown(rows):
                       else f"{delta:+.2f} ms ({pct:+.1f}%)")
         upload = ("—" if not row.get("offload_kb_s")
                   else _fmt(row["offload_kb_s"], 1, " KB/s"))
+        e2e = row.get("e2e_p50")
+        rtt = row.get("rtt_p50")
+        # Only the X stream path pays the measured X↔Y RTT; All Edge does not.
+        crosses = str(row.get("mode_final") or "").upper() == "X"
+        beyond = (round(float(e2e) - float(rtt), 2)
+                  if crosses and e2e is not None and rtt is not None else None)
         lines.append(
             f"| {row['placement']} | `{row['id']}` "
-            f"| {_fmt(row.get('e2e_p50'), 2, ' ms')} | {delta_text} "
+            f"| {_fmt(rtt, 2, ' ms')} "
+            f"| {_fmt(e2e, 2, ' ms')} | {_fmt(beyond, 2, ' ms')} | {delta_text} "
             f"| {_fmt(row.get('e2e_p90'), 2, ' ms')} "
             f"| {_fmt(row.get('x_fps'), 0)} / {_fmt(row.get('y_fps'), 0)} / "
             f"{_fmt(row.get('z_fps'), 0)} "

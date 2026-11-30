@@ -1291,5 +1291,31 @@ HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.
   - Still open: the three WAN preset runs (lab X needs the pull, Y/Z a restart) and the chain
     confirmation at WAN RTT; F3 chain columns in compare_reports stay deferred.
 
+[2026-11-30 | from Y / home PC — WAN preset matrix + comparison tool columns]
+  - The three presets ran over the real WAN (X = cloud PC, Y = this laptop, Z beside Y; medium,
+    5+60 s, bundled plans):
+      all_cloud 20261130-152809  rtt p50 62.7 -> e2e p50 76.6 / p90 96.1 / p99 406.7
+      offload   20261130-152948  rtt p50 40.9 -> e2e p50 55.7 / p90 71.2 / p99 1531.2  (534.6 KB/s)
+      all_edge  20261130-153112  rtt p50 32.8 -> e2e p50 11.5 / p90 12.1 / p99 12.9   (no X->Y leg)
+    e2e - rtt = 13.9 / 14.8 / 11.5 vs the local 14.85 / 15.70 / 13.10: same ranking within ~1 ms,
+    so the pipeline share is RTT-invariant and e2e ~ rtt + pipeline. All Edge is the only tight-p99
+    row; the X rows' p99 are TCP head-of-line + IDR bursts, not placement.
+  - Caveats recorded in README/roadmap: the three rows did NOT share one RTT (62.7 / 40.9 / 32.8),
+    so "delta vs baseline" mixes placement with network - read e2e - rtt, or re-run the set with a
+    fixed injected delay (100 ms) to make the delta column meaningful; and All Edge streamed at
+    30 fps (FYP_Y_STREAM_EVERY=2 default) while the X rows were at 60, so a matched set needs
+    FYP_Y_STREAM_EVERY=1 on Y and Z.
+  - Tool fix this exposed: compare_reports printed e2e but not the measured rtt, which is exactly
+    the column a WAN table needs. markdown() now shows `rtt p50` and `e2e - rtt` (the latter only
+    when mode_final is X, i.e. the frame path crosses the X<->Y leg - All Edge shows "-" instead of
+    a negative number). Also: `--workload` takes the newest report per placement, so it pulled an
+    older local custom run into the WAN table; the table in logs/reports/comparison_wan.md is
+    generated with `--ids 20261130-152809,20261130-152948,20261130-153112`.
+  - Tests: 205 (2 new: rtt/beyond-net columns, blank when the leg is skipped). Gate: 205 OK,
+    selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans 18/18.
+  - Reminder for anyone re-running the comparison: run it as
+      .\\venv\\Scripts\\python.exe tools\\compare_reports.py --ids <a,b,c> --out logs\\reports\\comparison_wan.md
+    (a bare `compare_reports.py` is not on PATH and the script lives in tools\\).
+
 END OF SYNC
 

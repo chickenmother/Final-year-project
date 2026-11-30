@@ -1,4 +1,4 @@
-# Project context
+﻿# Project context
 
 - 3-tier: Cloud X → Edge Y → Client Z. Input Z→Y→X; video X→Y→Z.
 - Runtime: X runs A–E + render/stream; Y is the decision proxy + fallback and holds the task
@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 203 tests; `tools/check_plans.py` loads all 18 plans.
+  without confirming chain support. 205 tests; `tools/check_plans.py` loads all 18 plans.
 - WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
   `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
   gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
@@ -65,8 +65,18 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
 - WS2.3.1 video check (isolated loopback, light, 2+8 s): X `20261130-151435` 960x540@30 (x_fps 30,
   z_fps 30, e2e p50 20.0) and Y `20261130-151541` 640x360@30 (All Edge, y_fps 30, z_fps 30, e2e
   p50 6.9). Both reports carry the applied blocks.
-- Next: WAN runs of the three presets — pull **X and Y** (and Z) to the current commit first, since
-  WS3.5 changed both gateways and Z's frame handling — then `tools/compare_reports.py
-  --workload medium`; then the WS3.5 chain matrix over the WAN and the chain columns in the
-  comparison tool (F3). Fine tuning and the release tag come after that.
+- **WAN preset matrix done** (lab X on the cloud PC, Y on this laptop, Z beside Y; medium, 5+60 s):
+  All Cloud `20261130-152809` e2e p50 76.6 / p90 96.1 (rtt 62.7), Offload A/B `20261130-152948`
+  55.7 / 71.2 (rtt 40.9, upload 534.6 KB/s), All Edge `20261130-153112` 11.5 / 12.1 (rtt 32.8, not
+  on its frame path). `e2e − rtt` = 13.9 / 14.8 / 11.5 vs local 14.85 / 15.70 / 13.10, i.e. the
+  pipeline share and the ranking are RTT-invariant; All Edge is the only tight-p99 row (12.9 ms vs
+  407 / 1531 ms — TCP + IDR bursts on the X rows). Table: `logs/reports/comparison_wan.md`.
+  Caveat: the three rows ran at different RTTs and All Edge streamed at 30 fps
+  (`FYP_Y_STREAM_EVERY=2`), so a matched matrix needs a fixed injected delay and
+  `FYP_Y_STREAM_EVERY=1`.
+- `tools/compare_reports.py` now prints `rtt p50` and `e2e − rtt` (blank when the frame path skips
+  the X↔Y leg); `--workload` keeps the newest report per placement, so a WAN table must be
+  generated with `--ids …` (it picked an older local `custom` run otherwise).
+- Next: WS3.5 chain matrix over the WAN (crossings cost real RTT), then WS4.3 (dev → main, tag
+  `v0.5-ws3.5`) with the WAN table in the release notes. F3 chain columns stay optional.
   Roadmap/schedule: `docs/References/roadmap.md`.

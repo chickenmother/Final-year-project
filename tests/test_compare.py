@@ -113,12 +113,36 @@ class OutputTests(unittest.TestCase):
                                                 "encode": {"X": {"p50": 5.6}}})])
         text = cmp.markdown(rows)
         header = text.splitlines()[0]
+        self.assertIn("rtt p50", header)
         self.assertIn("e2e p50", header)
+        self.assertIn("e2e − rtt", header)
         self.assertIn("all_cloud", text)
         self.assertIn("+1.50 ms (+10.0%)", text)
+        self.assertIn("2.00 ms", text)      # rtt from the fixture
+        self.assertIn("13.00 ms", text)     # e2e 15.0 − rtt 2.0
         self.assertIn("X 0.70", text)
         self.assertIn("530.0 KB/s", text)
         self.assertIn("—", text)          # missing values stay explicit
+
+    def test_markdown_beyond_net_is_blank_without_e2e(self):
+        row = cmp.summarise({"id": "x", "plan": {"placement": "all_cloud"},
+                             "environment": {}, "summary": {"rtt": {"p50": 2.0}},
+                             "samples": []})
+        text = cmp.markdown([row])
+        cells = [cell.strip() for cell in text.splitlines()[2].split("|")]
+        self.assertEqual(cells[3], "2.00 ms")           # rtt still shown
+        self.assertEqual(cells[4:6], ["—", "—"])        # e2e, e2e − rtt
+
+    def test_beyond_net_blank_when_the_frame_path_skips_the_x_y_leg(self):
+        edge = cmp.markdown(cmp.compare([_report("20260101-000001", "all_edge")]))
+        cells = [cell.strip() for cell in edge.splitlines()[2].split("|")]
+        self.assertEqual(cells[3], "2.00 ms")            # rtt was measured
+        self.assertEqual(cells[4], "15.00 ms")           # e2e
+        self.assertEqual(cells[5], "—")                  # not on this path
+        cloud = cmp.markdown(cmp.compare(
+            [_report("20260101-000002", "all_cloud")]))
+        cloud_cells = [cell.strip() for cell in cloud.splitlines()[2].split("|")]
+        self.assertEqual(cloud_cells[5], "13.00 ms")     # 15.0 − 2.0
 
     def test_csv_round_trip(self):
         rows = cmp.compare([_report("20260101-000001", "all_cloud")])

@@ -1,4 +1,4 @@
-# Roadmap, schedule and workstreams
+﻿# Roadmap, schedule and workstreams
 
 Status: 2026-11-26. Branch `dev`, HEAD `1ca6e31` (`feature/ws3.5-free-placement` fast-forwarded into
 it; `main` is still the PR #1 merge at `1c1d06e` and no tag exists since `v0.4-ws2.2`). This file is
@@ -86,7 +86,7 @@ Adjust the sequence to the FYP deadline.
   0 ms → e2e p50 22.8 / p90 26.1 ms at 60 tick/s and **0 backwards**; 200 ms → p50 191.7 /
   p90 220.1 ms at 4.7 tick/s, i.e. 1/round trip. Before the gate the same run reported 207 of 882
   samples with the game tick going backwards and a fake 16.5 tick/s.
-- Validation gate: 203 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
+- Validation gate: 205 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (18/18 plans).
 
 ## Current progress
 
@@ -116,7 +116,7 @@ Adjust the sequence to the FYP deadline.
 | WS1.4 RTT probe | Fixed | X now answers Y's `{"t":"ping"}` (it used to answer a `pong` nobody sent, so every report had `rtt 0.0`); `common/net.ping_reply` + 4 tests; live `20261130-144047` shows 0.8 ms baseline / 201.3 ms at 200 ms injected |
 | WS4.2 Per-run folders + graph | Done | `logs/reports/<id>/` with json/csv/png; `common/graph.py` geometry + Pillow PNG; panel **Graph** frame above Reports; **Browse…** in Explorer |
 | WS4.1 Local/lab validation | Ongoing | repeatable runs; duplicate-process hygiene |
-| WS4.2 Comparison report | Tooling done | `common/compare.py` + `tools/compare_reports.py`; 9 tests; local table generated; WAN runs pending |
+| WS4.2 Comparison report | Tooling done | `common/compare.py` + `tools/compare_reports.py`; 12 tests; local table + **WAN table** generated (`20261130-152809/152948/153112`); adds `rtt p50` and `e2e − rtt` columns |
 | WS4.3 Docs/archive | Ongoing | this roadmap; README/AGENTS/sync |
 
 Measured video axis (WS2.3.1, isolated loopback, light workload, 2+8 s):
@@ -144,10 +144,12 @@ first-frame e2e ~13.1 ms, decode ~3.9 ms; intra-refresh max frame ~17 KB.
 
 ## Next step
 
-1. Keep the WS1.3 `20261123-153034`, WS2.2 `20261123-161423`, WS2.3 `20261123-164025`, WS3.1 `20261124-111232`, WS3.2 `20261124-115317`, WS3.3 `20261124-120713`, comparison `20261124-120640`, game-over `20261124-124706` and WS3.5 matrix reports with the archive.
-2. Pull **X and Y** to the current commit (WS3.5 changed both gateways and Z's frame handling; Z too),
-   run the three patterns over the real WAN, then
-   `tools/compare_reports.py --workload medium --out logs\reports\comparison_wan.md`.
+1. Keep the WS1.3 `20261123-153034`, WS2.2 `20261123-161423`, WS2.3 `20261123-164025`, WS3.1 `20261124-111232`, WS3.2 `20261124-115317`, WS3.3 `20261124-120713`, comparison `20261124-120640`, game-over `20261124-124706`, WS3.5 matrix, RTT probe `20261130-144047`, video `20261130-151435/-151541` and WAN preset reports `20261130-152809/152948/153112` with the archive.
+2. **Done 2026-11-30:** the three patterns ran over the WAN (medium, 5+60 s): All Cloud 76.6 ms
+   (rtt 62.7), Offload 55.7 (rtt 40.9), All Edge 11.5 (rtt 32.8, not on the path). `e2e − rtt`
+   13.9 / 14.8 / 11.5 matches the local 14.85 / 15.70 / 13.10, so the ranking is RTT-invariant.
+   Remaining polish: re-run the set at a **fixed injected delay** (e.g. 100 ms) so the Δ column is
+   comparable, and run All Edge with `FYP_Y_STREAM_EVERY=1` to match its 60 fps rows.
 3. Repeat the WS3.5 chain matrix over the WAN (the two-tier hops are where the crossings cost real
    RTT) and fold the chain columns into the comparison tool (F3, optional). Note the flow-control
    consequence: with one tick in flight a chain runs at 1/(round trip) ticks per second.
