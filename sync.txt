@@ -1538,5 +1538,33 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Tag v0.6-campaign (data + docs only, no code change since dea569c). Gate re-run: 231 tests,
     check_plans 29/29, selftest unchanged.
 
+[2026-11-30 | from Y / home PC — briefing document for the instructor meeting]
+  - Wrote docs/report-draft/system-and-tests-explained.md (~2.7k words, 15 sections) plus a
+    docs/report-draft/README.md index. Purpose: explain how the three-tier system and the harness
+    work to someone who has not seen the code, and list the decisions still open, before the report
+    chapters are written. Numbers are only the measured ones (each traceable to docs/reports/).
+  - Contents: the question; the three machines (and that Z is genuinely separate); the A-E/L/U task
+    split; the four placement configurations; the LEGACY whole-pipeline fallback (80/50 ms
+    thresholds, 3 bad probes to switch, 3 s to recover, X idle while in edge mode, stale-state
+    rewind on switch-back) with a table contrasting it against task placement, plus the note that
+    placement runs pin the mode so the fallback cannot corrupt a measurement; the harness (plan,
+    timeline events, 5 Hz samples, report folder); what each latency metric means (e2e_raw vs the
+    EMA, rtt, rtt_zy at 120 Hz granularity, ticks/s, stage p50s); flow control (one tick in flight ->
+    1/round trip, and why batching was rejected); the campaign protocol (capacity gate, 100 ms
+    injected, 3 repeats round-robin, validity gates); the result table; the chain ladder (with the
+    correction that those rows are SINGLE-PC, and the field run is two-machine - a three-machine
+    chain matrix is not measured yet); the two missing baselines (local-on-Z floor and legacy auto)
+    with cost estimates; limitations; 8 decisions for the instructor; and how to reproduce.
+  - Two findings from writing it down: (1) no bundled plan uses placement=legacy, so the baseline
+    has no recent measured row - proposed ws4_3_legacy_auto.json (1 min run, delay 0 -> 200 ms for
+    15 s) to produce the switch/recovery figure; (2) a local-on-Z control does not exist and would
+    turn "All Edge is 30 ms" into "All Edge costs +X over local play" - tools/local_bench.py, ~1-2 h,
+    to be approved by the instructor first.
+  - Open question to the instructor (already in the doc): whether the injected-delay model is
+    acceptable as the WAN representation, 3 repeats vs confidence intervals, the All Edge framing
+    (Y->Z hop belongs in the budget), whether the D/E pixel split is a result or a limitation, and
+    which video setting to freeze.
+  - Docs only; no code touched. 231 tests / check_plans 29/29 unchanged. dev only (no tag, no merge).
+
 END OF SYNC
 
