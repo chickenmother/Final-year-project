@@ -1,0 +1,191 @@
+"""WS4.3: run a repeatable test matrix and build its comparison table.
+
+Runs N repeats of each plan (round-robin), waits between runs so End Z can
+re-attach, retries the "no End Z is connected" race, then writes the comparison
+table plus a session manifest (commit, hosts, link timing, video freeze,
+report ids).  Every row is judged by the validity gates, so a campaign cannot
+quietly publish a bad cell.
+
+Examples
+--------
+    python tools/run_matrix.py --y ws://127.0.0.1:8002 --repeat 3 ^
+        --plan tools/plans/ws4_2_wan_100ms_all_cloud.json ^
+        --plan tools/plans/ws4_2_wan_100ms_offload_ab.json ^
+        --plan tools/plans/ws4_2_wan_100ms_all_edge.json ^
+        --x-host 100.110.89.20 --out logs/reports/comparison_campaign.md
+
+The runner only drives Middle Y; start X/Y/Z first (see docs/References/commands.md).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from common import campaign as camp          # noqa: E402
+from common import compare as cmp            # noqa: E402
+from common import report as report_mod      # noqa: E402
+
+
+def _git(*args):
+    try:
+        out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True,
+                             text=True, timeout=10)
+        return out.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def link_probe(host, port, samples=3, timeout=2.0):
+    """TCP-connect timing to the X address Y dials (ms, min/median).
+
+    The app-level RTT includes X's own queueing; this is the outside view of
+    the path, recorded so a row's ``rtt`` can be sanity-checked later.
+    """
+    values = []
+    for _ in range(max(1, samples)):
+        started = time.perf_counter()
+        try:
+            with socket.create_connection((host, int(port)), timeout=timeout):
+                values.append((time.perf_counter() - started) * 1000)
+        except OSError:
+            continue
+    if not values:
+        return {"host": host, "port": int(port), "ok": False}
+    return {"host": host, "port": int(port), "ok": True,
+            "min_ms": round(min(values), 2),
+            "median_ms": camp.median(values), "samples": len(values)}
+
+
+def make_runner(y_uri, env_extra=None):
+    """``run(plan_path) -> combined output`` by invoking tools/test_cli.py."""
+    env = dict(os.environ, PYTHONUNBUFFERED="1", **(env_extra or {}))
+
+    def run(plan_path):
+        cmd = [sys.executable, str(ROOT / "tools" / "test_cli.py"),
+               "--y", y_uri, "--plan", str(plan_path)]
+        try:
+            done = subprocess.run(cmd, cwd=ROOT, capture_output=True,
+                                  text=True, timeout=900, env=env)
+            return (done.stdout or "") + (done.stderr or "")
+        except subprocess.SubprocessError as exc:      # never abort the matrix
+            return f"runner error: {exc!r}"
+    return run
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--y", default="ws://127.0.0.1:8002",
+                        help="Middle Y dashboard/test URI (default: %(default)s)")
+    parser.add_argument("--plan", action="append", default=[],
+                        help="plan file; repeat the flag for a matrix")
+    parser.add_argument("--repeat", type=int, default=3,
+                        help="repeats per plan, run round-robin (default: 3)")
+    parser.add_argument("--gap", type=float, default=3.0,
+                        help="seconds before each run (default: 3)")
+    parser.add_argument("--retries", type=int, default=2,
+                        help="retries for the 'no End Z is connected' race")
+    parser.add_argument("--x-host", default="",
+                        help="Cloud X address Y dials (for the link probe)")
+    parser.add_argument("--x-port", type=int, default=8001)
+    parser.add_argument("--baseline", default="all_cloud",
+                        help="placement used for the deltas (default: all_cloud)")
+    parser.add_argument("--min-z-fps", type=float, default=cmp.MIN_Z_FPS)
+    parser.add_argument("--require-valid", action="store_true",
+                        help="exit 3 if any comparison row is invalid")
+    parser.add_argument("--out", default=None, help="markdown table path")
+    parser.add_argument("--csv", default=None, help="CSV table path")
+    parser.add_argument("--manifest", default=None,
+                        help="session manifest JSON (default: next to --out)")
+    parser.add_argument("--no-probe", action="store_true",
+                        help="skip the TCP link probe")
+    args = parser.parse_args(argv)
+
+    if not args.plan:
+        parser.error("at least one --plan is required")
+    plans = [Path(name) for name in args.plan]
+    for plan in plans:
+        if not plan.exists():
+            parser.error(f"plan not found: {plan}")
+
+    items = camp.cells(plans, args.repeat)
+    print(f"matrix: {len(plans)} plan(s) x {args.repeat} repeat(s) = "
+          f"{len(items)} run(s)", flush=True)
+    started = time.strftime("%Y-%m-%dT%H:%M:%S")
+
+    def progress(plan, repeat, attempt, note):
+        print(f"  [{camp.plan_name(plan)} #{repeat}] try {attempt}: {note}",
+              flush=True)
+
+    cells = camp.run_cells(items, make_runner(args.y), time.sleep,
+                           gap_s=args.gap, retries=args.retries,
+                           on_progress=progress)
+    finished = time.strftime("%Y-%m-%dT%H:%M:%S")
+
+    ids = [cell["report"] for cell in cells if cell["report"]]
+    rows, reports = [], []
+    if ids:
+        reports = [report_mod.load(ROOT / "logs" / "reports", rid)
+                   for rid in ids]
+        rows = cmp.annotate(
+            cmp.add_deltas([cmp.summarise(report) for report in reports],
+                           baseline=args.baseline),
+            min_z_fps=args.min_z_fps)
+        print("")
+        print(cmp.markdown(rows))
+
+    out = args.out or str(ROOT / "logs" / "reports" / "comparison_campaign.md")
+    paths = cmp.write_outputs(rows, out, args.csv) if rows else {}
+    manifest_path = args.manifest or str(Path(out).with_suffix(".manifest.json"))
+    link = ({} if args.no_probe or not args.x_host
+            else link_probe(args.x_host, args.x_port))
+    data = camp.manifest(
+        cells, started=started, finished=finished,
+        commit=_git("rev-parse", "--short", "HEAD"),
+        branch=_git("rev-parse", "--abbrev-ref", "HEAD"),
+        host=os.environ.get("COMPUTERNAME", ""),
+        y_uri=args.y,
+        x_uri=(f"ws://{args.x_host}:{args.x_port}" if args.x_host else ""),
+        video={key: os.environ[key] for key in
+               ("FYP_VIDEO_SIZE", "FYP_VIDEO_FPS") if os.environ.get(key)},
+        link=link, repeat=args.repeat, gap_s=args.gap,
+        comparison=paths.get("markdown"),
+        extra={"video_observed": camp.observed_video(reports)})
+    data["plans"] = [str(plan) for plan in plans]
+    camp.write_manifest(manifest_path, data)
+
+    print("")
+    for kind, path in paths.items():
+        print(f"{kind}: {path}")
+    print(f"manifest: {manifest_path}")
+    failed = [cell for cell in cells if not cell["ok"]]
+    invalid = [row for row in rows if not row.get("valid")]
+    if failed:
+        print(f"failed cells: {len(failed)} of {len(cells)}", file=sys.stderr)
+        for cell in failed:
+            print(f"  {cell['plan']} #{cell['repeat']}: {cell['note']}",
+                  file=sys.stderr)
+    if invalid:
+        print(f"invalid rows: {len(invalid)} of {len(rows)}", file=sys.stderr)
+        for row in invalid:
+            print(f"  {row.get('id')}: {row.get('invalid_reason')}",
+                  file=sys.stderr)
+    if failed:
+        return 2
+    if invalid and args.require_valid:
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

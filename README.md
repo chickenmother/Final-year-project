@@ -928,6 +928,33 @@ Caveats for this table (read before quoting a Δ):
 4. Old reports (before the probe fix) have `rtt 0.0`, so `e2e − rtt` equals `e2e` there. Only rows
    with a real RTT are comparable this way.
 
+### WS4.3 — running a campaign (tooling implemented)
+
+`tools/run_matrix.py` turns the hand-run ritual into one command: N repeats per plan, run
+**round-robin** (so drift hits every cell, not whichever plan went last), a gap before each run so
+End Z re-attaches, a retry for the `no End Z is connected` race, then a comparison table **and** a
+session manifest. Logic lives in `common/campaign.py` so it is unit-tested with a fake runner and a
+fake clock.
+
+```powershell
+# capacity gate first: does this client hold 60 fps?
+.\venv\Scripts\python.exe tools\run_matrix.py --repeat 1 --x-host 100.110.89.20 `
+    --plan tools\plans\ws4_3_z_capacity.json --out logs\reports\z_capacity.md
+
+# the matrix (3 repeats per cell, frozen video set on Y's environment)
+.\venv\Scripts\python.exe tools\run_matrix.py --repeat 3 --x-host 100.110.89.20 `
+    --plan tools\plans\ws4_2_wan_100ms_all_cloud.json `
+    --plan tools\plans\ws4_2_wan_100ms_offload_ab.json `
+    --plan tools\plans\ws4_2_wan_100ms_all_edge.json `
+    --require-valid --out logs\reports\comparison_campaign.md
+```
+
+The manifest (`<out>.manifest.json`) records the commit and branch, host, Y/X URIs, the declared
+video freeze from Y's environment, the **observed** per-tier video settings read back from the
+reports, a TCP link probe to X (min/median connect time, the outside view of the path), every cell
+with its attempts and report id, and whether the session was fully valid. Exit codes: `2` when a
+cell produced no report, `3` when `--require-valid` was set and a comparison row failed a gate.
+
 ---
 
 ## Branching and releases

@@ -1480,5 +1480,29 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Next: run the campaign on the three machines (Z = laptop), 3 repeats per cell, tables quoted
     from e2e_raw; the Z capacity run decides 720p60 vs 720p30 for the whole matrix.
 
+[2026-11-30 | from Y / home PC — WS4.3 campaign runner (P1)]
+  - tools/run_matrix.py + common/campaign.py. The runner drives tools/test_cli.py per cell; the
+    orchestration (cell order, gap, retry, manifest) is in common/campaign.py so it is testable
+    with a fake runner and a fake clock (14 tests, tests/test_campaign.py).
+  - Design decisions:
+      * round-robin by repeat (all plans, then all plans again), so link/machine drift is spread
+        across every cell instead of landing on whichever plan ran last;
+      * a gap (default 3 s) BEFORE every run, because Z needs a moment to re-attach after the
+        previous test ended, and a retry (default 2) only for Y's "no End Z is connected" answer -
+        any other failure is recorded, not retried;
+      * session manifest next to the table: commit + branch, host, Y/X URIs, declared video freeze
+        (from the runner's env) AND observed per-tier video read back from the reports, a TCP link
+        probe to X (min/median connect), every cell with attempts + report id, `ok`, `reports`.
+      * exit codes: 2 = a cell produced no report, 3 = --require-valid and a row failed a gate.
+  - End-to-end smoke on this PC (isolated stack, ws4_3_z_capacity.json, 1 repeat, frozen 720p60):
+    report 20261130-171900, table + manifest written, exit 0, row `ok`, z_fps 60.
+  - Known limitation: video_freeze in the manifest is the RUNNER's environment, so when the runner
+    is not started on Y (usual case) it is empty - that is why video_observed exists. Read the
+    freeze from video_observed (or the report) for the campaign record.
+  - Docs: README WS4.3 section (two commands: capacity gate then matrix, manifest fields, exit
+    codes), commands.md bullet, roadmap row + test count, context.
+  - Gate: 231 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 29/29,
+    py_compile clean. Tag v0.5.2-ws4.2 (after v0.5.1-ws4.2).
+
 END OF SYNC
 
