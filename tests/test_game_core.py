@@ -9,6 +9,7 @@ from game.settings import (
     DEFAULT_CONFIG,
     all_fields,
     load_config,
+    merge_config,
     normalize_config,
     profile_from_config,
     save_config,
@@ -152,6 +153,102 @@ class ConfigTests(unittest.TestCase):
         cfg = normalize_config({"player": {"max_hp": 99999, "speed": -4}})
         self.assertEqual(cfg["player"]["max_hp"], 1000)
         self.assertEqual(cfg["player"]["speed"], 1)
+
+    def test_merge_config_keeps_untouched_keys(self):
+        base = normalize_config({"player": {"max_hp": 40, "speed": 9},
+                                 "profiles": {"medium": {"bots": 3}}})
+        merged = merge_config(base, {"player": {"max_hp": 1000,
+                                                "obstacle_damage": 0}})
+        self.assertEqual(merged["player"]["max_hp"], 1000)
+        self.assertEqual(merged["player"]["obstacle_damage"], 0)
+        self.assertEqual(merged["player"]["speed"], 9)          # kept
+        self.assertEqual(merged["profiles"]["medium"]["bots"], 3)  # kept
+        self.assertEqual(base["player"]["max_hp"], 40)          # not mutated
+        self.assertEqual(normalize_config(merged)["player"]["max_hp"], 1000)
+
+
+class StepSplitTests(unittest.TestCase):
+    """WS3.2: A+B (step_ab) and C (step_c) must equal the old fused step()."""
+
+    @staticmethod
+    def _script(i):
+        keys = "d" if i % 40 < 20 else "a"
+        if i % 7 == 0:
+            keys += " "
+        return keys
+
+    def test_split_matches_fused_step(self):
+        fused = Game("medium", seed=11)
+        split = Game("medium", seed=11)
+        for i in range(600):
+            keys = self._script(i)
+            fused.step(keys)
+            split.step_ab(keys)
+            split.step_c()
+        self.assertEqual(split.digest(), fused.digest())
+        self.assertEqual(split.score, fused.score)
+        self.assertEqual(split.deaths, fused.deaths)
+        self.assertEqual(split.tick, fused.tick)
+
+    def test_contacts_travel_in_the_snapshot(self):
+        game = Game("light", seed=7)
+        obstacle = game.obstacles[0]
+        game.player.rect.center = obstacle.rect.center
+        game.step_ab("")
+        self.assertTrue(game.contacts)          # obstacle contact recorded
+        remote = Game("light", seed=1)
+        remote.restore(json.loads(json.dumps(game.snapshot())))
+        self.assertEqual(remote.contacts, game.contacts)
+        remote.step_c()
+        game.step_c()
+        self.assertEqual(remote.digest(), game.digest())
+
+    def test_remote_c_matches_local_c(self):
+        """Y steps A+B, X restores and runs C: both must stay identical."""
+        local = Game("medium", seed=23)
+        remote = Game("medium", seed=99)
+        for i in range(400):
+            keys = self._script(i)
+            local.step_ab(keys)
+            remote.restore(json.loads(json.dumps(local.snapshot())),
+                           effects=False)
+            local.step_c()
+            remote.step_c()
+            if i % 50 == 0:
+                self.assertEqual(remote.digest(), local.digest())
+        self.assertEqual(remote.digest(), local.digest())
+
+    def test_step_ab_is_step_a_plus_step_b(self):
+        """WS3.5: splitting A and B must not change a single tick."""
+        fused = Game("medium", seed=11)
+        split = Game("medium", seed=11)
+        for i in range(600):
+            keys = self._script(i)
+            fused.step_ab(keys)
+            split.step_a(keys)
+            split.step_b()
+        self.assertEqual(split.digest(), fused.digest())
+        self.assertEqual(split.tick, fused.tick)
+        self.assertEqual(split.contacts, fused.contacts)
+
+    def test_state_crosses_between_a_and_b(self):
+        """A on one tier, B on the other, C back here: same digest."""
+        local = Game("medium", seed=31)
+        remote = Game("medium", seed=5)
+        for i in range(400):
+            keys = self._script(i)
+            local.step_a(keys)
+            remote.restore(json.loads(json.dumps(local.snapshot())),
+                           effects=False)
+            remote.step_b()
+            local.restore(json.loads(json.dumps(remote.snapshot())),
+                          effects=False)
+            local.step_c()
+            remote.step_c()
+            if i % 50 == 0:
+                self.assertEqual(remote.digest(), local.digest())
+        self.assertEqual(remote.digest(), local.digest())
+        self.assertEqual(local.tick, 400)
 
 
 if __name__ == "__main__":

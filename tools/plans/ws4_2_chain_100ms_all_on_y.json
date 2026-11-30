@@ -1,0 +1,15 @@
+{
+  "name": "WS4.2 chain 100 ms - A-E on Y (0 crossings)",
+  "warmup_s": 3,
+  "duration_s": 20,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "placement_tasks": {"A": "Y", "B": "Y", "C": "Y", "D": "Y", "E": "Y", "L": "X"},
+  "input_pattern": "strafe",
+  "x_video": {"size": "1280x720", "fps": 60},
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]
+}

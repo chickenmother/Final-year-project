@@ -5,8 +5,9 @@ import pygame
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
 from common import config as C
-from game.settings import load_config, normalize_config
+from game.settings import load_config, merge_config, normalize_config
 from ui.config_menu import ConfigMenu
+from ui.leaderboard import LeaderboardScreen
 from ui.menu import Menu
 from ui.overlay import GameOverMenu, PauseMenu
 try:
@@ -37,6 +38,44 @@ def pattern_keys(name, elapsed):
     return ""
 
 
+async def fetch_leaderboard(top=10, timeout=4.0):
+    """Ask Y for L's top rows (WS3.4); returns ``(rows, error, count)``."""
+    end = time.monotonic() + timeout
+    try:
+        async with connect(C.Y_URI, max_size=1 << 20, compression=None,
+                           ping_interval=C.PING_INTERVAL,
+                           ping_timeout=C.PING_TIMEOUT) as ws:
+            await ws.send(json.dumps({"t": "hello",
+                                      "h264": H264Decoder is not None}))
+            await ws.send(json.dumps({"t": "version"}))     # old-Y detection
+            await ws.send(json.dumps({"t": "leaderboard_get", "top": top}))
+            while True:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return ([], "Y did not answer in time (is Middle Y "
+                                "running the current build?)", None)
+                raw = await asyncio.wait_for(ws.recv(), timeout=left)
+                if not isinstance(raw, (str, bytes, bytearray)):
+                    continue
+                try:
+                    msg = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                if msg.get("t") == "version" and not msg.get("leaderboard"):
+                    return [], (f"Middle Y is an older build ({msg.get('y')}); "
+                                f"restart it from the current code"), None
+                if msg.get("t") == "leaderboard":
+                    return (msg.get("rows") or [], msg.get("error"),
+                            msg.get("count"))
+    except ConnectionClosed:
+        return [], ("Middle Y closed the link — it is probably an older build; "
+                    "restart it from the current code"), None
+    except (OSError, asyncio.TimeoutError) as exc:
+        return [], f"Y unavailable ({type(exc).__name__})", None
+
+
 async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
@@ -47,6 +86,7 @@ async def main():
     config_menu = ConfigMenu(screen, font)
     pause_menu = PauseMenu(screen, font)
     gameover_menu = GameOverMenu(screen, font)
+    leaderboard_screen = LeaderboardScreen(screen, font)
     os.makedirs("logs", exist_ok=True)
     log_f = open(os.path.join("logs", "log_z.csv"), "w", newline="")
     log = csv.writer(log_f)
@@ -142,6 +182,7 @@ async def main():
         need_key = True                          # wait for an IDR before decoding P-frames
         last_tick = None
         last_seq = None
+        strides = {}                             # WS3.5: declared stream stride
         fps_count, fps_t0, fps_value = 0, None, None
         async for msg in ws:
             if isinstance(msg, str):
@@ -150,6 +191,11 @@ async def main():
                 if kind == "pong":               # Z<->Y latency probe
                     ms = (time.monotonic() - m["ts"]) * 1000
                     st["rzy"] = ms if not st["rzy"] else 0.8 * st["rzy"] + 0.2 * ms
+                elif kind == "stride":
+                    # WS3.5: the sender states how many ticks it skips.
+                    # 0 = irregular cadence (stage chain): a tick gap is normal
+                    # and must not trigger the IDR/freeze loop.
+                    strides[m.get("src")] = int(m.get("n", 0))
                 elif kind == "game_over":
                     st["game_over"] = True
                     st["score"] = int(m.get("score", 0))
@@ -159,6 +205,20 @@ async def main():
                 elif kind == "test":
                     cmd = m.get("cmd")
                     if cmd == "start":
+                        test_config = game_config
+                        if m.get("safe"):
+                            # WS3.4.1: Y overlays a measurement-safe player so
+                            # the match cannot end before duration_s.
+                            test_config = normalize_config(
+                                merge_config(game_config, m["safe"]))
+                            print(f"[{time.strftime('%X')}] test-safe config: "
+                                  f"hp={test_config['player']['max_hp']}, "
+                                  f"obstacle_damage="
+                                  f"{test_config['player']['obstacle_damage']}, "
+                                  f"bot_damage="
+                                  f"{test_config['player']['bot_damage']}, "
+                                  f"bot_bullet_damage="
+                                  f"{test_config['bot']['bullet_damage']}")
                         st["workload"] = m.get("workload", "light")
                         st["pattern"] = m.get("pattern", st["pattern"])
                         st["test_state"] = "running"
@@ -177,7 +237,7 @@ async def main():
                         await ws.send(json.dumps({"t": "start", "mode": "vs_bot",
                                                   "workload": st["workload"],
                                                   "seed": int(m.get("seed", 12345)),
-                                                  "config": game_config}))
+                                                  "config": test_config}))
                     elif cmd == "pause":
                         st["test_state"] = "paused"
                     elif cmd == "resume":
@@ -202,10 +262,16 @@ async def main():
                 if decoder is None or dec_src != src:
                     decoder, dec_src, need_key = H264Decoder(), src, True
                     last_tick = None
-                # The sender may stream every Nth tick (Y: 2, X: 1). Only a jump
-                # larger than that stride is a dropped frame, not a normal step.
-                step = C.X_STREAM_EVERY if src == "x" else C.Y_STREAM_EVERY
-                if last_tick is not None and (tick < last_tick or tick > last_tick + step):
+                # The sender may stream every Nth tick (Y: 2, X: 1), and a
+                # stage chain declares 0 = irregular. Only a jump larger than
+                # the declared stride is a dropped frame, not a normal step.
+                step = strides.get(src)
+                if step is None:
+                    step = C.X_STREAM_EVERY if src == "x" else C.Y_STREAM_EVERY
+                jump = (last_tick is not None
+                        and (tick < last_tick
+                             or (step and tick > last_tick + step)))
+                if jump:
                     if not need_key:
                         st["want_idr"] = True    # a frame was dropped: ask for an IDR
                     need_key = True              # do not draw until a clean reference arrives
@@ -347,6 +413,10 @@ async def main():
                 auto = False
             else:
                 choice = menu.run(last_result, status)
+            if choice and choice.get("action") == "leaderboard":
+                rows, error, count = await fetch_leaderboard()
+                leaderboard_screen.run(rows, error, count)
+                continue
             if choice and choice.get("action") == "config":
                 updated = config_menu.run(game_config)
                 if config_menu.quit:

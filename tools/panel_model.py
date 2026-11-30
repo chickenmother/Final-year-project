@@ -12,20 +12,36 @@ import io
 import json
 from pathlib import Path
 
+from common.placement import (
+    PATTERN_NAMES,
+    STAGES,
+    describe as describe_placement,
+    describe_chain,
+    pattern_table,
+    resolve_chain,
+)
 from common.testplan import (
     EVENT_KINDS,
+    PLACEMENTS,
     PlanError,
     TestPlan,
+    VIDEO_FPS,
+    VIDEO_SIZES,
+    parse_size,
+    stream_every,
+    video_payload,
 )
 
 DEFAULT_Y_URI = "ws://127.0.0.1:8002"
 # Phases in which Y owns the run and the plan must not be edited underneath it.
 BUSY_STATES = ("starting", "warmup", "running", "paused")
 PLAN_FIELDS = ("name", "warmup_s", "duration_s", "seed", "workload", "mode",
-               "video_preset", "input_pattern")
+               "video_preset", "placement", "input_pattern")
 TIMELINE_CHARS = {"delay": "=", "mode": "M", "pattern": "i", "pause": "x"}
 CONTROLS = {"pause": "test_pause", "resume": "test_resume", "stop": "test_stop"}
 SUMMARY_KEYS = ("e2e", "rtt", "z_fps")
+TASK_ROWS = STAGES + ("L",)          # WS3.5: editable placement rows
+TIER_CHOICES = ("X", "Y")
 
 
 def blank_plan(name="WS2.2 panel run"):
@@ -37,19 +53,33 @@ def blank_plan(name="WS2.2 panel run"):
 
 # -- plan editing -------------------------------------------------------
 
-def build_plan(fields, events=()):
-    """Turn form values (usually strings) into a validated plan."""
+def build_plan(fields, events=(), tasks=None, x_video=None, y_video=None):
+    """Turn form values (usually strings) into a validated plan.
+
+    ``tasks`` is the per-stage table used when ``fields["placement"]`` is
+    ``"custom"`` (WS3.5); ``x_video``/``y_video`` are the explicit per-tier
+    video blocks (WS2.3 extension), passed through untouched when given.
+    """
     raw = {key: fields[key] for key in PLAN_FIELDS if key in fields}
     raw["events"] = [dict(event) for event in events]
+    if str(raw.get("placement", "")).strip().lower() == "custom" and tasks:
+        raw["placement_tasks"] = {str(key).strip().upper():
+                                  str(value).strip().upper()
+                                  for key, value in tasks.items()}
+    if x_video:
+        raw["x_video"] = dict(x_video)
+    if y_video:
+        raw["y_video"] = dict(y_video)
     return TestPlan.from_dict(raw)
 
 
 def update_plan(plan, fields):
-    """Apply changed form values to ``plan``, keeping its events."""
+    """Apply changed form values to ``plan``, keeping its events and table."""
     events = plan.to_dict()["events"]
+    tasks = plan.placement_tasks if plan.placement == "custom" else None
     raw = plan.to_dict()
     raw.update({key: value for key, value in fields.items() if key in PLAN_FIELDS})
-    return build_plan(raw, events)
+    return build_plan(raw, events, tasks)
 
 
 def plan_text(plan):
@@ -113,9 +143,29 @@ def remove_event(plan, index):
 
 
 def event_rows(plan):
+    """Rows for the panel's event list, including each event's window."""
     return [{"index": index, "at_s": f"{event.at_s:g}", "kind": event.kind,
-             "label": event.label()}
+             "label": event.label(),
+             "hold": hold_label(event),
+             "window": window_label(event, plan)}
             for index, event in enumerate(plan.sorted_events())]
+
+
+def hold_label(event):
+    """``50 s`` for a held event, ``—`` when it runs until the next one."""
+    hold = getattr(event, "hold_s", None)
+    return f"{hold:g} s" if hold else "—"
+
+
+def window_label(event, plan):
+    """``50 → 100 s`` (or ``50 → end``) for one event."""
+    start = float(event.at_s)
+    hold = getattr(event, "hold_s", None)
+    if hold:
+        return f"{start:g} → {start + float(hold):g} s"
+    if event.kind == "pause":
+        return f"{start:g} s"
+    return f"{start:g} s → end"
 
 
 def timeline_rows(plan, width=60):
@@ -209,9 +259,10 @@ def progress(state):
 
 
 def metrics(state):
-    """Formatted live metrics (Y state + Z stats) for the panel labels."""
+    """Formatted live metrics (Y state + X/Z stats) for the panel labels."""
     state = state or {}
     z_stats = state.get("z_stats") or {}
+    x_stats = state.get("x_stats") or {}
     return {
         "mode": state.get("mode") or "-",
         "linked": "yes" if state.get("linked") else "no",
@@ -223,9 +274,129 @@ def metrics(state):
         "x_fps": fmt(state.get("x_fps"), 1),
         "y_fps": fmt(state.get("y_fps"), 1),
         "z_fps": fmt(z_stats.get("fps"), 1),
-        "x_encode": fmt(state.get("x_encode"), 1),
+        "x_encode": fmt(x_stats.get("encode_p50"), 1),
+        "x_encode_p95": fmt(x_stats.get("encode_p95"), 1),
+        "x_kf": fmt(x_stats.get("keyframes_s"), 2),
+        "x_kb": fmt(x_stats.get("frame_kb"), 1),
+        "x_video": video_label(state.get("x_video")),
+        "y_video": video_label(state.get("y_video")),
+        "placement": describe_placement(state.get("placement")),
+        "chain": chain_line(state),
+        "task_sim": task_line(state.get("task_stats"), "sim"),
+        "task_hit": task_line(state.get("task_stats"), "hit"),
+        "task_render": task_line(state.get("task_stats"), "render"),
+        "task_encode": task_line(state.get("task_stats"), "encode"),
+        "offload": offload_line(state.get("offload")),
         "z_decode": fmt(z_stats.get("decode"), 1),
     }
+
+
+def offload_line(info):
+    """``61 KB/s · 74 kB`` for the Offload A/B state upload."""
+    info = info or {}
+    if not info.get("n") and not info.get("total"):
+        return "-"
+    rate = fmt(info.get("kb_s"), 1)
+    total = _number(info.get("total")) / 1024
+    return f"{rate} KB/s · {fmt(total, 0)} kB"
+
+
+def chain_line(state):
+    """WS3.5: ``1 crossing · state 12 kB/s · pixels 3.6 MB/s · 0 stalls``.
+
+    Reads the counters Y publishes for the running chain; ``-`` when the run
+    uses a preset (or nothing is running).
+    """
+    state = state or {}
+    warning = str(state.get("chain_warning") or "")
+    if warning:
+        return "⚠ " + warning
+    channels = state.get("channels") or {}
+    x_channels = state.get("x_channels") or {}
+    if not channels and not x_channels:
+        return "-"
+    parts = []
+    crossings = state.get("chain_crossings")
+    if crossings is None:                 # the counters also carry it
+        crossings = channels.get("crossings")
+    if crossings is not None:
+        parts.append(f"{int(crossings)} crossing(s)")
+    tier = channels.get("stream_tier") or state.get("mode") or "-"
+    parts.append(f"stream {tier}")
+    state_msgs = (_number(channels.get("state_msgs"))
+                  + _number(x_channels.get("state_msgs")))
+    pixel_msgs = (_number(channels.get("pixel_msgs"))
+                  + _number(x_channels.get("pixel_msgs")))
+    if state_msgs:
+        kb = (_number(channels.get("state_bytes"))
+              + _number(x_channels.get("state_bytes"))) / 1024
+        parts.append(f"state {fmt(kb, 0)} kB")
+    if pixel_msgs:
+        mb = (_number(channels.get("pixel_bytes"))
+              + _number(x_channels.get("pixel_bytes"))) / (1024 * 1024)
+        parts.append(f"pixels {fmt(mb, 1)} MB")
+    stalls = max(_number(channels.get("stalls")),
+                 _number(x_channels.get("stalls")))
+    parts.append(f"{int(stalls)} stall(s)")
+    rate = state.get("chain_ticks_s")
+    if rate is not None:                     # WS3.5 flow control, live
+        parts.append(f"{fmt(rate, 1)} tick/s")
+    timeouts = int(_number(state.get("chain_timeouts")))
+    if timeouts:
+        parts.append(f"⚠ {timeouts} timeout(s)")
+    return " · ".join(parts)
+
+
+def task_line(task_stats, task):
+    """``X 1.2 / Y 0.4`` style p50 for one task across tiers."""
+    tiers = (task_stats or {}).get(task) or {}
+    parts = []
+    for tier in ("X", "Y"):
+        value = (tiers.get(tier) or {}).get("p50")
+        if value is None:
+            continue
+        digits = 2 if abs(_number(value)) < 1 else 1     # 0.02 ms must not read 0.0
+        parts.append(f"{tier} {fmt(value, digits)}")
+    return " / ".join(parts) or "-"
+
+
+def video_label(applied):
+    """Compact description of a tier's applied video settings (WS2.3)."""
+    if not applied:
+        return "-"
+    size = applied.get("size") or []
+    dims = f"{size[0]}x{size[1]}" if len(size) == 2 else "?"
+    text = f"{dims} GOP {applied.get('gop')}"
+    fps = applied.get("fps")
+    if fps:
+        text = f"{dims} @ {fps} fps · GOP {applied.get('gop')}"
+    return text + (" intra" if applied.get("intra_refresh") else "")
+
+
+def video_choices():
+    """``(["1920x1080", ...], ["60", "30", ...])`` for the panel combos."""
+    return ([f"{w}x{h}" for w, h in VIDEO_SIZES],
+            [str(fps) for fps in VIDEO_FPS])
+
+
+def video_command(target, size=None, fps=None):
+    """Dashboard ``video`` command for one tier (WS2.3 extension).
+
+    ``target`` is ``"x"`` or ``"y"``; ``size`` may be ``"960x540"``, a pair or
+    ``None`` (keep the current size); ``fps`` is a number or ``None``.
+    """
+    target = str(target or "").strip().lower()
+    if target not in ("x", "y"):
+        raise PlanError("video target must be 'x' or 'y'")
+    payload = {"cmd": "video", "target": target}
+    if size not in (None, ""):
+        width, height = parse_size(size)
+        payload["size"] = [width, height]
+    if fps not in (None, ""):
+        payload["fps"] = int(fps)
+        payload["stream_every"] = stream_every(int(fps))
+    return payload
+
 
 
 def buttons(current):
@@ -267,6 +438,157 @@ def report_payload(report_id):
 
 def list_payload():
     return {"cmd": "list_reports"}
+
+
+def x_video_payload(preset):
+    """Dashboard command that applies a preset to X at runtime (WS2.3).
+
+    ``None`` for ``current``: X keeps the encoder it started with.
+    """
+    if video_payload(preset) is None:
+        return None
+    return {"cmd": "x_video", "preset": preset}
+
+
+def x_stats_payload(on=True):
+    return {"cmd": "x_stats", "on": bool(on)}
+
+
+def x_stop_payload():
+    return {"cmd": "x_stop"}
+
+
+def placement_payload(pattern):
+    """Dashboard command that switches the router's placement (WS3.1).
+
+    ``pattern`` may be a preset name or a full task table (WS3.5).
+    """
+    if isinstance(pattern, dict):
+        return {"cmd": "placement", "tasks": dict(pattern)}
+    if pattern not in PATTERN_NAMES:
+        raise PlanError(f"placement must be one of {', '.join(PATTERN_NAMES)}")
+    return {"cmd": "placement", "pattern": pattern}
+
+
+def tasks_for(plan):
+    """Per-stage table to prefill the editor for a plan (WS3.5)."""
+    if plan.placement == "custom" and plan.placement_tasks:
+        return dict(plan.placement_tasks)
+    return preset_tasks(plan.placement)
+
+
+def preset_tasks(name):
+    """Task table for a preset name (all-Cloud for ``legacy``)."""
+    table = pattern_table(name) if str(name).lower() != "legacy" else None
+    if table:
+        return dict(table)
+    return {stage: "X" for stage in TASK_ROWS if stage != "L"} | {"L": "X"}
+
+
+def stage_title(task):
+    """Short label for a task row, e.g. ``A simulation``."""
+    from common.placement import STAGE_LABELS
+    label = STAGE_LABELS.get(task, "leaderboard")
+    return f"{task} {label}"
+
+
+def chain_summary(tasks):
+    """Cost label for the panel: crossings, channel kinds, stream tier."""
+    if not tasks:
+        return "legacy whole-pipeline (no placement)"
+    chain = resolve_chain(tasks)
+    parts = [f"{len(chain['crossings'])} crossing(s)"]
+    kinds = sorted({item["kind"] for item in chain["crossings"]})
+    if kinds:
+        parts.append("/".join(kinds))
+    parts.append(f"stream from {chain['stream_tier']}")
+    if chain["pixel_channel"]:
+        parts.append("pixels channel (D≠E)")
+    return " · ".join(parts)
+
+
+def chain_description(tasks):
+    return describe_chain(tasks) if tasks else describe_placement({})
+
+
+# -- graph + report folders (WS4.2) -------------------------------------
+
+def live_sample(state):
+    """One graph sample from Y's state push (same keys as a report sample).
+
+    Returns ``None`` outside a run, so the panel only plots real measurements.
+    """
+    view = progress(state or {})
+    if view["state"] not in ("warmup", "running", "paused"):
+        return None
+    state = state or {}
+    z_stats = state.get("z_stats") or {}
+    return {
+        "t": round(_number(view.get("elapsed_s")), 2),
+        "e2e": _number(state.get("e2e")),
+        "rtt": _number(state.get("rtt")),
+        "delay": _number(state.get("delay_ms")),
+        "rtt_zy": _number(state.get("rtt_zy")),
+        "x_fps": _number(state.get("x_fps")),
+        "y_fps": _number(state.get("y_fps")),
+        "z_fps": _number(z_stats.get("fps")),
+        "mode": state.get("mode") or "",
+        "paused": bool(state.get("paused")),
+    }
+
+
+def graph_caption(report, live=False):
+    """One-line caption above the graph: ``<id> · <plan> · <summary>``."""
+    if not report:
+        return "live (no run yet)" if live else "-"
+    plan = report.get("plan") or {}
+    parts = [str(report.get("id") or "live")]
+    name = plan.get("name") or report.get("name")
+    if name:
+        parts.append(str(name))
+    if plan.get("placement"):
+        parts.append(str(plan["placement"]))
+    summary = summary_line(report.get("summary"))
+    if summary and summary != "-":
+        parts.append(summary)
+    return " · ".join(parts)
+
+
+def report_folder(report_or_meta, root):
+    """Local folder holding a report: per-run folder, else the report dir.
+
+    Falls back to ``<root>/logs/reports`` when the metadata carries no path, so
+    **Browse** always has something to open.
+    """
+    meta = report_or_meta or {}
+    for key in ("folder", "file"):
+        value = meta.get(key)
+        if value:
+            path = Path(value)
+            return path if key == "folder" else path.parent
+    return Path(root) / "logs" / "reports"
+
+
+def report_png(report_or_meta, root):
+    """Path of the run graph PNG next to a report (whether or not it exists)."""
+    meta = report_or_meta or {}
+    report_id = str(meta.get("id") or meta.get("file") or "graph")
+    return report_folder(meta, root) / f"{Path(report_id).stem}.png"
+
+
+def save_graph(report, path, width=900, height=430):
+    """Write a report's graph to ``path`` (thin wrapper over common.graph)."""
+    from common import graph
+
+    return graph.png(report, Path(path), width=width, height=height)
+
+
+def graph_geometry(samples, width, height, events=None):
+    """Geometry for the panel's Canvas (shared with the PNG renderer)."""
+    from common import graph
+
+    return graph.scale(samples, width, height, events)
+
 
 
 def parse_message(raw):

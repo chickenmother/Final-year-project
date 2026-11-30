@@ -3,12 +3,17 @@ import json
 import unittest
 
 from common.testplan import (
+    SUMMARY_KEYS,
     Event,
     PlanError,
     TestPlan,
     demo_plan,
+    parse_size,
     percentile,
+    stream_every,
     summarize,
+    video_payload,
+    video_setting,
 )
 
 
@@ -92,6 +97,86 @@ class TestPlanTests(unittest.TestCase):
         self.assertEqual(pauses[0].start_s, 15)
         self.assertEqual(pauses[0].end_s, 17)
 
+    def test_two_sequential_delay_windows_are_allowed(self):
+        plan = TestPlan(duration_s=60, events=[
+            Event(at_s=10, kind="delay", delay_ms=200, hold_s=20),
+            Event(at_s=35, kind="delay", delay_ms=400, hold_s=10),
+        ])
+        plan.validate()
+        delays = [s for s in plan.segments() if s.kind == "delay"]
+        self.assertTrue(any(s.value == 200 and s.start_s == 10
+                            and s.end_s == 30 for s in delays))
+        self.assertTrue(any(s.value == 400 and s.start_s == 35
+                            and s.end_s == 45 for s in delays))
+
+    def test_overlapping_delay_windows_are_rejected(self):
+        plan = TestPlan(duration_s=60, events=[
+            Event(at_s=10, kind="delay", delay_ms=200, hold_s=20),
+            Event(at_s=20, kind="delay", delay_ms=400, hold_s=10),
+        ])
+        with self.assertRaises(PlanError) as caught:
+            plan.validate()
+        self.assertIn("starts inside the window", str(caught.exception))
+        self.assertIn("10 -> 30s", str(caught.exception))
+
+    def test_video_fps_maps_to_a_stream_stride(self):
+        self.assertEqual(stream_every(60), 1)
+        self.assertEqual(stream_every(30), 2)
+        self.assertEqual(stream_every(20), 3)
+        self.assertEqual(stream_every(15), 4)
+        with self.assertRaises(PlanError) as caught:
+            stream_every(45)
+        self.assertIn("fps must be one of 60, 30, 20, 15",
+                      str(caught.exception))
+
+    def test_video_size_accepts_pairs_and_text(self):
+        self.assertEqual(parse_size("960x540"), (960, 540))
+        self.assertEqual(parse_size([1280, 720]), (1280, 720))
+        self.assertEqual(parse_size((640, 360)), (640, 360))
+        for bad in ("1000x1000", "960", "abcxdef", [1, 2, 3]):
+            with self.assertRaises(PlanError, msg=bad):
+                parse_size(bad)
+
+    def test_video_setting_keeps_only_what_is_given(self):
+        self.assertEqual(video_setting(None), {})
+        self.assertEqual(video_setting({}), {})
+        self.assertEqual(video_setting({"fps": 30}),
+                         {"fps": 30, "stream_every": 2})
+        self.assertEqual(video_setting({"size": "960x540", "fps": 20}),
+                         {"size": [960, 540], "fps": 20, "stream_every": 3})
+        self.assertEqual(video_setting({"bitrate": 2_000_000, "gop": 30}),
+                         {"bitrate": 2_000_000, "gop": 30})
+        with self.assertRaises(PlanError):
+            video_setting({"size": "10x10"})
+        with self.assertRaises(PlanError):
+            video_setting({"gop": 0})
+        with self.assertRaises(PlanError):
+            video_setting({"bitrate": 5})
+        with self.assertRaises(PlanError):
+            video_setting("960x540")          # must be an object
+
+    def test_plan_carries_explicit_per_tier_video(self):
+        plan = TestPlan.from_dict({
+            "name": "video", "duration_s": 10,
+            "x_video": {"size": "960x540", "fps": 30},
+            "y_video": {"size": "640x360", "fps": 20},
+        })
+        self.assertEqual(plan.x_video["stream_every"], 2)
+        self.assertEqual(plan.y_video["size"], [640, 360])
+        saved = plan.to_dict()
+        self.assertEqual(saved["x_video"], {"size": [960, 540], "fps": 30,
+                                            "stream_every": 2})
+        self.assertEqual(saved["y_video"]["stream_every"], 3)
+        # absent blocks stay absent so old plans are byte-identical
+        plain = TestPlan.from_dict({"name": "plain", "duration_s": 5})
+        self.assertNotIn("x_video", plain.to_dict())
+        self.assertNotIn("y_video", plain.to_dict())
+
+    def test_plan_rejects_a_bad_video_block(self):
+        with self.assertRaises(PlanError) as caught:
+            TestPlan.from_dict({"name": "bad", "x_video": {"fps": 45}})
+        self.assertIn("fps must be one of", str(caught.exception))
+
     def test_percentile(self):
         self.assertIsNone(percentile([], 0.5))
         self.assertEqual(percentile([5], 0.9), 5)
@@ -116,6 +201,76 @@ class TestPlanTests(unittest.TestCase):
         plan.validate()
         self.assertEqual(plan.duration_s, 10)
         self.assertEqual(len(plan.events), 2)
+
+    def test_video_payload_for_presets(self):
+        a0 = video_payload("A0")
+        self.assertEqual(a0["t"], "video")
+        self.assertEqual(a0["gop"], 30)
+        self.assertEqual(a0["size"], [1280, 720])
+        self.assertFalse(a0["intra_refresh"])
+        a2 = video_payload("a2")                  # case-insensitive
+        self.assertEqual(a2["size"], [960, 540])
+        self.assertEqual(a2["gop"], 120)
+        intra = video_payload("intra")
+        self.assertTrue(intra["intra_refresh"])
+        self.assertIsNone(video_payload("current"))
+        self.assertIsNone(video_payload("nope"))
+        json.dumps(a0)                            # must be wire-ready
+
+    def test_video_command_matches_preset(self):
+        plan = TestPlan(video_preset="A1")
+        command = plan.video_command()
+        self.assertEqual(command["gop"], 120)
+        self.assertEqual(command["size"], [1280, 720])
+        self.assertIsNone(TestPlan(video_preset="current").video_command())
+
+    def test_summary_covers_runtime_video_metrics(self):
+        self.assertIn("x_encode", SUMMARY_KEYS)
+        self.assertIn("x_encode_p95", SUMMARY_KEYS)
+        self.assertIn("x_kf", SUMMARY_KEYS)
+
+    def test_placement_axis(self):
+        self.assertEqual(TestPlan().placement, "legacy")
+        plan = TestPlan.from_dict({"placement": "All_Cloud"})
+        self.assertEqual(plan.placement, "all_cloud")
+        self.assertEqual(plan.to_dict()["placement"], "all_cloud")
+        table = plan.placement_table()
+        self.assertEqual(table["L"], "X")
+        self.assertEqual(table["A"], "X")
+        self.assertIsNone(TestPlan(placement="legacy").placement_table())
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"placement": "k8s"})
+
+    def test_custom_placement_round_trip(self):
+        tasks = {"A": "X", "B": "Y", "C": "Y", "D": "Y", "E": "Y", "L": "X"}
+        plan = TestPlan.from_dict({"placement": "custom",
+                                   "placement_tasks": tasks})
+        self.assertEqual(plan.placement, "custom")
+        self.assertEqual(plan.placement_table(), tasks)
+        data = plan.to_dict()
+        self.assertEqual(data["placement_tasks"], tasks)
+        again = TestPlan.from_dict(json.loads(json.dumps(data)))
+        self.assertEqual(again.to_dict(), data)
+
+    def test_custom_placement_is_validated(self):
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"placement": "custom"})          # no table
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"placement": "custom",
+                                "placement_tasks": {"A": "X"}})  # incomplete
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"placement": "custom",
+                                "placement_tasks": {"A": "X", "B": "X",
+                                                    "C": "X", "D": "X",
+                                                    "E": "X", "L": "Y"}})
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"placement": "all_cloud",
+                                "placement_tasks": {"A": "X"}})
+
+    def test_presets_do_not_emit_a_task_table(self):
+        data = TestPlan(placement="offload_ab").to_dict()
+        self.assertNotIn("placement_tasks", data)
+
 
 
 if __name__ == "__main__":

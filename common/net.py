@@ -36,3 +36,18 @@ def lan_ip():
         return "127.0.0.1"
     finally:
         s.close()
+
+
+def ping_reply(message):
+    """Echo for the X<->Y RTT probe, or ``None`` for any other message.
+
+    ``y_gateway.ping_loop`` sends ``{"t": "ping", "ts": <monotonic>}`` five times
+    a second and ``on_x_msg`` only reacts to ``{"t": "pong", "ts": ...}``, so the
+    peer has to echo the stamp back and Y measures the round trip on its own
+    clock.  Returning the dict instead of sending it keeps the contract testable
+    without a socket -- and it is the contract that was broken: X answered
+    ``"pong"`` while nobody ever sent it, so every report recorded ``rtt 0.0``.
+    """
+    if not isinstance(message, dict) or message.get("t") != "ping":
+        return None
+    return {"t": "pong", "ts": message.get("ts")}

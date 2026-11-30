@@ -1,12 +1,27 @@
-"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
-import asyncio, collections, csv, json, os, struct, sys, time
+﻿"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
+import asyncio, collections, csv, io, json, os, struct, sys, time
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from common import config as C
+from common import graph as graph_mod
+from common import pipeline as P
 from common import report as report_mod
 from common.net import lan_ip, quiet_handshake_errors
-from common.testplan import MODE_OVERRIDE, PlanError, TestPlan
+from common.pipeline import Chain, ChannelStats
+from common.placement import (
+    PlacementError,
+    TaskStats,
+    describe as describe_placement,
+    edge_pipeline,
+    merge_metrics,
+    pattern_table,
+    remote_ab as placement_remote_ab,
+    render_tier,
+    validate as validate_placement,
+)
+from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
+                             stream_every as _stream_every)
 from common.win import hires_timer
 hires_timer()
 quiet_handshake_errors()
@@ -21,8 +36,14 @@ game = Game()
 state = {"mode": "X", "rtt": 0.0, "rtt_zy": 0.0, "lag": 0, "delay_ms": 0,
          "e2e": 0.0, "tick": 0, "linked": False, "playing": False,
          "paused": False, "mode_override": None, "test": None,
-         "z_stats": {}, "x_stats": {}, "x_fps": 0.0, "y_fps": 0.0,
-         "reports": []}
+         "z_stats": {}, "x_stats": {}, "x_video": {}, "x_fps": 0.0, "y_fps": 0.0,
+         "placement": {}, "placement_pattern": "legacy", "placement_applied": False,
+         "x_placement": {}, "task_stats": {}, "offload": {}, "remote_ab": False,
+         "edge_only": False, "leaderboard": [], "reports": [],
+         "chain": {}, "chain_crossings": 0, "chain_desc": "",
+         "channels": {}, "x_channels": {}, "stalls": 0,
+         "x_build": "", "x_chain": None, "chain_warning": "",
+         "y_video": {}}
 inp = {"keys": "", "seq": 0, "latch": False}
 zs = {}                # Z connection -> frame queue + capability slot
 last_fwd, bad, good_since = 0, 0, None
@@ -36,6 +57,55 @@ y_force_key = False    # force an IDR on the next EDGE Y frame
 x_frame_times = collections.deque()     # X frames received (for x_fps)
 y_frame_times = collections.deque()     # frames broadcast by Y (for y_fps)
 test_runner = None
+task_stats = TaskStats()               # per-task timings measured on Y (WS3.1)
+offload = {"n": 0, "bytes": 0, "kb_s": 0.0, "total": 0}   # WS3.2 state upload
+offload_window = collections.deque()   # (t, bytes) over the last second
+edge_over_sent = False                 # WS3.3: Y owns the game-over event
+lb_pending = {}                        # ws -> timeout task for a pending L request
+Y_BUILD = "ws3.5"                      # advertised by {"t":"version"}
+# WS3.4.1: a measurement must not end early, so tests overlay a safe player on
+# Z's own config (FYP_TEST_SAFE=0 restores the raw match tuning).  Bot *bullets*
+# are the damage source during a normal match, so they are zeroed as well.
+SAFE_TESTS = os.environ.get("FYP_TEST_SAFE", "1") != "0"
+SAFE_TEST_CONFIG = {
+    "player": {"max_hp": 1000, "obstacle_damage": 0, "bot_damage": 0},
+    "bot": {"bullet_damage": 0},
+}
+# WS3.5: custom placements run as a stage chain.  Pixels cross D->E as JPEG
+# unless FYP_PIXELS_RAW=1 asks for RGBA bytes (2.8 MB per 720p frame).
+chain = None                             # common.pipeline.Chain or None
+chain_stats = ChannelStats()             # crossings/stalls/stage timings
+# WS3.5 flow control: one chain tick in flight at a time, so the returning
+# snapshot can never roll back local progress (see common.pipeline.FlowGate).
+chain_gate = P.FlowGate()
+chain_ticks = collections.deque(maxlen=120)   # (monotonic, tick) for tick/s
+PIXELS_RAW = os.environ.get("FYP_PIXELS_RAW", "0") == "1"
+CHAIN_TIMEOUT = os.environ.get("FYP_CHAIN_TIMEOUT")
+# WS2.3 extension: the size/fps actually in force on Y.  Every render call and
+# the stream gating read this, so a runtime change keeps frames and encoder in
+# agreement (C.Y_SIZE alone cannot express "960x540 until the panel says so").
+y_video = {"size": tuple(C.Y_SIZE), "fps": C.Y_FPS,
+           "stream_every": C.Y_STREAM_EVERY, "bitrate": C.Y_BITRATE,
+           "gop": C.Y_GOP, "intra_refresh": False}
+
+
+def _y_size():
+    """Render size in force on Y."""
+    return tuple(y_video["size"])
+
+
+def count_offload(nbytes):
+    """Track the state upload rate Y pays for Offload A/B (WS3.2)."""
+    now = time.monotonic()
+    offload_window.append((now, int(nbytes)))
+    while offload_window and offload_window[0][0] < now - 1.0:
+        offload_window.popleft()
+    sent = sum(size for _, size in offload_window)
+    offload["n"] = len(offload_window)
+    offload["bytes"] = sent
+    offload["total"] += int(nbytes)
+    offload["kb_s"] = round(sent / 1024, 1)
+    state["offload"] = dict(offload)
 REPORT_DIR = os.path.join("logs", "reports")
 
 
@@ -46,9 +116,14 @@ class DelayLine:                       # simulated one-way network delay, order 
     def __init__(self):
         self.q, self.fn, self.delay = asyncio.Queue(), None, 0.0
     def put(self, d):
+        """Queue a message; False when it was dropped (link down or backlog).
+
+        WS3.5 uses the return value to count stalls instead of failing a run.
+        """
         if self.fn is None or self.q.qsize() > 2000:
-            return
+            return False
         self.q.put_nowait((time.monotonic() + self.delay, d))
+        return True
     def clear(self):
         while not self.q.empty():
             self.q.get_nowait()
@@ -121,6 +196,50 @@ def send_stream():
               f"{'streaming' if on else 'paused (EDGE Y)'}")
 
 
+def send_x_control(payload):
+    """Send one control message to Cloud X; False when the link is down (WS2.3)."""
+    if up is None or up.fn is None:
+        return False
+    up.put(json.dumps(payload))
+    return True
+
+
+async def _lb_timeout(ws):
+    """Answer a leaderboard request that X never answered (WS3.4 guard)."""
+    try:
+        await asyncio.sleep(2.5)
+    except asyncio.CancelledError:
+        return
+    if lb_pending.pop(ws, None) is None:
+        return
+    try:
+        await ws.send(json.dumps({"t": "leaderboard", "rows": [],
+                                  "error": "L did not answer within 2.5 s "
+                                           "(is Cloud X running the current "
+                                           "build?)"}))
+    except (ConnectionClosed, OSError):
+        pass
+
+
+def submit_score():
+    """WS3.4: L is pinned to X, so Y routes the finished match's score there."""
+    name = os.environ.get("FYP_PLAYER", "player")
+    placement = ""
+    source = "manual"
+    if test_runner is not None and test_runner.plan is not None:
+        placement = test_runner.plan.placement
+        source = "test"
+    entry = {"name": name, "score": int(game.score),
+             "deaths": int(game.deaths), "workload": game.workload.name,
+             "seed": game.seed, "placement": placement, "source": source}
+    if send_x_control({"t": "task", "id": "L", "op": "submit", "entry": entry}):
+        print(f"[{time.strftime('%X')}] L submit: {entry['score']} "
+              f"({entry['workload']}, {source})")
+    else:
+        print(f"[{time.strftime('%X')}] L submit skipped: Cloud X is not linked")
+
+
+
 async def z_sender(ws, slot, lock):
     try:
         while True:
@@ -172,6 +291,17 @@ def update_mode():
 async def on_x_msg(msg):               # message from X, AFTER the simulated downlink delay
     global last_fwd
     if isinstance(msg, bytes):
+        parsed = P.parse_pixels(msg) if chain is not None else None
+        if parsed is not None:
+            # WS3.5: D on X, E here — run the encoder on the received pixels.
+            tick, seq, fmt, size, snapshot, data = parsed
+            chain_stats.set_pixel_format(fmt)
+            if snapshot is not None:
+                game.restore(snapshot, effects=False)
+            state["tick"] = game.tick
+            state["game"] = game_summary()
+            apply_stage("E", "", seq, {"surface": None}, (fmt, size, data))
+            return
         # X frames already carry their source byte: JPEG is 'X', H.264 is 'x'.
         src = msg[0:1]
         if src == b"x":                 # x | key | tick | seq | payload
@@ -189,7 +319,23 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
             broadcast(msg, keyframe=key)
     else:
         m = json.loads(msg)
-        if m["t"] == "pong":
+        if m["t"] == "stage" and chain is not None:
+            # WS3.5: X forwarded the tick to a stage that lives here.
+            try:
+                stage, tick, seq, keys, snapshot = P.parse_stage(m)
+            except P.PipelineError as exc:
+                print(f"bad stage message: {exc}")
+                return
+            run_chain(stage, keys, seq, snapshot)
+        elif m["t"] == "final":
+            # WS3.5: the chain finished elsewhere; keep our copy current.
+            if m.get("s") is not None:
+                game.restore(m["s"], effects=False)
+                state["tick"] = game.tick
+                state["game"] = game_summary()
+                chain_stats.mirror(len(msg))
+            chain_gate.done()            # the tick E ran elsewhere is complete
+        elif m["t"] == "pong":
             rtt = (time.monotonic() - m["ts"]) * 1000
             state["rtt"] = 0.7 * state["rtt"] + 0.3 * rtt if state["rtt"] else rtt
             update_mode()
@@ -200,12 +346,72 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
             state["playing"] = False
             broadcast(json.dumps(m), keyframe=True)
             print(f"game over: score={m.get('score')}")
+            submit_score()
             if test_runner is not None:
                 test_runner.on_game_over()
+        elif m["t"] == "task_result" and m.get("id") == "L":
+            # WS3.4: L lives on X; forward the answer to Z's U view.
+            for waiter in list(lb_pending):
+                task = lb_pending.pop(waiter, None)
+                if task is not None:
+                    task.cancel()
+            if m.get("ok"):
+                state["leaderboard"] = m.get("rows") or []
+                broadcast(json.dumps({"t": "leaderboard",
+                                      "rows": state["leaderboard"],
+                                      "count": m.get("count", len(state["leaderboard"]))}))
+            else:
+                broadcast(json.dumps({"t": "leaderboard", "rows": [],
+                                      "error": m.get("error") or "L error"}))
+                print(f"L error: {m.get('error')}")
+        elif m["t"] == "x_stats":
+            # WS2.3: 1 Hz encoder summary from Cloud X.
+            encoder = {key: value for key, value in m.items()
+                       if key not in ("t", "chain")}
+            if encoder:
+                state["x_stats"] = encoder
+            if m.get("chain") is not None:
+                state["x_channels"] = m["chain"]      # WS3.5 counters from X
+        elif m["t"] == "video_ok":
+            state["x_video"] = {key: value for key, value in m.items()
+                                if key != "t"}
+            if test_runner is not None:
+                test_runner.on_video_ok(state["x_video"])
+            # A new stream rate must be announced to Z, or its gap detector
+            # reads the new stride as dropped frames.  A chain stays irregular.
+            stride = m.get("stream_every")
+            if stride is not None:
+                send_to_z(P.stride_message("x", 0 if chain is not None
+                                           else int(stride)))
+            print(f"[{time.strftime('%X')}] X video applied: "
+                  f"{state['x_video'].get('size')} GOP "
+                  f"{state['x_video'].get('gop')}, "
+                  f"intra-refresh={state['x_video'].get('intra_refresh')}")
+        elif m["t"] == "stopped":
+            print(f"[{time.strftime('%X')}] X stopped by request")
+        elif m["t"] == "placement_ok":
+            # WS3.1: Cloud X confirms the tasks Y's router gave it.
+            state["x_placement"] = dict(m.get("tasks") or {})
+            state["placement_applied"] = True
+            state["x_build"] = str(m.get("x") or "")
+            state["x_chain"] = bool(m.get("custom"))
+            # A pre-WS3.5 X accepts the table but keeps its preset path, so the
+            # chain would silently run on one tier (checked before a WAN run).
+            state["chain_warning"] = P.chain_warning(chain, m)
+            if state["chain_warning"]:
+                print(f"[{time.strftime('%X')}] WARNING: "
+                      f"{state['chain_warning']}")
+            print(f"[{time.strftime('%X')}] X tasks: "
+                  f"{', '.join(state['x_placement'])}" +
+                  (f" (build {state['x_build']})" if state["x_build"] else ""))
+        elif m["t"] == "error" and m.get("command") == "placement":
+            state["placement_applied"] = False
+            print(f"[{time.strftime('%X')}] placement rejected by X: "
+                  f"{m.get('message')}")
 
 
 async def tick_loop():
-    global y_encoder, paused, y_force_key
+    global y_encoder, paused, y_force_key, edge_over_sent
     nxt = time.monotonic()
     while True:
         nxt += TICK
@@ -218,7 +424,28 @@ async def tick_loop():
             keys += " "                # a short tap between two ticks is not lost
         inp["latch"] = False
         seq = inp["seq"]
-        game.step(keys)                # Y ALWAYS runs the game (same code as X) -> instant fallback
+        if chain is not None:
+            # WS3.5: a custom placement runs as a stage chain (see run_chain).
+            chain_tick(keys, seq)
+            now = time.monotonic()
+            if nxt < now - 0.2:
+                nxt = now
+            await asyncio.sleep(max(0, nxt - now))
+            continue
+        # WS3.2: Y always runs A+B then C (same code as X), so the fallback copy
+        # stays valid. For Offload A/B the post-A/B state is shipped to X
+        # between the two phases, which is exactly the cost being measured.
+        t_sim = time.perf_counter()
+        game.step_ab(keys)
+        task_stats.add("sim", (time.perf_counter() - t_sim) * 1000, "Y")
+        if state.get("remote_ab"):
+            payload = json.dumps({"t": "state", "tick": game.tick, "seq": seq,
+                                  "keys": keys, "s": game.snapshot()})
+            count_offload(len(payload))
+            up.put(payload)
+        t_hit = time.perf_counter()
+        game.step_c()
+        task_stats.add("hit", (time.perf_counter() - t_hit) * 1000, "Y")
         state["tick"] = game.tick
         state["game"] = {
             "hp": max(0, game.player.hp),
@@ -231,15 +458,34 @@ async def tick_loop():
             "tick": game.tick,
             "workload": game.workload.name,
         }
-        up.put(json.dumps({"t": "in", "tick": game.tick, "keys": keys, "seq": seq}))
-        if state["mode"] == "Y" and game.tick % C.Y_STREAM_EVERY == 0:
+        if state.get("edge_only"):
+            # All Edge: X owns only L, so there is no frame pipeline to feed.
+            if game.game_over and not edge_over_sent:
+                edge_over_sent = True
+                state["playing"] = False
+                broadcast(json.dumps({"t": "game_over", "score": game.score,
+                                      "deaths": game.deaths}), keyframe=True)
+                print(f"game over (edge): score={game.score}")
+                submit_score()
+                if test_runner is not None:
+                    test_runner.on_game_over()
+        else:
+            up.put(json.dumps({"t": "in", "tick": game.tick, "keys": keys,
+                               "seq": seq}))
+        if state["mode"] == "Y" and game.tick % y_video["stream_every"] == 0:
             if y_encoder is not None and all_h264():
                 try:
                     if y_force_key:
                         y_encoder.force_keyframe()
                         y_force_key = False
-                    frame = game.render_surface(C.Y_SIZE, smooth=False)
-                    for payload, key in y_encoder.encode_surface(frame):
+                    t_render = time.perf_counter()
+                    frame = game.render_surface(_y_size(), smooth=False)
+                    t_encode = time.perf_counter()
+                    packets = y_encoder.encode_surface(frame)
+                    task_stats.add("render", (t_encode - t_render) * 1000, "Y")
+                    task_stats.add("encode",
+                                   (time.perf_counter() - t_encode) * 1000, "Y")
+                    for payload, key in packets:
                         # Lowercase 'y' marks H.264; byte 1 is the keyframe flag.
                         broadcast(b"y" + bytes([1 if key else 0])
                                   + struct.pack("!II", game.tick, seq) + payload,
@@ -248,11 +494,11 @@ async def tick_loop():
                     print(f"H.264 encode failed ({exc!r}); falling back to JPEG")
                     y_encoder = None
                     broadcast(b"Y" + struct.pack("!II", game.tick, seq)
-                              + game.render(C.Y_SIZE, C.Y_QUALITY, smooth=False),
+                              + game.render(_y_size(), C.Y_QUALITY, smooth=False),
                               keyframe=True)
             else:
                 broadcast(b"Y" + struct.pack("!II", game.tick, seq)
-                          + game.render(C.Y_SIZE, C.Y_QUALITY, smooth=False),
+                          + game.render(_y_size(), C.Y_QUALITY, smooth=False),
                           keyframe=True)
         now = time.monotonic()
         if nxt < now - 0.2:
@@ -267,6 +513,7 @@ async def ping_loop():
             up.put(json.dumps({"t": "ping", "ts": now}))
         state["x_fps"] = window_fps(x_frame_times, now)
         state["y_fps"] = window_fps(y_frame_times, now)
+        refresh_task_stats()
         if test_runner is not None:
             test_runner.tick(now)
         log_w.writerow([round(time.time(), 3), state["mode"], round(state["rtt"], 1),
@@ -289,6 +536,25 @@ def window_fps(times, now):
     return float(len(times))
 
 
+def refresh_task_stats():
+    """Merge Y's per-task timings with X's p50s and the measured hops (WS3.1)."""
+    state["task_stats"] = merge_metrics(task_stats.snapshot(),
+                                        state.get("x_stats"),
+                                        state.get("rtt"),
+                                        state.get("rtt_zy"))
+    if chain is not None:
+        # WS3.5: crossings, bytes and stalls for the live panel + report.
+        snap = chain_stats.snapshot()
+        snap["state"] = chain.tasks
+        snap["crossings"] = len(chain.crossings)
+        snap["stream_tier"] = chain.stream_tier
+        state["channels"] = snap
+        state["stalls"] = snap["stalls"]
+        state["chain_ticks_s"] = chain_tick_rate()
+        state["chain_timeouts"] = chain_gate.timeouts
+        state["chain_inflight"] = chain_gate.busy
+
+
 def send_to_z(data):
     """Queue a control message for every connected Z (bypasses frame batching)."""
     count = 0
@@ -297,6 +563,260 @@ def send_to_z(data):
         slot["ev"].set()
         count += 1
     return count
+
+
+# ---------------------------------------------------------------------------
+# WS3.5: custom stage chain on EDGE Y.
+#
+# A tick starts at the tier that owns A.  Each tier runs the longest local run
+# of stages (``Chain.local_run``) and forwards at a crossing; D and E on
+# different tiers ship rendered pixels (``p`` binary) instead of JSON state.
+# The three presets keep their old, separately tested paths.
+# ---------------------------------------------------------------------------
+def chain_tick(keys, seq):
+    """One tick of a custom placement, starting at A's owner.
+
+    Only one tick may be in flight: the other tier still owes the return of the
+    previous one, and stepping A meanwhile would be rolled back by it (the
+    signature was a tick that goes backwards in the report).
+    """
+    if CHAIN_TIMEOUT:
+        chain_gate.timeout = float(CHAIN_TIMEOUT)
+    else:
+        chain_gate.timeout = P.chain_timeout(state.get("rtt"))
+    verdict = chain_gate.begin(game.tick + 1, time.monotonic())
+    if verdict == P.FlowGate.SKIP:
+        return False
+    if verdict == P.FlowGate.TIMEOUT:
+        print(f"[{time.strftime('%X')}] chain: no answer for "
+              f"{chain_gate.timeout:.2f}s; resuming ({chain_gate.timeouts} "
+              f"timeout(s) so far)")
+        chain_gate.begin(game.tick + 1, time.monotonic())
+    chain_ticks.append((time.monotonic(), game.tick))
+    entry = chain.first()
+    if entry["tier"] == "Y":
+        run_chain("A", keys, seq)
+    else:
+        payload = P.stage_message("A", game.tick + 1, seq, keys)
+        chain_stats.crossing(P.STATE, len(payload))
+        if up is None or not up.put(payload):
+            chain_stats.stall(game.tick + 1)
+            chain_gate.done()                # nothing will come back
+    return True
+
+
+def chain_tick_rate():
+    """Ticks per second over the last second of chain ticks (for the panel)."""
+    if len(chain_ticks) < 2:
+        return None
+    now = time.monotonic()
+    recent = [item for item in chain_ticks if item[0] >= now - 2.0]
+    if len(recent) < 2:
+        return None
+    (t0, k0), (t1, k1) = recent[0], recent[-1]
+    span = t1 - t0
+    return round((k1 - k0) / span, 1) if span > 0 else None
+
+
+def run_chain(stage, keys="", seq=0, snapshot=None, pixels=None):
+    """Run Y's slice of the chain from ``stage``; returns True if it was ours."""
+    run, forward = chain.local_run(stage, "Y")
+    if not run:
+        return False                     # another tier owns this stage
+    if snapshot is not None:
+        game.restore(snapshot, effects=False)
+    frame = {"surface": None}
+    for name in run:
+        apply_stage(name, keys, seq, frame, pixels)
+        if name == "E":
+            pixels = None                # consumed by the local encoder
+    state["tick"] = game.tick
+    state["game"] = game_summary()
+    if game.game_over and not edge_over_sent:
+        on_chain_game_over()
+    if forward is not None:
+        forward_chain(forward, keys, seq, frame)
+    else:
+        chain_gate.done()                # this tier ran E: the tick is complete
+    return True
+
+
+def apply_stage(name, keys, seq, frame, pixels=None):
+    """Run one stage on Y and record its cost (WS3.5)."""
+    t0 = time.perf_counter()
+    if name == "A":
+        game.step_a(keys)
+    elif name == "B":
+        game.step_b()
+    elif name == "C":
+        game.step_c()
+    elif name == "D":
+        frame["surface"] = game.render_surface(_y_size(), smooth=False)
+    elif name == "E":
+        stream_frame(seq, frame, pixels)
+    chain_stats.stage(name, (time.perf_counter() - t0) * 1000)
+    if name in ("A", "B"):
+        task_stats.add("sim", (time.perf_counter() - t0) * 1000, "Y")
+    elif name == "C":
+        task_stats.add("hit", (time.perf_counter() - t0) * 1000, "Y")
+    elif name == "D":
+        task_stats.add("render", (time.perf_counter() - t0) * 1000, "Y")
+
+
+def forward_chain(forward, keys, seq, frame):
+    """Ship the tick to the other tier: pixels for D->E, JSON state otherwise."""
+    if forward == "E":
+        data, fmt, size = offload_pixels(frame)
+        payload = P.pixels_message(game.tick, seq, fmt, size,
+                                   game.snapshot(), data)
+    else:
+        payload = P.stage_message(forward, game.tick, seq, keys,
+                                  game.snapshot())
+    chain_stats.crossing(P.PIXELS if forward == "E" else P.STATE, len(payload))
+    if up is None or not up.put(payload):
+        chain_stats.stall(game.tick)
+
+
+def offload_pixels(frame):
+    """Pixels for the D->E crossing: ``(bytes, fmt, size)``.
+
+    JPEG keeps the link at 40-90 KB per frame; ``FYP_PIXELS_RAW=1`` sends the
+    RGBA surface instead (lossless, ~2.8 MB at 720p) to show the stall cliff.
+    """
+    if PIXELS_RAW and frame.get("surface") is not None:
+        import pygame
+        surface = frame["surface"]
+        fmt = P.pixel_format(raw=True)
+        chain_stats.set_pixel_format(fmt)
+        return pygame.image.tobytes(surface, "RGBA"), fmt, surface.get_size()
+    fmt = P.pixel_format(quality=C.Y_QUALITY)
+    chain_stats.set_pixel_format(fmt)
+    return (game.render(_y_size(), C.Y_QUALITY, smooth=False), fmt, _y_size())
+
+
+def pixels_image(pixels):
+    """Decode a D->E pixel payload into a PIL image for the H.264 encoder."""
+    from PIL import Image
+    fmt, size, data = pixels
+    if fmt == "raw":
+        return Image.frombytes("RGBA", (int(size[0]), int(size[1])),
+                              data).convert("RGB")
+    return Image.open(io.BytesIO(data)).convert("RGB")
+
+
+def stream_frame(seq, frame, pixels=None):
+    """E on Y: encode the tick (H.264 when every Z can decode) and broadcast.
+
+    ``frame["surface"]`` is set when D also ran here; otherwise ``pixels`` is
+    the (fmt, size, bytes) payload received from the tier that rendered.
+    """
+    global y_force_key, y_encoder
+    tick = game.tick
+    surface = frame.get("surface")
+    if y_encoder is not None and all_h264() and (surface is not None or pixels):
+        try:
+            if y_force_key:
+                y_encoder.force_keyframe()
+                y_force_key = False
+            t_enc = time.perf_counter()
+            if surface is not None:
+                packets = y_encoder.encode_surface(surface)
+            else:
+                packets = y_encoder.encode(pixels_image(pixels))
+            ms = (time.perf_counter() - t_enc) * 1000
+            task_stats.add("encode", ms, "Y")
+            chain_stats.encoded(ms)
+            for payload, key in packets:
+                # Lowercase 'y' marks H.264; byte 1 is the keyframe flag.
+                broadcast(b"y" + bytes([1 if key else 0])
+                          + struct.pack("!II", tick, seq) + payload,
+                          keyframe=key)
+            return
+        except Exception as exc:          # keep the tier alive
+            print(f"H.264 encode failed ({exc!r}); falling back to JPEG")
+            y_encoder = None
+    if pixels is not None and len(pixels) == 3 and pixels[0] != "raw":
+        jpeg = pixels[2]                  # already JPEG: only re-framed here
+    else:
+        jpeg = game.render(_y_size(), C.Y_QUALITY, smooth=False)
+    chain_stats.encoded()
+    broadcast(b"Y" + struct.pack("!II", tick, seq) + jpeg, keyframe=True)
+
+
+async def apply_y_video(block):
+    """Rebuild Y's encoder for a runtime/plan video setting (WS2.3 extension).
+
+    ``block`` has the plan's shape (size/fps/bitrate/gop/intra_refresh); a
+    missing key keeps the value in force.  Returns the applied dict, which is
+    also stored in ``y_video`` so every render/gating site sees it, or
+    ``{"error": ...}`` when the rebuild cannot happen.
+    """
+    global y_encoder, y_force_key
+    try:
+        size = tuple(int(v) for v in (block.get("size") or y_video["size"]))
+        fps = int(block.get("fps") or y_video["fps"])
+        gop = int(block.get("gop") or y_video["gop"])
+        bitrate = int(block.get("bitrate") or y_video["bitrate"])
+        stream_every = _stream_every(fps)
+    except (TypeError, ValueError, PlanError) as exc:
+        return {"error": f"bad video settings: {exc}"}
+    if H264Encoder is None:
+        return {"error": "PyAV is unavailable; Y is streaming JPEG"}
+
+    def build():
+        return H264Encoder(size, fps, bitrate, gop, encoder=C.Y_ENCODER)
+
+    try:
+        new = await asyncio.to_thread(build)
+    except Exception as exc:                  # keep the old encoder alive
+        print(f"[{time.strftime('%X')}] Y video: rebuild failed ({exc!r})")
+        return {"error": f"Y encoder rebuild failed: {exc}"}
+    old, y_encoder = y_encoder, new
+    if old is not None:
+        try:
+            old.close()
+        except Exception:
+            pass
+    y_video.update(size=(size[0], size[1]), fps=fps, stream_every=stream_every,
+                   bitrate=bitrate, gop=gop)
+    state["y_video"] = dict(y_video)
+    y_force_key = True                        # the size change needs an IDR
+    for slot in zs.values():
+        slot["queue"].clear()
+    # Z must know the new stride or its gap detector reads frames as losses.
+    send_to_z(P.stride_message("y", 0 if chain is not None else stream_every))
+    print(f"[{time.strftime('%X')}] Y video: {new.name} "
+          f"{size[0]}x{size[1]} @ {fps} fps (every {stream_every} tick(s)), "
+          f"{bitrate} bps, GOP {gop}")
+    return dict(y_video)
+
+
+def on_chain_game_over():
+    """The custom chain finished the match: broadcast once and stop."""
+    global edge_over_sent
+    edge_over_sent = True
+    state["playing"] = False
+    broadcast(json.dumps({"t": "game_over", "score": game.score,
+                          "deaths": game.deaths}), keyframe=True)
+    print(f"game over (chain): score={game.score}")
+    submit_score()
+    if test_runner is not None:
+        test_runner.on_game_over()
+
+
+def game_summary():
+    """Dashboard/panel view of the last executed tick."""
+    return {
+        "hp": max(0, game.player.hp),
+        "max_hp": game.player.max_hp,
+        "bots": len(game.bots),
+        "obstacles": len(game.obstacles),
+        "bullets": len(game.bullets),
+        "score": game.score,
+        "deaths": game.deaths,
+        "tick": game.tick,
+        "workload": game.workload.name,
+    }
 
 
 class TestRunner:
@@ -322,6 +842,26 @@ class TestRunner:
         self.error = ""
         self.hold_actions = []
         self.reason = ""
+        self.video_requested = None      # WS2.3: presets sent to Cloud X
+        self.video_applied = None        # ... and what X confirmed
+        self.video_applied_y = None      # WS2.3 extension: Y's own settings
+
+    def _mode_override(self):
+        """Render tier: the placement's D tier when it is not legacy (WS3.1).
+
+        WS3.5: a custom chain streams from E's tier, which is not D's tier when
+        the pixels channel splits them; ``on_game_start`` re-applies this, so it
+        must not fall back to D.
+        """
+        plan = self.plan
+        if plan is None:
+            return None
+        table = plan.placement_table()
+        if table is not None and plan.mode == "auto":
+            if plan.placement == "custom":
+                return Chain(table).stream_tier
+            return render_tier(table)
+        return plan.mode_override()
 
     # -- status ---------------------------------------------------------
     def _elapsed(self):
@@ -377,7 +917,7 @@ class TestRunner:
 
     # -- lifecycle ------------------------------------------------------
     async def start(self, raw):
-        global paused
+        global paused, chain, chain_stats
         plan = TestPlan.from_dict(raw or {})
         if self.phase in ("starting", "warmup", "running", "paused"):
             raise PlanError("a test is already running")
@@ -402,14 +942,103 @@ class TestRunner:
         self.report_paths = None
         self.report_id = report_mod.new_id()
         paused = False
+        offload_window.clear()
+        offload.update(n=0, bytes=0, kb_s=0.0, total=0)
+        state["offload"] = dict(offload)
         state["paused"] = False
-        state["mode_override"] = plan.mode_override()
+        state["mode_override"] = self._mode_override()
         set_delay(0)
         update_mode()
         send_stream()
+        # WS2.3: apply the preset and subscribe to X encoder stats. Both need
+        # the X link; without it the preset is recorded in the report only.
+        self.video_requested = plan.video_command()
+        self.video_applied = None
+        self.video_applied_y = None
+        if state.get("linked"):
+            if self.video_requested is not None:
+                send_x_control(self.video_requested)
+                print(f"[{time.strftime('%X')}] test: X video preset "
+                      f"{plan.video_preset}")
+            send_x_control({"t": "stats", "on": True})
+        else:
+            print(f"[{time.strftime('%X')}] test: Cloud X not linked; "
+                  f"video preset {plan.video_preset} recorded only")
+        # WS2.3 extension: explicit per-tier size/fps from the plan.  Y rebuilds
+        # its own encoder here; X gets a command and confirms with video_ok.
+        if plan.y_video:
+            applied = await apply_y_video(plan.y_video)
+            if applied.get("error"):
+                print(f"[{time.strftime('%X')}] test: Y video not applied: "
+                      f"{applied['error']}")
+            else:
+                self.video_applied_y = dict(applied)
+        if plan.x_video:
+            if send_x_control({"t": "video", **plan.x_video}):
+                print(f"[{time.strftime('%X')}] test: X video requested "
+                      f"{plan.x_video.get('size')} @ {plan.x_video.get('fps')}")
+            else:
+                print(f"[{time.strftime('%X')}] test: X video not applied "
+                      f"(Cloud X is not linked)")
+        # WS3.1: apply the plan's task placement and tell X which tasks it owns.
+        table = plan.placement_table()
+        state["placement"] = table or {}
+        state["placement_pattern"] = plan.placement
+        state["placement_applied"] = False
+        state["chain_warning"] = ""        # WS3.5: cleared per run
+        chain_gate.reset()                 # WS3.5: no permit leaks between runs
+        chain_ticks.clear()
+        state["edge_only"] = edge_pipeline(table)
+        # A/B on Y alone does not mean "ship the state up": with the whole
+        # pipeline on Y (All Edge) X is idle, so there is nothing to upload.
+        state["remote_ab"] = placement_remote_ab(table) and not state["edge_only"]
+        # WS3.5: a custom table runs through the stage chain, not the presets.
+        custom = plan.placement == "custom" and table is not None
+        chain = Chain(table) if custom else None
+        chain_stats = ChannelStats()
+        if custom:
+            state["edge_only"] = False      # the chain decides who steps/streams
+            state["remote_ab"] = False
+            state["chain"] = chain.pattern
+            state["chain_crossings"] = len(chain.crossings)
+            state["chain_desc"] = chain.describe()
+            print(f"[{time.strftime('%X')}] test: custom chain "
+                  f"{chain.describe()}")
+        else:
+            state["chain"] = {}
+            state["chain_crossings"] = 0
+            state["chain_desc"] = ""
+        # Z must not ask for an IDR on every gap once a chain runs at an
+        # irregular cadence (WS3.5 encoder-tick fix); 0 means "any stride".
+        send_to_z(P.stride_message("x", 0 if custom else C.X_STREAM_EVERY))
+        send_to_z(P.stride_message("y", 0 if custom else C.Y_STREAM_EVERY))
+        if table is None:
+            print(f"[{time.strftime('%X')}] test: placement legacy "
+                  f"(whole-pipeline)")
+        elif state.get("linked"):
+            control = {"t": "placement", "tasks": dict(table)}
+            if custom:
+                control["custom"] = True
+            send_x_control(control)
+            print(f"[{time.strftime('%X')}] test: placement {plan.placement} "
+                  f"({describe_placement(table)})")
+        else:
+            print(f"[{time.strftime('%X')}] test: Cloud X not linked; "
+                  f"placement {plan.placement} recorded only")
+        # A placement run must render where the pattern says; otherwise the
+        # legacy RTT fallback would move D to Y and invalidate the measurement.
+        if table is not None and plan.mode == "auto":
+            state["mode_override"] = (chain.stream_tier if custom
+                                      else render_tier(table))
+            update_mode()
+            send_stream()
+            print(f"[{time.strftime('%X')}] test: rendering pinned to "
+                  f"{state['mode_override']} by the placement")
         payload = {"t": "test", "cmd": "start", "workload": plan.workload,
                    "seed": plan.seed, "pattern": plan.input_pattern,
                    "plan": plan.name}
+        if SAFE_TESTS:
+            payload["safe"] = SAFE_TEST_CONFIG      # WS3.4.1: HP 1000, no damage
         if not send_to_z(json.dumps(payload)):
             self.phase = "error"
             self.error = "End Z is not reachable"
@@ -433,7 +1062,7 @@ class TestRunner:
         self.phase = "warmup"
         self.started_mono = now
         self.last_sample = 0.0
-        state["mode_override"] = self.plan.mode_override()
+        state["mode_override"] = self._mode_override()
         update_mode()                  # re-apply a forced cloud/edge mode after start
         send_stream()
         state["test"] = self.snapshot()
@@ -546,6 +1175,8 @@ class TestRunner:
             "y_fps": round(float(state.get("y_fps", 0.0)), 1),
             "z_fps": round(float(z_stats.get("fps", 0.0)), 1),
             "x_encode": x_stats.get("encode_p50"),
+            "x_encode_p95": x_stats.get("encode_p95"),
+            "x_kf": x_stats.get("keyframes_s"),
             "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
             "tick": int(game_state.get("tick", 0)),
             "score": int(game_state.get("score", 0)),
@@ -599,6 +1230,7 @@ class TestRunner:
         state["paused"] = False
         state["playing"] = False
         up.put(json.dumps({"t": "pause"}))
+        send_x_control({"t": "stats", "on": False})
         send_to_z(json.dumps({"t": "test", "cmd": "stop"}))
         self.write_report(reason)
         state["test"] = self.snapshot()
@@ -636,16 +1268,47 @@ class TestRunner:
                            "recover_s": C.RECOVER_S},
             "y_version": sys.version.split()[0],
             "video_preset": self.plan.video_preset,
-            "video_runtime": "current (fixed until WS2.3)",
+            "video_runtime": ("applied (WS2.3)" if self.video_applied
+                              else "current (fixed)"),
+            "video_applied": self.video_applied,
+            "video_requested": self.video_requested,
+            "video_applied_y": self.video_applied_y,
+            "placement": self.plan.placement,
+            "placement_table": state.get("placement") or {},
+            "placement_applied": state.get("placement_applied", False),
+            "task_stats": state.get("task_stats") or {},
+            "offload": dict(offload),
             "paused_s": round(self.paused_total, 2),
             "game_config": getattr(game, "config", None),
             "mode_final": state.get("mode"),
         }
+        channels = state.get("channels") or {}
+        x_channels = state.get("x_channels") or {}
+        # WS3.5: every report carries the chain keys; a preset run records
+        # 0 crossings / 0 stalls instead of omitting them (compare tooling).
+        pixels_fmt = (P.pixel_format(raw=PIXELS_RAW, quality=C.Y_QUALITY)
+                      if chain is not None and chain.pixel_channel else None)
+        encode_fps = None
+        if chain is not None:
+            encode_fps = ((channels.get("encode_frames") or 0)
+                          + (x_channels.get("encode_frames") or 0)) \
+                / max(0.001, self._elapsed() + self.plan.warmup_s)
+        # WS3.5 flow control: proven from the samples, not from the live flag.
+        ticks_per_s, tick_backwards = P.tick_stats(self.samples)
+        environment.update(P.report_fields(
+            channels, x_channels, chain, pixels_fmt, encode_fps,
+            ticks_per_s=ticks_per_s, tick_backwards=tick_backwards,
+            chain_timeouts=chain_gate.timeouts))
         try:
             report = report_mod.build(self.plan, started, ended, self.samples,
                                       self.events, environment,
                                       report_id=self.report_id)
             self.report_paths = report_mod.write(self.directory, report)
+            # WS4.2: the run's graph sits next to its report in the run folder.
+            try:
+                graph_mod.png(report, self.report_paths["png"])
+            except Exception as exc:          # a graph must never lose a run
+                print(f"[{time.strftime('%X')}] graph failed: {exc!r}")
             state["reports"] = report_mod.list_reports(self.directory)
             print(f"[{time.strftime('%X')}] test report: "
                   f"{self.report_paths['json']}")
@@ -660,13 +1323,17 @@ class TestRunner:
         if self.phase in ("starting", "warmup", "running", "paused"):
             state["test"] = self.snapshot()
 
+    def on_video_ok(self, applied):
+        """Cloud X confirmed a runtime video preset (WS2.3)."""
+        self.video_applied = dict(applied or {})
+
     def on_game_over(self):
         if self.phase in ("starting", "warmup", "running", "paused"):
             self.stop("game over")
 
 
 async def z_handler(ws):
-    global game, last_fwd, bad, good_since, paused, y_force_key
+    global game, last_fwd, bad, good_since, paused, y_force_key, edge_over_sent
     slot = {"queue": collections.deque(), "ev": asyncio.Event(),
             "h264": False, "ctl": collections.deque()}
     lock = asyncio.Lock()
@@ -709,13 +1376,21 @@ async def z_handler(ws):
                     y_encoder.force_keyframe()
                 for slot in zs.values():
                     slot["queue"].clear()
-                state.update(tick=0, mode="X", e2e=0.0, rtt_zy=0.0, lag=0, playing=True)
+                state.update(tick=0, mode="X", e2e=0.0, rtt_zy=0.0, lag=0,
+                             playing=True)
                 inp.update(keys="", seq=0, latch=False)
                 last_fwd, bad, good_since = 0, 0, None
                 y_force_key = False
-                send_stream()               # a new game starts on the cloud tier
-                up.put(json.dumps({"t": "start", "workload": workload, "seed": seed,
-                                   "config": game.config}))
+                edge_over_sent = False
+                if state.get("edge_only"):
+                    # All Edge: X owns only L, so it gets neither start nor input.
+                    send_stream()
+                    print(f"[{time.strftime('%X')}] game start (edge only): "
+                          f"X is idle, Y renders")
+                else:
+                    send_stream()           # a new game starts on the cloud tier
+                    up.put(json.dumps({"t": "start", "workload": workload,
+                                       "seed": seed, "config": game.config}))
                 print(f"[{time.strftime('%X')}] game start requested: "
                       f"workload={workload} seed={seed} "
                       f"hp={game.player.max_hp} bots={game.workload.bots} "
@@ -723,6 +1398,28 @@ async def z_handler(ws):
                 if test_runner is not None:
                     test_runner.on_game_start()
                 continue
+            if m.get("t") == "version":
+                # Lets Z tell an old Y apart from a broken leaderboard (WS3.4).
+                await ws.send(json.dumps({"t": "version", "y": Y_BUILD,
+                                          "leaderboard": True, "placement": True,
+                                          "x_video": True}))
+                continue
+            if m.get("t") == "leaderboard_get":
+                # WS3.4: Z asks for the top rows; L lives on X.
+                top = m.get("top", 10)
+                if not send_x_control({"t": "task", "id": "L", "op": "top",
+                                       "top": top}):
+                    await ws.send(json.dumps({
+                        "t": "leaderboard", "rows": [],
+                        "error": "Cloud X is not linked"}))
+                    continue
+                task = lb_pending.pop(ws, None)
+                if task is not None:
+                    task.cancel()
+                lb_pending[ws] = asyncio.create_task(_lb_timeout(ws))
+                continue
+            if "keys" not in m:
+                continue            # unknown control message: never kill the link
             inp["keys"], inp["seq"] = m["keys"], m["n"]
             state["e2e"] = m.get("e2e", 0.0)
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
@@ -742,6 +1439,9 @@ async def z_handler(ws):
     finally:
         sender.cancel()
         zs.pop(ws, None)
+        waiter = lb_pending.pop(ws, None)
+        if waiter is not None:
+            waiter.cancel()
         if not zs:
             inp["keys"] = ""           # do not keep steering after the player disconnects
             state["playing"] = False
@@ -798,6 +1498,62 @@ async def dash_handler(ws):
                 elif cmd == "get_report":
                     report = report_mod.load(REPORT_DIR, m.get("id"))
                     await ws.send(json.dumps({"t": "report", "report": report}))
+                elif cmd == "placement":
+                    # WS3.1: switch the router's placement live.
+                    raw = m.get("tasks")
+                    if raw is not None:
+                        table = validate_placement(raw, require_all=True)
+                        state["placement_pattern"] = "custom"
+                    else:
+                        name = str(m.get("pattern") or "").strip().lower()
+                        table = pattern_table(name)
+                        state["placement_pattern"] = name
+                    state["placement"] = table or {}
+                    state["placement_applied"] = False
+                    state["edge_only"] = edge_pipeline(table)
+                    state["remote_ab"] = (placement_remote_ab(table)
+                                          and not state["edge_only"])
+                    if table is None:
+                        print(f"[{time.strftime('%X')}] placement: legacy "
+                              f"whole-pipeline")
+                    elif not send_x_control({"t": "placement",
+                                             "tasks": dict(table)}):
+                        raise RuntimeError("Cloud X is not linked")
+                    else:
+                        print(f"[{time.strftime('%X')}] placement: "
+                              f"{describe_placement(table)}")
+                elif cmd == "x_video":
+                    # WS2.3: apply an A0/A1/A2/intra preset without restarting X.
+                    payload = video_payload(m.get("preset"))
+                    if payload is None:
+                        raise ValueError(f"no runtime video preset "
+                                         f"{m.get('preset')!r}; use A0/A1/A2/intra")
+                    if not send_x_control(payload):
+                        raise RuntimeError("Cloud X is not linked")
+                elif cmd == "video":
+                    # WS2.3 extension: explicit per-tier size/fps.
+                    target = str(m.get("target") or "x").strip().lower()
+                    block = {key: m[key] for key in
+                             ("size", "fps", "bitrate", "gop", "intra_refresh")
+                             if key in m}
+                    if target == "y":
+                        applied = await apply_y_video(block)
+                        if applied.get("error"):
+                            raise RuntimeError(applied["error"])
+                        await ws.send(json.dumps({"t": "video_ok",
+                                                  "target": "y", **applied}))
+                    elif target == "x":
+                        if not send_x_control({"t": "video", **block}):
+                            raise RuntimeError("Cloud X is not linked")
+                    else:
+                        raise ValueError(f"unknown video target {target!r}")
+                elif cmd == "x_stats":
+                    if not send_x_control({"t": "stats",
+                                           "on": bool(m.get("on", True))}):
+                        raise RuntimeError("Cloud X is not linked")
+                elif cmd == "x_stop":
+                    if not send_x_control({"t": "stop"}):
+                        raise RuntimeError("Cloud X is not linked")
                 elif cmd == "delay_ms":
                     set_delay(m.get("delay_ms", 0))
                 else:
@@ -853,10 +1609,12 @@ async def main():
 
     if C.Y_CODEC == "h264" and H264Encoder is not None:
         try:
-            y_encoder = H264Encoder(C.Y_SIZE, C.Y_FPS, C.Y_BITRATE, C.Y_GOP,
+            y_encoder = H264Encoder(y_video["size"], y_video["fps"],
+                                    y_video["bitrate"], y_video["gop"],
                                     encoder=C.Y_ENCODER)
             print(f"Y fallback encoder: H.264 via {y_encoder.name} "
-                  f"({C.Y_SIZE[0]}x{C.Y_SIZE[1]} @ {C.Y_FPS} fps, {C.Y_BITRATE} bps)")
+                  f"({y_video['size'][0]}x{y_video['size'][1]} @ "
+                  f"{y_video['fps']} fps, {y_video['bitrate']} bps)")
         except Exception as exc:
             print(f"Y fallback encoder: H.264 unavailable ({exc}); using JPEG")
             y_encoder = None

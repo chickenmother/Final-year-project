@@ -1,11 +1,11 @@
-SYNC LOG — shared notes between Cloud X / Middle Y / End Z
+﻿SYNC LOG — shared notes between Cloud X / Middle Y / End Z
 File created : 2026-11-03 12:32 +09:00   (from Y)
-Last updated : 2026-11-23 16:25 +09:00   (from Y / home PC)
-
+Last updated : 2026-11-30 (from Y / home PC)
 Repo   : https://github.com/chickenmother/Final-year-project.git
-Branch : feature/ws2.2-test-panel   (dev branched off feature/Cloud_X)
-HEAD   : 7a9b0fb  "WS2.2: Tk control panel (plan editor, run controls, metrics, reports, Z launch)"
-         (home Y/Z; lab X at cda0f52 (WS1.2); WS1.3 + WS2.2 complete)
+Branch : dev == main @ v0.5-ws3.5 (feature/ws3.5-free-placement fast-forwarded, then released)
+HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matrices, RTT probe,
+         WS2.3.1 per-tier resolution/fps; preset + chain tables archived in docs/reports/
+         (lab X at cda0f52 (WS1.2) until it pulls; it has the WS3.5/WS2.3.1 code pending a pull)
 
 ====================================================================
 1. MACHINE ROLES / ADDRESSES
@@ -843,6 +843,606 @@ HEAD   : 7a9b0fb  "WS2.2: Tk control panel (plan editor, run controls, metrics, 
   - This sync header/entry is a separate follow-up commit; dev then fast-forwards to it.
   - Lab X remains at cda0f52; no lab X pull; no behaviour change for X/Y outside the panel.
   - Next: WS2.3 (X video/stats/stop), then WS3.1 task router.
+
+[2026-11-23 16:45 +09:00 | from Y / home PC — WS2.3 X runtime video/stats/stop shipped]
+  - New: common/xstats.py (rolling fps/encode p50-p95/keyframes/frame KB) and three
+    X control messages: video (rebuild encoder + force IDR), stats (1 Hz push),
+    stop (stop stepping/streaming without killing X).
+  - Y applies plan.video_command() at test_start, subscribes to x_stats, records
+    environment.video_runtime/video_applied and samples x_encode/x_encode_p95/x_kf
+    (added to SUMMARY_KEYS). Dashboard commands: x_video / x_stats / x_stop.
+  - Panel: "Apply video to X" button; metrics add X encode p50/p95, keyframes/s,
+    frame KB and the confirmed preset. Tests 55 -> 68.
+  - Local 3-tier E2E (local X + Y + headless Z), report 20261123-164025:
+    idle A0/A2/A1 switches confirmed, run started with A1, mid-run switch to A2;
+    X 60.0 fps, encode p50 4.96 / p95 5.56 ms, 0.5 keyframes/s, Z 60.0 fps,
+    e2e p50 15.4 / p90 17.32 ms (localhost); video_runtime "applied (WS2.3)",
+    video_applied 960x540 GOP 120; 49/49 samples carry x_encode.
+  - Cleanup: X/Y/Z stopped after the run; no python tiers left, 8000/8001/8002 free.
+  - Validation: 68 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged.
+  - Lab X still at cda0f52 (needs a pull for WS2.3 before the next lab capture).
+  - Next: WS3.1 task router + All Cloud placement.
+
+[2026-11-23 16:47 +09:00 | from Y / home PC — WS2.3 committed/pushed]
+  - Commit 5ebe93a pushed to origin/feature/ws2.3-x-runtime (15 files).
+  - This sync header/entry is a separate follow-up commit; dev then fast-forwards.
+  - Lab X remains at cda0f52; pull it before the next lab capture.
+  - Next: WS3.1 task router + All Cloud placement.
+
+[2026-11-24 11:15 +09:00 | from Y / home PC — WS3.1 task router + All Cloud shipped]
+  - New: common/placement.py (A-E/L table, patterns, pinned-L/U validation, TaskStats,
+    merge_metrics). Plan gains a `placement` field (legacy/all_cloud/offload_ab/all_edge).
+  - Y router: applies plan.placement at test_start, live `{"cmd":"placement","pattern":...}`
+    or `{"tasks":{...}}`, forwards X-owned tasks as {"t":"placement","tasks":{...}} and stores
+    state.placement / placement_applied / x_placement / task_stats.
+  - X: accepts placement, replies placement_ok, rejects patterns that need it to skip A/B
+    ("X cannot skip A, B yet (WS3.2)"); now measures sim_ms and render_ms per frame.
+  - Per-task metrics: sim (A-C in Game.step), render (D), encode (E), net (hop), merged into
+    state.task_stats and report environment.task_stats. x_stats adds sim_p50/render_p50;
+    encode_p50 stays render+encode for WS1/WS2 comparability.
+  - Panel: Placement selector + Apply placement; metrics add placement and sim/render/encode
+    p50 per tier. Tests 68 -> 90.
+  - Local 3-tier E2E, report 20261124-111232: All Cloud applied (X confirms A-E/L), Offload A/B
+    correctly rejected, then All Cloud re-applied. sim X 0.02 / Y 0.02 ms, render X 0.46 ms,
+    encode X 5.21 ms, net X 2.55 / Z 3.5 ms, e2e p50 12.6 / p90 13.7 ms, X/Z 60 fps.
+  - Cleanup: X/Y/Z stopped after the run; no python tiers left.
+  - Validation: 90 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged.
+  - Lab X still at cda0f52 (needs a pull before the next lab capture).
+  - Next: WS3.2 Offload A/B (A/B local on Y, X runs C-E/L).
+
+[2026-11-24 11:20 +09:00 | from Y / home PC — WS3.1 committed/pushed]
+  - Commit c8fdf02 pushed to origin/feature/ws3.1-task-router.
+  - This sync header/entry is a separate follow-up commit; dev then fast-forwards.
+  - Lab X remains at cda0f52; pull it before the next lab capture.
+  - Next: WS3.2 Offload A/B.
+
+[2026-11-24 11:35 +09:00 | from Y / home PC — panel usability check + fixes]
+  - Opened the real Tk panel against a live X/Y/Z stack and screenshotted it (headless
+    Z, local X): layout, run controls, metrics, timeline bars, reports list all usable.
+  - Fix 1: Apply video to X / Apply placement stayed greyed out during a run, defeating the
+    WS2.3 runtime switching; they now stay enabled while Start/Apply/Load/Remove/Launch Z lock.
+  - Fix 2: sub-millisecond task p50s read "0.0"; task lines now use 2 decimals below 1 ms
+    (sim 0.02 / Y 0.02 instead of 0.0 / 0.0).
+  - Fix 3: reports table summary column was clipped with no way to scroll; added a horizontal
+    scrollbar. Timeline bars narrowed 54 -> 40 chars so the label column fits.
+  - Fix 4 (design): an All Cloud run with mode=auto fell back to Y rendering when the injected
+    delay pushed RTT over HIGH_MS (first screenshot: mode Y, x_fps 0). A non-legacy placement
+    now pins rendering to the pattern's D tier (render_tier); verified mode stays X with a
+    60 ms delay event applied.
+  - Validation: 92 tests, selftest hash unchanged; panel closed cleanly.
+
+[2026-11-24 11:45 +09:00 | from Y / home PC — run_panel.cmd launcher]
+  - New run_panel.cmd: run_panel.cmd [Y_IP] [plan.json] -> tools/test_panel.py --y ws://Y_IP:8002.
+    Defaults to 127.0.0.1; optional plan path is forwarded as --plan. Clears SDL_VIDEODRIVER.
+  - README (WS2.2 usage + tree) and docs/References/commands.md updated.
+  - Verified by launching it: python tools/test_panel.py --y ws://127.0.0.1:8002
+    --plan "tools\plans\ws3_1_all_cloud.json" came up; process stopped afterwards.
+  - Docs/launcher only; 92 tests unchanged. No behaviour change in X/Y/Z.
+
+[2026-11-24 11:58 +09:00 | from Y / home PC — WS3.2 Offload A/B shipped]
+  - Game core split: step() = step_ab() (A movement/spawn/physics + B bot AI) + step_c()
+    (C damage/score/prune/waves/death). tests/test_game_core.py proves fused == split over 600
+    ticks and remote-C == local-C tick-for-tick; contacts travel in snapshot() and
+    restore(state, effects=False) keeps the receiving tier's particles.
+  - Y: for offload_ab it steps A+B, ships {"t":"state","tick","seq","keys","s"} (~9 KB at
+    medium), then applies C locally; tracks state["offload"] {n,bytes,kb_s,total}.
+  - X: accepts placement when it owns C,D,E and all-or-neither of A/B; restores the state and
+    runs C only. All Edge still rejected (WS3.3). Y now forwards the whole placement table
+    (X could not see A/B on Y before).
+  - Metrics: x_stats gains hit_p50; task_stats now sim/hit/render/encode/net; panel shows
+    hit p50 and the offload rate; report environment gains task_stats.hit and offload.
+  - Local 3-tier E2E, report 20261124-115317 (medium, A1): placement applied, sim Y 0.06 ms,
+    hit X/Y 0.01, render X 0.63, encode X 5.65, net X 2.34 / Z 3.6 ms, X 59.8 / Z 59.9 fps,
+    e2e p50 15.7 / p90 16.32 ms, upload 536 KB/s (2.7 MB total).
+    Compare All Cloud (20261124-111232): e2e p50 12.6 ms, no upload.
+  - Cleanup: all tiers stopped (an old Y from the panel check was still holding 8000 at first;
+    killed before the successful run). 0 python processes after.
+  - Validation: 98 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged.
+  - Lab X still at cda0f52.
+  - Next: WS3.3 All Edge (C/D/E on Y, L on X).
+
+[2026-11-24 12:10 +09:00 | from Y / home PC — WS3.3 All Edge shipped + pattern comparison]
+  - edge_pipeline()/edge_only: Y owns A-E, X keeps L only. X accepts the table, clears its
+    queues, stops streaming and stays idle even on a later start (edge_mode). Y sends neither
+    start nor in, so there is no frame traffic and no state upload.
+  - Y detects game_over itself in this pattern and broadcasts it to Z.
+  - Fixed: start()/on_game_start now derive the render pin from the placement (_mode_override);
+    previously the pin was overwritten and All Edge silently ran on X with no frames.
+  - Fixed: remote_ab was true for all_edge (A/B on Y) and uploaded state to an idle X; now
+    remote_ab = A/B on Y and not edge_only, and the offload counters reset per run.
+  - Matched medium/12 s comparison on one PC: All Cloud 20261124-120640 e2e p50 14.85
+    (X render 0.70, encode 5.83); Offload A/B 20261124-115317 15.70 (536 KB/s upload);
+    All Edge 20261124-120713 13.10 (Y 60 fps, render 1.68, encode 3.06). Localhost RTT is ~0,
+    so this measures pipeline depth; the WAN comparison is WS4.2.
+  - Validation: 99 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged.
+    All tiers stopped after the runs (0 python processes).
+  - Lab X still at cda0f52.
+  - Next: WS3.4 (L SQLite on X, leaderboard view on Z, then the WS4.2 report).
+
+[2026-11-24 12:50 +09:00 | from Y / home PC — WS3.4 L + U leaderboard shipped]
+  - New common/leaderboard.py: SQLite store (logs/leaderboard.db on X), score-desc/time-asc order,
+    limit 1-50, validation, defaults; 8 tests (tests/test_leaderboard.py, 107 total).
+  - X opens L at startup and handles {"t":"task","id":"L","op":"submit"|"top"} ->
+    task_result {ok, entry_id, rank, rows}. Fixed an id clash: submit returns entry_id so the
+    task_result keeps id="L".
+  - Y submits on game over (X-driven and All Edge paths) with source manual/test and the run's
+    placement; state["leaderboard"] caches the rows. Z asks with leaderboard_get; Y forwards the
+    top task and relays {"t":"leaderboard","rows","count"}; if X is down it answers with an error
+    instead of hanging.
+  - U: ui/leaderboard.py (ranked screen, Esc/Enter/click to return); menu entry enabled and the
+    L key opens it; z_client fetches through a short-lived Y connection.
+  - Local evidence: direct X submit -> rank 1; Z leaderboard_get -> same row through Y; 1-HP
+    match (report 20261124-124706) -> second row with source "test"; U screen rendered both rows
+    (ws34_u.png).
+  - Cleanup: X/Y/Z stopped (0 python processes). Lab X still at cda0f52.
+  - Next: WS4.2 comparison report over the WAN link; WS4.3 docs/archive.
+
+[2026-11-24 13:15 +09:00 | from Y / home PC — leaderboard "Y unavailable (timeout)" diagnosis]
+  - Repro of the user's flow (play -> game over -> Z reconnects -> leaderboard_get) passes with
+    the ws3.4 code, so the reported timeout is a build mismatch: Z had ws3.4, Y was older (a Y
+    process started before the update, or a checkout on main, which stops at the WS2.2 merge).
+  - An old Y hits KeyError on leaderboard_get (no "keys" field) and drops the Z socket -> Z saw
+    a timeout.
+  - Hardening: Y answers {"t":"version"} with {"y":"ws3.4","leaderboard":true,...}; Z probes it
+    first and reports "Middle Y is an older build - restart it" instead of a bare timeout, and
+    distinguishes ConnectionClosed from OSError/timeout. Y ignores unknown control messages
+    ("keys" not in m -> continue) so a stray message can never kill the link, and answers a
+    leaderboard request X ignores within 2.5 s ("L did not answer...").
+  - Verified: version reply, unknown-message resilience, play->gameover->fetch (2 rows).
+  - 107 tests, selftest hash unchanged; tiers stopped afterwards.
+  - Operator note: run X/Y/Z from dev (or merge dev -> main); main has no WS3.x code yet.
+
+[2026-11-24 13:30 +09:00 | from Y / home PC — WS4.2 comparison tooling]
+  - New common/compare.py (summarise/pick/add_deltas/markdown/csv_text) and
+    tools/compare_reports.py (--reports/--ids/--placement/--workload/--baseline/--out/--csv/--json).
+  - Picks the newest report per placement (optionally filtered by workload), sorts All Cloud ->
+    Offload A/B -> All Edge, adds e2e deltas vs the baseline, shows the rendering/encoding tier,
+    per-task p50s and the Offload A/B upload. 9 tests (tests/test_compare.py, 116 total).
+  - Generated the local table (logs/reports/comparison_local.md/.csv, git-ignored):
+    all_cloud 20261124-120640 14.85 ms; offload_ab 20261124-115317 15.70 (+5.7%, 535.9 KB/s);
+    all_edge 20261124-120713 13.10 (-11.8%). Local RTT ~0, so this is pipeline depth only.
+  - Docs: README WS4.2 section + trees + status; commands.md; roadmap (tooling done, WAN pending).
+  - Next: pull the lab X, run the three patterns over the WAN, then
+    tools/compare_reports.py --workload medium --out logs/reports/comparison_wan.md and WS4.3.
+
+[2026-11-24 13:40 +09:00 | from Y / home PC — panel usage guide]
+  - docs/test-panel.md gains a "Panel walkthrough (click by click)": prerequisites (Y up, Z in
+    FYP_TEST), launch (run_panel.cmd [Y_IP] [plan]), plan selection/editing, the two live
+    Apply-* buttons, Start/Pause/Resume/Terminate, report viewer/CSV, Focus Z, a metric glossary
+    and a "common problems" table.
+  - Docs-only change; 116 tests + all plans still load; no behaviour change.
+
+[2026-11-24 13:35 +09:00 | from Y / home PC — tests no longer end early (safe HP overlay)]
+  - Cause of the short runs: the match config comes from Z, so a low-HP game_config ended the
+    match before duration_s (a 1-HP config died in seconds).
+  - Fix (WS3.4.1): Y sends {"safe": {...}} with the test start; Z deep-merges it onto its own
+    config before the match. Overlay: player.max_hp=1000, obstacle_damage=0, bot_damage=0,
+    bot.bullet_damage=0. First attempt missed bullets (HP 1000 -> 200 in 20 s) - now included,
+    verified 1000 HP after 20 s.
+  - game/settings.py: merge_config(base, overlay) deep merge (untouched keys preserved, base not
+    mutated); 1 new test (117 total).
+  - FYP_TEST_SAFE=0 on Y disables the overlay for runs that must end in a game over (leaderboard
+    tests). Z logs "test-safe config: hp=..., ...".
+  - Live check on isolated ports 8010-8012 with a 1-HP Z config: report 20261124-133049,
+    reason=duration, 20.1 s, 100 samples, last hp=1000.
+  - Docs: README (safe runs), docs/test-panel.md (Safe section, env table, walkthrough note).
+  - 117 tests, selftest hash unchanged. My isolated tiers stopped; the user's panel/Z left alone.
+  - Restart Y and Z after pulling: the overlay needs both sides.
+
+[2026-11-24 15:05 +09:00 | from Y / home PC — WS3.5 free task placement]
+  - F1 model: common/placement.py gains Chain-ready resolve_chain()/describe_chain()/next_stage()
+    (tier per stage, crossings, stream tier, pixel channel); common/testplan.py accepts
+    placement "custom" + placement_tasks (validated on load, only serialised for custom).
+  - F1 panel: tools/test_panel.py has a "Task placement" frame: A-E rows + disabled L (pinned),
+    live cost label ("1 crossing(s) - state - stream from Y"), preset fill, Apply stores the table,
+    Save writes placement_tasks, Apply placement pushes {"cmd":"placement","tasks":{...}}.
+  - F2 execution: common/pipeline.py (Chain/local_run/plan_tick over all 32 assignments,
+    ChannelStats, stage/final/stride/pixels wire format); game/simulation.py step_ab split into
+    step_a + step_b (tests prove identical ticks). Y starts each tick at A's tier, both tiers
+    forward at a crossing ({"t":"stage",...}); D/E split ships pixels as one binary message
+    (b"p"|tick|seq|head|pixels), JPEG by default, FYP_PIXELS_RAW=1 for RGBA.
+  - Encoder-tick fix: Y/X broadcast {"t":"stride","src":"x"|"y","n":0} for a chain, so Z never
+    treats a tick gap as a lost frame -> no IDR storm / freeze loop. Presets keep their stride.
+  - Report: environment.crossings, stream_tier, pixels_format, channels (Y) + channels_x (X)
+    (state/pixel msgs+bytes, mirror, stalls, stage_p50), encode_fps. tools/report_peek.py prints them.
+  - Live matrix (isolated ports 8010-8012, local loopback, 1280x720 H.264): All Cloud 16.1 ms,
+    Offload A/B 16.6, All Edge 17.6, A-B on X + C-E on Y 13.4, split A/B 15.5, A-D on X + E on Y
+    (JPEG, 30 s medium) 28.1 at 60 fps, A-D on Y + E on X (raw, ~120 MB/s) 30.0 at ~47 fps,
+    A-E on Y 12.4. Reports 20261124-1439xx/1440xx/1444xx/1445xx in logs/reports (git-ignored).
+  - 150 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df. My isolated tiers stopped;
+    the user's own 8000/8002 stack was not touched.
+  - Pull X AND Y before the next lab run: WS3.5 changes both gateways and Z's frame handling.
+  - Known gaps: only 8 of 32 assignments were exercised live (the model test covers all 32);
+    the pixels split re-renders for the JPEG payload (a second render on the sending tier).
+
+[2026-11-26 | from Y / home PC — docs truth pass + build stamps]
+  - Docs: README's "task-level placement is partially implemented" limitation now states what is
+    true (All Cloud / Offload A/B / All Edge / any A-E chain run and are measured; F-K/M-T are
+    reserved; WAN numbers pending) and gains a "mixed builds are the main operational risk" entry.
+    README WS3.5 section documents report_fields + the build guard; unit-test note says 158 tests
+    and mentions tools/check_plans.py.
+  - Docs: roadmap header/current-state/risks refreshed for dev @ 1ca6e31; WS3.5 added to the
+    schedule; WS0.2 marked done (the ranked screen landed in WS3.4); next step says pull X AND Y
+    and that the tag waits for the tuning. context.md + docs/test-panel.md updated (chain line,
+    report keys, common-problems row for a stale X).
+  - Code: y_gateway Y_BUILD "ws3.4" -> "ws3.5"; x_server gains X_BUILD and echoes {"x": ...} in
+    every placement_ok (custom ones already sent "custom": true). If Y applied a custom chain and
+    X does not confirm it, Y sets state["chain_warning"] and prints a WARNING - a stale lab X can
+    no longer look like a working chain.
+  - Code: common/pipeline.report_fields() builds the WS3.5 report keys, so a PRESET run now records
+    crossings 0 / stalls 0 / empty channels instead of omitting them (compare tooling).
+  - Panel: the chain metric moved to its own full-width row (it was clipped at width 16) and shows
+    "-" for presets, "N crossing(s) - stream <tier> - ..." for chains, and "<warn> ..." on a build
+    mismatch.
+  - z_client: the leaderboard probe/timeout messages talk about "the current build" instead of
+    hard-coded "ws3.4".
+  - Gate: 158 tests OK (7 new: report_fields x3, chain_warning x3, panel warning), selftest hash
+    30f043222e75fabf0ec80d2cd7edf6df unchanged, tools/check_plans.py 18/18.
+  - The guard itself is now `common.pipeline.chain_warning(chain, reply)`, so the stale-X branch
+    is unit-tested without needing an old tier on the network.
+  - Live check (isolated ports 8010-8012, headless Z, 8-10 s plans):
+    20261126-145537 (all_cloud preset) -> crossings 0, stalls 0, stream_tier null,
+    channels {} (keys present, as intended); Y logged "X tasks: A, B, C, D, E, L (build ws3.5)".
+    20261126-145610 (pipeline_on_y chain) -> crossings 1, stream_tier Y, encode_fps 59.9,
+    channels/channels_x populated, no chain_warning (X confirmed custom). Both reports are LIGHT,
+    so `compare_reports.py --workload medium` ignores them.
+  - Tiers stopped, temp logs\smk_*.out/err removed; nothing left listening on 8010/8011/8012.
+  - Pushed to origin/dev (no tag yet — the release tag is deliberately deferred until after the
+    WAN runs and the fine tuning).
+  - Next: pull X and Y (and Z), run the three presets over the WAN, compare_reports --workload
+    medium, then the WS3.5 chain matrix over the WAN.
+
+[2026-11-26 | from Y / home PC — WS3.5 panel: per-stage rows are the selector]
+  - Problem (user report): "can I place A on X, B on Y, C on X from the panel?" - yes, the A-E
+    pull-downs existed, but they were greyed out until the Placement combo was set to "custom",
+    so the feature looked read-only. A/B/C on different tiers was already runnable
+    (tools/plans/ws3_5_split_ab.json, report 20261124-144629, 15.5 ms p50 local).
+  - tools/test_panel.py: _refresh_task_states() now keys off the phase only
+    (pm.buttons(phase)["edit"]), not the Placement combo; on_task_changed() sets the status bar
+    to "placement switched to custom (stage row edited)" when the first edit flips the axis.
+    The frame also takes an optional phase argument so _refresh_buttons() drives it (and the
+    headless smoke test can assert it).
+  - Layout unchanged (2x3 grid, L disabled, live chain label). Presets still fill the rows; they
+    stay editable, and editing one switches back to custom.
+  - Tests: test_panel_smoke covers rows normal on idle / disabled while running / normal when
+    finished, the status message, and the existing apply path; test_panel_model gains
+    test_custom_table_survives_save_and_load (build -> save -> load -> tasks_for + chain_summary
+    "2 crossing(s) - state - stream from X"). 159 tests.
+  - Docs: README WS3.5 panel bullet + docs/test-panel.md walkthrough step 8 and the WS3.5
+    section say the rows are the selector.
+  - Gate: 159 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans
+    18/18. Not pushed yet.
+  - Live check of the exact user case (isolated ports 8010-8012, headless Z):
+    tools/plans/ws3_5_split_ab.json (A X, B Y, C/D/E X) -> report 20261126-151214, Y logged
+    "custom chain A/C/D/E on X, B on Y - 2 crossing(s) (state), stream from X", X tasks
+    A, C, D, E, L (build ws3.5), e2e p50 15.1 / p90 16.7, crossings 2, stalls 0.
+
+[2026-11-26 | from Y / home PC — WS3.5 panel: the placement grid was invisible]
+  - User report: "after I launch the panel, I cannot see the grid."
+  - Cause: _build_tasks_frame() and _build_events_frame() BOTH gridded into
+    left(row=1, column=0). Tk stacks same-cell widgets, so the Timeline-events frame was drawn
+    on top of the Task placement frame - the A-E rows had never been visible since F1 (the smoke
+    test only checked the widget states, not the layout).
+  - Fix: left column rows are now unique - plan 0, tasks 1, events 2 (weight=1), timeline 3;
+    timeline moved 2 -> 3 and events 1 -> 2. LabelFrame references are kept in self.frames
+    ("plan"/"tasks"/"events"/"timeline") so the layout can be asserted.
+  - Also fixed while verifying (both measured, not guessed):
+    - the "bundled:" plan picker was pack(side="right") on the buttons row and collapsed to
+      0-9 px wide once the window was narrower than ~1150; it now has its own row.
+    - the six plan buttons were one pack row (~537 px) and clipped at narrower widths; they are
+      now a 3x2 grid (Apply/Load/Save as, then Preview/Apply video to X/Apply placement).
+    - window: geometry shrinks to the screen (min(1200, sw-80) x min(900, sh-100)) and minsize
+      is 1200x680 - the smallest width where the 3-across grid keeps every label intact
+      (measured: 0 clipped widgets at 1200, 7 at 1000).
+  - Verified with real windows + screenshots (Pillow ImageGrab, temp only): frames at
+    y=41/284/386/713, all mapped, tasks frame 96 px tall, combo A mapped; default 1200x900 and
+    minimum 1200x680 both render the full grid.
+  - Tests: new test_left_column_frames_do_not_overlap (unique grid rows, plan 0, tasks+1=events,
+    placement frame reqheight > 40). 160 tests.
+  - Docs: docs/test-panel.md walkthrough step 3 documents the default/minimum size and the
+    "window looks cut off" row was added to Common problems.
+  - Gate: 160 tests OK, selftest hash unchanged, check_plans 18/18. Not pushed yet.
+
+[2026-11-26 | from Y / home PC — WS4.2: run graphs + one folder per run]
+  - Layout: Y now writes logs/reports/<id>/ with <id>.json, <id>.csv AND <id>.png. Reports before
+    this change (flat logs/reports/<id>.json, 43 of them) still load: common/report.iter_reports()
+    globs both, list_reports() adds "folder" to the metadata, load() tries the run folder first.
+    compare_reports.py --ids and tools/report_peek.py use the same resolver (folder, file or bare
+    id all work).
+  - common/graph.py (new, no new dependency): scale() = pure geometry (2 panels: e2e/RTT/delay in
+    ms, X/Y/Z fps, shared time axis with readable ticks, timeline events as dashed markers,
+    axis tops rounded to 1/1.5/2/2.5/3/4/5/6/8/10 x 10^n); png() draws that geometry with Pillow.
+    Y renders the PNG right after the report (a graph failure is logged, never loses a run).
+  - Panel: new "Graph" frame between Live metrics and Reports (canvas, draws the live run from
+    the 1 Hz state pushes and switches to the selected report, which it fetches automatically);
+    Reports tree is now 4 rows (was 7) so both fit in 1200x900; new Browse... (Explorer via
+    os.startfile, xdg-open/open elsewhere) and Save graph... buttons, plus Browse folder... in
+    the JSON viewer. Right column rows: Run 0, metrics 1, graph 2, reports 3 (weight).
+  - tools/panel_model.py: live_sample(), graph_caption(), report_folder(), report_png(),
+    save_graph(), graph_geometry() - all pure and unit-tested.
+  - Tests: 177 (17 new). tests/test_graph.py covers series/scale/nice ticks/events/PNG size and an
+    empty report; test_report.py covers the folder write, nested+legacy listing and loading;
+    test_panel_model.py covers live_sample, captions, folder/PNG paths and the PNG writer;
+    test_panel_smoke.py covers the canvas (live and report) and the frame layout (graph directly
+    above reports).
+  - Live check (isolated 8010-8012, 8 s all_cloud smoke): report 20261126-154658 ->
+    logs/reports/20261126-154658/ with .csv 4 KB, .json 21 KB, .png 12 KB; report_peek prints the
+    graph path; compare_reports.py picked the nested report next to the legacy flat ones.
+  - Screenshots checked: PNG (heading/graph/legend) and the panel at 1200x900 (graph 220 px,
+    reports 4 rows, all buttons visible).
+  - Docs: README (Output & Logs, reports, WS4.2), docs/test-panel.md (Graph frame, Browse, folder
+    layout, 3 new troubleshooting rows, file list), commands.md (report_peek by folder/id).
+  - Gate: 177 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans
+    18/18. Not pushed yet.
+
+[2026-11-26 | from Y / home PC — WS3.5 flow control + panel event fixes]
+  - BUG FOUND IN A REAL RUN (user's 20261126-161611, A=Y B=X C=X D=Y E=Y, heavy, 200 ms at
+    50 s): the game tick went BACKWARDS in 207 of 882 samples. chain_tick() fired every 16.7 ms
+    without waiting for the previous round trip, so X's returning snapshot was restored over a
+    newer Y state. Baseline 0-delay numbers were therefore fake (16.5 tick/s, e2e p90 701 ms).
+  - Fix: common/pipeline.FlowGate - one chain tick in flight. begin() refuses while a trip is
+    outstanding (the tick is skipped, Y never steps A ahead of it), done() releases on the
+    return, expire() times out at max(0.5 s, 4xRTT) and counts a chain_timeout with a
+    rate-limited warning so a dead X cannot freeze Y. FYP_CHAIN_TIMEOUT overrides. Reset on
+    every on_game_start. Report gains ticks_per_s, tick_backwards, chain_timeouts.
+  - Consequence to expect: with one tick in flight a chain runs at 1/(round trip) tick/s. That is
+    honest, not a regression - the old 16.5 tick/s was rollback artefact. A WAN chain therefore
+    needs a short RTT budget or tick batching (FYP_CHAIN_BATCH, NOT implemented - next step).
+  - Live re-run of the user's configuration (20261126-163635, A/D/E on Y, B/C on X, heavy,
+    200 ms at 8 s for 8 s): 0 backwards in 98 pairs; 0-8 s = 60.0 tick/s e2e p50 22.8 / p90 26.1;
+    8-16 s = 4.7 tick/s e2e p50 191.7 / p90 220.1 (1/round trip); 16 s+ recovers to 56 tick/s.
+    Report folder has json+csv+png.
+  - Panel events: "Remove" was 1 px wide (packed off-screen at the end of the row) - the entry
+    row is now a 2-row grid. Event list gains hold + window columns (50 s, 50 -> 100 s, or
+    "50 s -> end"); hold_label()/window_label() in panel_model. Overlapping delay windows are
+    rejected by TestPlan.validate() with a message naming both windows. PlanEvent.label() is
+    unchanged so reports/CSV text and existing tests do not churn.
+  - Tests: 190 (13 new): FlowGate start/skip/complete/timeout/reset, tick stats, hold/window
+    labels, overlap rejection + allowed sequential delays, event columns, no-squeezed-control
+    layout check. Gate: 190 OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged,
+    check_plans 18/18.
+  - Docs: README (WS3.5 flow-control bullet + a "measured before/after the gate" note under the
+    matrix), docs/test-panel.md (event hold/window, overlap rule, walkthrough step), roadmap
+    (three new progress rows + next-step note), context.md.
+  - Not pushed yet.
+
+[2026-11-30 | from Y / home PC — X<->Y RTT probe was dead; fixed + cost model]
+  - Found while answering "why does one remote stage make input->display jump": the report's `rtt`
+    column is 0.0 in EVERY report. Y sends {"t":"ping","ts":<monotonic>} every 200 ms
+    (y_gateway.ping_loop) but X only had `if t == "pong"` and nothing ever sends "pong" to X.
+    `git log -S '== "ping"' -- x_server.py` is empty -> the handler never existed in this history.
+    Consequences: state["rtt"] stayed 0, so update_mode()'s RTT-based X->Y switch could never fire
+    (only placement overrides, mode events and link loss moved the tier) and the panel/report RTT
+    fields were decorative.
+  - Fix: common/net.ping_reply(message) -> {"t":"pong","ts":...} (pure, unit-tested); x_server calls
+    it right after the "stage" branch and the dead "pong" branch is gone. tests/test_net.py pins
+    the contract (4 tests: echo, missing stamp, everything else ignored, Y-side field names).
+  - Live proof (report 20261130-144047, All Edge, 12 s, 200 ms window at 3-9 s):
+      pre    rtt p50 0.8 ms (real loopback), e2e p50 18.0
+      during rtt p50 201.3 / p90 202.1 ms,   e2e p50 17.6   (All Edge: no WAN on the path)
+      post   rtt p50 20.7 (decaying as queued pings drain), e2e p50 17.5
+    Also verified X alone answers a raw ping: {"t":"pong","ts":123.456}.
+  - IMPORTANT for the write-up: reports before this fix have rtt 0.0 and must not be compared on
+    that column; legacy `mode: auto` runs will now actually switch tiers on RTT (placement runs
+    are unaffected - mode_override wins).
+  - Added the cost model to README (WS3.5): per-stage p50 A 0.03 / B 0.51 / C 0.05 / D 2.55 /
+    E 3.29 ms vs 100 ms per crossing at 200 ms injected -> a split can never hide the sequential
+    dependency; only "no pre-render stage on the far tier" (All Edge) keeps the WAN off the path.
+  - Tests: 194 (4 new). Gate: 194 OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged,
+    check_plans 18/18. Not pushed yet.
+
+[2026-11-30 | from Y / home PC — decision: no tick batching; WAN matrix is next]
+  - Question raised: should a WAN chain batch N ticks per crossing so game time stays near real
+    time (the standard "server ticks 30-60 Hz, state sync 10-20 Hz" trick)? Decision: NO.
+  - Why: game/simulation.py builds the pending-damage queue in step_a (self.contacts = [] then
+    appends) and step_b (bullet hits), and step_c consumes it to apply damage/score/deaths/waves.
+    Running A x N then B,C x N clears that queue N-1 times per batch -> N-1 ticks of damage are
+    silently lost and bullets advance from a stale base. A batched run is a different game, so its
+    numbers could not share a table with the batch-1 rows. Hiding the RTT that way would cost the
+    legitimacy of the placement comparison.
+  - Overlapping ticks (pipeline depth K) also rejected: tick N+1's A step needs tick N's completed
+    state, which is still on the other tier; without prediction/rollback there is nothing to
+    overlap. Prediction is a research-sized component, out of scope for this deliverable.
+  - Accepted consequence (documented in roadmap + README): a chain runs at 1/(round trip) tick/s.
+    At 200 ms injected that is ~4.7 tick/s, i.e. a 60 s run executes ~280 ticks instead of 3600.
+    Preset rows are pipelined and keep 60 tick/s at any RTT, so chain rows must be compared per
+    tick (latency, stage p50) rather than on per-run totals, and a chain row is never directly
+    comparable to a preset row on "amount of game executed".
+  - What stands instead of batching: (a) report the bound e2e ~ RTT + sum(stages) and tick/s,
+    (b) the placement guidance "split after render, never before it" (2 legs -> 1 leg -> 0),
+    (c) tick_rate matched to the RTT if a coherent slow game is wanted.
+  - F3 (chain columns in compare_reports) deferred at the user's request; if it is added later it
+    should show ticks/s and ticks next to each row so this caveat is visible in the table itself.
+  - No code change in this entry; 194 tests still pass, dev pushed at 9c90e56.
+
+[2026-11-30 | from Y / home PC — WS2.3.1: per-tier resolution/fps]
+  - User asked for a resolution/fps option. Turned out to be a latent bug as much as a feature:
+    apply_video() rebuilt the encoder at the new size but every render site still used C.X_SIZE
+    (x_server.py render/pixels header) and C.Y_SIZE on Y (7 sites), so the A2 preset encoded a
+    960x540 encoder's worth of settings while rendering 1280x720 -> the swap was only "safe"
+    because x264 scaled nothing and Z decoded whatever the header said. Fixed by one source of
+    truth per tier.
+  - X: module state `x_video` {size, fps, stream_every, bitrate, gop, intra_refresh}; render,
+    the pixels-message header, the encoder build and `tick % stream_every` all read it (via
+    _x_size()). apply_video() now takes size+fps, sets x_video, and replies video_ok with
+    size/fps/stream_every (old callers that omit fps keep the current fps).
+  - Y: same pattern with `y_video` (7 render sites + stream gating + startup encoder), plus a real
+    handler: `{"cmd":"video","target":"y"|"x",...}` from the dashboard, and plan blocks applied at
+    test_start. apply_y_video() rebuilds in a thread (old encoder keeps streaming until the swap),
+    forces an IDR, clears the Z queues and pushes the new stride to Z (stride 0 when a chain runs).
+    Y also mirrors X's video_ok stride to Z, which is what stops Z's gap detector from reading a
+    30 fps stream as dropped frames.
+  - Model (common/testplan.py): VIDEO_SIZES 1920x1080/1280x720/960x540/640x360, VIDEO_FPS
+    60/30/20/15, stream_every(fps) = 60/fps, parse_size() accepts "960x540" or [w,h], video_setting()
+    validates a partial block. Plans get optional x_video/y_video (serialised only when set, so old
+    plans are unchanged); fps is the STREAM rate, the simulation stays 60 Hz (determinism intact).
+  - Panel: X and Y rows (size x fps + Apply X / Apply Y) under the video preset, a `video X / Y`
+    metric line, and loading a plan fills the combos. build_plan() preserves the blocks on Apply.
+  - Live proof (isolated loopback, light, 2+8 s):
+      X 20261130-151435  all_cloud + x_video 960x540@30 -> "X video: libx264 960x540 @ 30 fps
+        (every 2 tick(s))", x_fps 30.0, z_fps 30.0, e2e p50 20.0 ms, video_applied {960x540,30,2}
+      Y 20261130-151541  all_edge  + y_video 640x360@30 -> "Y video: libx264 640x360 @ 30 fps
+        (every 2 tick(s))", y_fps 30.0, z_fps 30.0, e2e p50 6.9 ms, video_applied_y recorded
+    So All Edge at 640x360@30 is ~4.5x fewer pixels/s than 720p60 and drops e2e p50 to 6.9 ms:
+    below ~750p the encode budget, not the network, is what the configuration buys.
+  - Tests: 203 (9 new: stream_every/parse_size/video_setting, plan round-trip + rejection, video_
+    command/choices/label, build_plan preservation, panel smoke for the new rows). Gate: 203 OK,
+    selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans 18/18.
+  - Still open: the three WAN preset runs (lab X needs the pull, Y/Z a restart) and the chain
+    confirmation at WAN RTT; F3 chain columns in compare_reports stay deferred.
+
+[2026-11-30 | from Y / home PC — WAN preset matrix + comparison tool columns]
+  - The three presets ran over the real WAN (X = cloud PC, Y = this laptop, Z beside Y; medium,
+    5+60 s, bundled plans):
+      all_cloud 20261130-152809  rtt p50 62.7 -> e2e p50 76.6 / p90 96.1 / p99 406.7
+      offload   20261130-152948  rtt p50 40.9 -> e2e p50 55.7 / p90 71.2 / p99 1531.2  (534.6 KB/s)
+      all_edge  20261130-153112  rtt p50 32.8 -> e2e p50 11.5 / p90 12.1 / p99 12.9   (no X->Y leg)
+    e2e - rtt = 13.9 / 14.8 / 11.5 vs the local 14.85 / 15.70 / 13.10: same ranking within ~1 ms,
+    so the pipeline share is RTT-invariant and e2e ~ rtt + pipeline. All Edge is the only tight-p99
+    row; the X rows' p99 are TCP head-of-line + IDR bursts, not placement.
+  - Caveats recorded in README/roadmap: the three rows did NOT share one RTT (62.7 / 40.9 / 32.8),
+    so "delta vs baseline" mixes placement with network - read e2e - rtt, or re-run the set with a
+    fixed injected delay (100 ms) to make the delta column meaningful; and All Edge streamed at
+    30 fps (FYP_Y_STREAM_EVERY=2 default) while the X rows were at 60, so a matched set needs
+    FYP_Y_STREAM_EVERY=1 on Y and Z.
+  - Tool fix this exposed: compare_reports printed e2e but not the measured rtt, which is exactly
+    the column a WAN table needs. markdown() now shows `rtt p50` and `e2e - rtt` (the latter only
+    when mode_final is X, i.e. the frame path crosses the X<->Y leg - All Edge shows "-" instead of
+    a negative number). Also: `--workload` takes the newest report per placement, so it pulled an
+    older local custom run into the WAN table; the table in logs/reports/comparison_wan.md is
+    generated with `--ids 20261130-152809,20261130-152948,20261130-153112`.
+  - Tests: 205 (2 new: rtt/beyond-net columns, blank when the leg is skipped). Gate: 205 OK,
+    selftest hash 30f043222e75fabf0ec80d2cd7edf6df unchanged, check_plans 18/18.
+  - Reminder for anyone re-running the comparison: run it as
+      .\\venv\\Scripts\\python.exe tools\\compare_reports.py --ids <a,b,c> --out logs\\reports\\comparison_wan.md
+    (a bare `compare_reports.py` is not on PATH and the script lives in tools\\).
+
+[2026-11-30 | from Y / home PC — compare.cmd launcher]
+  - A bare `compare_reports.py` is not on PATH (it lives in tools\), `python` on PATH is the
+    Microsoft Store stub, and the venv is inside Final-year-project\ — so `cd C:\Users\as041\Work\FYP;
+    .\venv\Scripts\python.exe ...` failed twice in a row for the user, and `--out logs\reports\...`
+    from the parent folder would have created a stray C:\Users\as041\Work\FYP\logs tree outside the
+    repo.
+  - Added compare.cmd at the repo root (same shape as run_panel.cmd: setlocal, cd /d "%~dp0", venv
+    check), but with no `pause` on error because this one is meant to be scripted; it returns the
+    tool's exit code. Works from any directory:
+      C:\Users\as041\Work\FYP> .\Final-year-project\compare.cmd --ids <a,b,c> --out logs\reports\comparison_wan.md
+  - Docs: README (tree entry, WS4.2 tooling paragraph + example block) and
+    docs/References/commands.md (top block, a "tools run from the project root with the venv
+    interpreter" note, and the WS4.2 bullet now leads with .\compare.cmd).
+  - Verified: ran the wrapper from the PARENT folder with the WAN ids -> table printed, exit 0,
+    C:\Users\as041\Work\FYP\logs still absent, table rewritten inside the repo; `--workload medium`
+    from the root works; a bad `--ids` exits 1 with the tool's own message and does not hang.
+  - No Python changed; 205 tests + selftest hash + check_plans unaffected (re-ran as a regression
+    check).
+
+[2026-11-30 | from Y / home PC — matched-RTT matrix (100 ms injected, one PC)]
+  - Ran the controlled version of the preset matrix on this PC: single stack on isolated ports
+    8010-8012, X/Y/Z + Z in test mode, and the X<->Y leg delayed a fixed 100 ms by a plan `delay`
+    event at at_s 0 (no hold = whole window). New plans (validated, 21 total):
+      tools/plans/ws4_2_wan_100ms_all_cloud.json   placement=all_cloud, video_preset=A1, x_video 720p60
+      tools/plans/ws4_2_wan_100ms_offload_ab.json  placement=offload_ab, A1, x_video 720p60
+      tools/plans/ws4_2_wan_100ms_all_edge.json    placement=all_edge, y_video 720p60 (WS2.3.1)
+    All three rows therefore share one RTT and one video setting, so the delta column is placement.
+  - Results (medium, 5+60 s):
+      all_cloud 20261130-155244  rtt 102.8 -> e2e p50 117.1 / p90 119.2 / p99 124.7   60/60/60
+      offload   20261130-155409  rtt 102.9 -> e2e p50 117.2 / p90 119.6 / p99 125.3   60/60/60, 526 KB/s
+      all_edge  20261130-155543  rtt 103.5 -> e2e p50  19.4 / p90  20.8 / p99  25.0   0/60/60
+    e2e - rtt = 14.3 ms on both X rows (local, no delay: 14.85 / 15.70). All Edge is 97.7 ms (83%)
+    better with a 25 ms p99, and Y held 720p60 with encode 4.94 ms (X: 5.56-5.96) - so on medium the
+    laptop encoder is not the constraint the WS3.3 30 fps note implied.
+    The 400 ms / 1.5 s p99 of the real-WAN run did NOT reproduce here (p99 124.7), which pins those
+    spikes on the link (keyframe bursts + HOL), not the pipeline.
+  - Table: logs/reports/comparison_wan_emulated.md (+ .csv), generated with
+      .\compare.cmd --ids 20261130-155244,20261130-155409,20261130-155543 --out logs\reports\comparison_wan_emulated.md
+  - CORRECTION to the previous entry's concern: the "two of every tier" was the CPython venv
+    launcher stub (python.exe, 4 MB / 2 threads) plus its real interpreter child (58-64 MB), i.e.
+    ONE tier each - not a duplicated stack. Killing the launcher takes its child with it, which is
+    why clearing the "duplicates" ended every tier at once. So the real-WAN runs above were made on
+    a single stack; the CPU-contention caveat is withdrawn. The drifting-RTT and 30 fps All Edge
+    caveats stand.
+  - Operational note: a test_cli killed mid-run (my shell has a 30 s command cap) does NOT abort the
+    run - Y owns the timeline and still writes the report. Monitor with the CLI, don't depend on it.
+  - Stack killed afterwards; ports 8000-8002 and 8010-8012 are free. Plans count 18 -> 21, so the
+    README/roadmap/context gate lines now say 21/21. 205 tests, selftest hash and check_plans re-run.
+
+[2026-11-30 | from Y / home PC — WS3.5 chain matrix at 100 ms + F3 chain columns]
+  - Ran the four WS3.5 chains on this PC with the same fixed 100 ms injection and 720p60 on both
+    encoders (x_video + y_video), medium, 3+20 s. New plans (validated, 25 total):
+      tools/plans/ws4_2_chain_100ms_all_on_y.json      A-E on Y (0 crossings)
+      tools/plans/ws4_2_chain_100ms_pipeline_on_y.json A,B on X -> C,D,E on Y (1 state)
+      tools/plans/ws4_2_chain_100ms_pixels.json        A-D on X -> E on Y (1 pixels)
+      tools/plans/ws4_2_chain_100ms_split_ab.json      A on X -> B on Y -> C,D,E on X (2 state)
+  - Results:
+      all_on_y     20261130-160919  rtt 103.0  e2e p50 15.5  60.0 tick/s  0 back  0 timeouts
+      pipeline_on_y 20261130-161015 rtt 102.1  e2e p50 118.8  8.6 tick/s  0 back  0 timeouts
+      pixels       20261130-161043  rtt 102.1  e2e p50 121.9  1.9 tick/s  0 back 44 timeouts
+      split_ab     20261130-161111  rtt 102.0  e2e p50 223.7  4.6 tick/s  0 back  0 timeouts
+    Each crossing costs exactly one RTT (+103.3 at 1, +208.2 at 2) and flow control sets the rate to
+    1/(round trip). e2e - n*rtt = 16.7 / 19.8 / 19.7 ms in every crossing row: placement changes the
+    number of legs, not the per-tick compute - the WS3.5 cost model measured instead of inferred.
+  - IMPORTANT for the write-up: the D/E pixel split is the pathological case. Latency looks fine
+    (121.9 ms, one RTT) but it only runs 1.9 tick/s with 44 gate timeouts: one 720p JPEG (~88 KB)
+    per tick over a 100 ms link cannot feed the FlowGate. The WS3.5 local rows (60 fps, 28.1 ms)
+    hid that because the link had no delay. Recommendation text: do not split D and E across a WAN
+    at 720p; if the video is small/slow enough it becomes viable, which is exactly what WS2.3.1's
+    size/fps axis can now explore.
+  - F3 implemented (was deferred): common/compare.py gained chain_label() (A,B→X · C,D,E→Y from
+    placement_tasks), and columns chain / ticks/s · back · timeouts / e2e - n·rtt, where n is one
+    per crossing, one for a preset streaming from X, none for All Edge (so no negative numbers).
+    ticks_per_s/tick_backwards/chain_timeouts come from environment, not summary - that was why the
+    first chain table printed blanks. 16 tests in tests/test_compare.py (was 12).
+  - Tables regenerated with the new columns: comparison_chain_100ms.md (+ .csv),
+    comparison_wan_emulated.md (+ .csv) and comparison_wan.md.
+  - Operational note #2: back-to-back tests need ~2 s between them, or Z is still reconnecting and Y
+    answers "no End Z is connected" (2 of my 4 runs died that way and produced no report). The batch
+    now sleeps 2 s before each run and retries up to 3 times.
+  - Gate: 210 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 25/25. Stack
+    killed afterwards; ports 8000-8002 and 8010-8012 free.
+
+[2026-11-30 | from Y / home PC — real-WAN chain confirmation]
+  - Field check of the chain matrix: lab X (matslabsungky, 100.110.89.20) + Y/Z on this PC
+    (chicken-mother), Tailscale DIRECT at 31 ms ICMP (tailscale ping shows via 133.17.164.238:41641,
+    not DERP). No injected delay; three new plans (28 total):
+      tools/plans/ws4_2_wan_chain_all_on_y.json      A-E on Y (control, 0 crossings)
+      tools/plans/ws4_2_wan_chain_pipeline_on_y.json A,B on X -> C,D,E on Y (1 crossing)
+      tools/plans/ws4_2_wan_chain_split_ab.json      A on X -> B on Y -> C,D,E on X (2 crossings)
+  - Results (medium, 3+20 s, 720p60 both tiers):
+      all_on_y     20261130-162720  rtt 34.1  e2e p50 15.9  60.0 tick/s  0 back 0 timeouts 0 stalls
+      pipeline_on_y 20261130-162750 rtt 43.0  e2e p50 53.8  20.4 tick/s  0 back 0 timeouts 0 stalls
+      split_ab     20261130-162819  rtt 47.6  e2e p50 88.4  11.9 tick/s  0 back 0 timeouts 0 stalls
+    Per-tick round trip 49.1 ms (1 crossing) and 83.8 ms (2) -> +34.7 ms per crossing against the
+    31 ms ICMP RTT. Same shape as the 100 ms emulated matrix, so the cost is the link's round trip
+    and not the injection.
+  - Caveat to keep in the write-up: on a real link the app-level RTT is an upper bound, because the
+    ping rides the same TCP socket as the 720p60 stream. Y read 109 ms while X was streaming, 34 ms
+    during the idle-X control run, 43-48 ms during the crossing runs (ICMP 31). Consequence:
+    e2e - n*rtt is 10.8 ms at 1 crossing but -6.8 ms at 2 (2 x ping > measured e2e), so read the
+    per-crossing cost from ticks/s (1/ticks_per_s = the chain's round trip), not from the
+    subtraction. The tool prints both, and README says which to quote.
+  - Table: logs/reports/comparison_chain_wan.md (+ .csv).
+  - Address note: X's public 133.17.164.238:8001 does NOT answer from home (lab firewall/NAT), so Y
+    must dial the Tailscale address 100.110.89.20. `run_y.cmd`'s default 192.168.0.181 is the home
+    LAN and is wrong for the lab X - pass the address explicitly.
+  - Exit: Y/Z/test_cli on this PC killed (no listeners on 8000-8002); the lab X is left running for
+    the user. Gate: 210 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 28/28.
+
+[2026-11-30 | from Y / home PC — release v0.5-ws3.5]
+  - docs/reports/ added because logs/* is git-ignored: the five comparison tables would otherwise
+    exist only on this laptop. Contents: comparison_wan_emulated (presets, matched 100 ms - the one
+    to quote for placement), comparison_chain_100ms (chains at 100 ms, incl. the 1.9 tick/s / 44
+    timeout pixel split), comparison_chain_wan (chains on the real link, +34.7 ms per crossing),
+    comparison_wan (presets, unmatched RTT, field), comparison_local (2026-11-24, RTT 0), each with
+    its .csv plus an index that lists report ids, plans, the regeneration command, which table to
+    quote and the reading rules (presets pipelined vs chains 1/RTT; pre-14:40 reports have rtt 0).
+  - README: docs/reports linked from the WS4.2 section and the Documentation list. Roadmap header
+    refreshed (WS4.2 Done, WS4.3 Now) and the release state lines rewritten; context.md and this
+    file's header say v0.5-ws3.5.
+  - Release: dev merged into main and tagged v0.5-ws3.5; both pushed. No gateway code changed since
+    a0883db, so a tier that already pulled a0883db behaves identically at the tag - the tag adds the
+    archived evidence and the docs only.
+  - Gate at the tag: 210 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df (unchanged since
+    WS3.5), check_plans 28/28.
 
 END OF SYNC
 

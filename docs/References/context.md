@@ -1,9 +1,10 @@
-# Project context
+﻿# Project context
 
 - 3-tier: Cloud X → Edge Y → Client Z. Input Z→Y→X; video X→Y→Z.
-- Runtime: X runs A–E + render/stream; Y is the decision proxy + fallback
-  (task router planned); Z is U; L is pinned to X and planned.
-- The README has the full architecture, task model A–E/L/U, and placement patterns.
+- Runtime: X runs A–E + render/stream; Y is the decision proxy + fallback and holds the task
+  router; Z is U; L is pinned to X. A plan can now place each stage of A–E on either tier.
+- The README has the full architecture, task model A–E/L/U, and placement patterns (including the
+  WS3.5 chain model and the D→E pixels channel).
 
 ## Machines (current assignment; not fixed)
 
@@ -19,9 +20,88 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
 ## Current status
 
 - WS2.1 test runner/CLI shipped; WS2.2 Tk control panel shipped (`tools/test_panel.py` +
-  `tools/panel_model.py`, 28 tests); WS1.1 (video presets A0/A1/A2) archived under `logs/raw`.
-- Lab X pulled to `cda0f52` (WS1.2). No local X on 8001; no Y/Z left running (the panel E2E pair
-  was stopped after the run). One Y and one Z at a time.
-- WS1.3 complete: report `20261123-153034` (mode X; e2e p50 79.2 / p90 108.94). WS2.2 complete:
-  report `20261123-161423` from a panel-driven E2E run. Next: WS2.3 X runtime video, WS3 task
-  router/placement. Roadmap/schedule: `docs/References/roadmap.md`.
+  `tools/panel_model.py`); WS2.3 X runtime `video`/`stats`/`stop` shipped (`common/xstats.py`);
+  WS3.1 All Cloud, WS3.2 Offload A/B and WS3.3 All Edge shipped (`common/placement.py`,
+  `game/simulation.py` A+B/C split); WS3.4 L (SQLite on X) + U leaderboard view shipped
+  (`common/leaderboard.py`, `ui/leaderboard.py`); WS3.4.1 safe test overlay shipped.
+- WS3.5 free placement shipped on `dev` (`feature/ws3.5-free-placement` fast-forwarded):
+  `Chain`/`resolve_chain` (`common/placement.py`), `common/pipeline.py` (routing, counters,
+  `stage`/`final`/`stride`/`pixels` wire format, `report_fields`), `step_a`/`step_b`
+  (`game/simulation.py`), generic chain executors in `y_gateway.py`/`x_server.py`, panel A–E rows
+  + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
+  `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
+  build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
+  without confirming chain support. 210 tests; `tools/check_plans.py` loads all 28 plans.
+- WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
+  `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
+  gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
+  used to rebuild a 540p encoder while X kept rendering 720p). `stream_every(fps)` maps 60/30/20/15
+  to 1/2/3/4 ticks; plans take optional `x_video`/`y_video` blocks applied at `test_start` (report
+  `video_applied` / `video_applied_y`), the panel has **X**/**Y** size×fps rows with **Apply X**/
+  **Apply Y**, and the dashboard accepts `{"cmd":"video","target":"x"|"y","size":[w,h],"fps":n}`
+  (Y rebuilds locally; a stride is pushed to Z unless a chain is running).
+- WS3.5 flow control shipped: `common/pipeline.FlowGate` keeps one chain tick in flight, so X's
+  returning snapshot can no longer roll Y's game clock back (207/882 backwards samples before the
+  fix). Reports carry `ticks_per_s`/`tick_backwards`/`chain_timeouts`; `FYP_CHAIN_TIMEOUT`
+  overrides the default `max(0.5 s, 4×RTT)`. A chain therefore runs at 1/(round trip) tick/s —
+  `20261126-163635` measured 60 tick/s at 0 ms and 4.7 tick/s at 200 ms with 0 backwards.
+- Panel event list now shows each event's `hold` and `window`, `Remove` is visible (it was packed
+  off-screen at 1 px), and overlapping delay windows are rejected on Apply/Preview.
+- WS4.2 per-run folders + graph shipped: `logs/reports/<id>/` holds `<id>.json`, `<id>.csv` and
+  `<id>.png`; `common/graph.py` produces the geometry (shared by the panel canvas and the PNG);
+  the panel has a **Graph** frame above the (4-row) Reports list plus **Browse…** (Explorer) and
+  **Save graph…**. Legacy flat reports stay readable.
+- Lab X pulled to `cda0f52` (WS1.2) and needs a pull for WS2.3/WS3.x/WS3.5; those E2Es used a
+  local X. No X/Y/Z left running (the E2E tiers were stopped). One Y and one Z at a time.
+- WS1.3 complete: `20261123-153034`. WS2.2: `20261123-161423`. WS2.3: `20261123-164025`.
+  WS3.1: `20261124-111232`. WS3.2: `20261124-115317` (536 KB/s upload). WS3.3: `20261124-120713`
+  (X idle, Y 60 fps). WS3.4: L store + U view (direct submit rank 1, Z fetch through Y, 1-HP
+  game-over row `20261124-124706`). Matched medium comparison: All Cloud `20261124-120640`
+  e2e p50 14.85, Offload 15.70, All Edge 13.10 on one PC.
+- WS3.5 local matrix (isolated ports 8010-8012, loopback): All Cloud 16.1 ms / Offload A/B 16.6 /
+  All Edge 17.6 / A-B on X + C-E on Y 13.4 / split A/B 15.5 / A-D on X + E on Y (JPEG, 30 s
+  medium) 28.1 at 60 fps / A-D on Y + E on X (raw) 30.0 at ~47 fps / A-E on Y 12.4. Reports:
+  `20261124-143954`, `-144012`, `-144129`, `-144414`, `-144629`, `-145508`, `-145259`, `-144955`.
+- WS2.3.1 video check (isolated loopback, light, 2+8 s): X `20261130-151435` 960x540@30 (x_fps 30,
+  z_fps 30, e2e p50 20.0) and Y `20261130-151541` 640x360@30 (All Edge, y_fps 30, z_fps 30, e2e
+  p50 6.9). Both reports carry the applied blocks.
+- **WAN preset matrix done** (lab X on the cloud PC, Y on this laptop, Z beside Y; medium, 5+60 s):
+  All Cloud `20261130-152809` e2e p50 76.6 / p90 96.1 (rtt 62.7), Offload A/B `20261130-152948`
+  55.7 / 71.2 (rtt 40.9, upload 534.6 KB/s), All Edge `20261130-153112` 11.5 / 12.1 (rtt 32.8, not
+  on its frame path). `e2e − rtt` = 13.9 / 14.8 / 11.5 vs local 14.85 / 15.70 / 13.10, i.e. the
+  pipeline share and the ranking are RTT-invariant; All Edge is the only tight-p99 row (12.9 ms vs
+  407 / 1531 ms — TCP + IDR bursts on the X rows). Table: `logs/reports/comparison_wan.md`.
+  Caveat: the three rows ran at different RTTs and All Edge streamed at 30 fps
+  (`FYP_Y_STREAM_EVERY=2`), so a matched matrix needs a fixed injected delay and
+  `FYP_Y_STREAM_EVERY=1`.
+- **Matched-RTT matrix done on this PC** (`ws4_2_wan_100ms_*.json`: delay event 100 ms at t=0, all rows
+  720p60 via `x_video`/`y_video`; medium, 5+60 s): All Cloud `20261130-155244` e2e p50 117.1 / p90
+  119.2 / p99 124.7 (rtt 102.8), Offload A/B `20261130-155409` 117.2 / 119.6 (rtt 102.9, 526 KB/s),
+  All Edge `20261130-155543` **19.4 / 20.8 / 25.0** (rtt 103.5, not on its path; Y sustained 720p60,
+  encode 4.94 ms). `e2e − rtt` = 14.3 ms on both X rows vs 14.85/15.70 local. This is the quotable
+  placement table (`logs/reports/comparison_wan_emulated.md`); the real-WAN run
+  `20261130-152809/152948/153112` (76.6 / 55.7 / 11.5) is the field version.
+- **Chain matrix at the same 100 ms done** (`ws4_2_chain_100ms_*.json`, medium 3+20 s, 720p60 on both
+  encoders): 0 crossings `20261130-160919` e2e p50 15.5 (60.0 tick/s); 1 state crossing
+  `20261130-161015` 118.8 (+1 RTT, 8.6 tick/s); 1 pixels crossing `20261130-161043` 121.9 but only
+  **1.9 tick/s with 44 gate timeouts**; 2 crossings `20261130-161111` 223.7 (+2 RTT, 4.6 tick/s).
+  `e2e − n·rtt` 16.7 / 19.8 / 19.7 ms and `tick_backwards` 0 in all four: placement buys/removes
+  network legs, it does not change per-tick cost. Table: `logs/reports/comparison_chain_100ms.md`.
+- **Real-WAN chain field check done** (`ws4_2_wan_chain_*.json`, lab X ↔ this PC over Tailscale
+  direct, ICMP 31 ms, no injected delay, medium 3+20 s, 720p60): 0 crossings `20261130-162720`
+  e2e p50 15.9 @ 60 tick/s; 1 crossing `20261130-162750` 53.8 (20.4 tick/s = 49.1 ms/tick);
+  2 crossings `20261130-162819` 88.4 (11.9 tick/s = 83.8 ms/tick) → **+34.7 ms per crossing** against
+  the 31 ms ICMP RTT, 0 backwards/timeouts/stalls. Same shape as the emulated matrix. Caveat: Y's
+  app-level RTT carries X's video queueing (43-48 ms here, 34 ms with X idle, 109 ms while X was
+  streaming), so read per-crossing cost from `ticks/s` — `e2e − n·rtt` goes slightly negative at 2
+  crossings. Table: `logs/reports/comparison_chain_wan.md`.
+- Machine facts for the lab link: this PC is **chicken-mother** (100.90.88.64 home); the lab X is
+  **matslabsungky** at 100.110.89.20 (public 133.17.164.238, Tailscale direct at 31 ms). Y dials
+  `FYP_X_IP=100.110.89.20`; the public IP does not answer from here (lab firewall/NAT).
+  and `e2e − n·rtt` (n = one per crossing, one for a preset streaming from X, none for All Edge), so
+  a chain matrix is readable straight from the tool (F3 implemented; 16 tests in
+  `tests/test_compare.py`).
+- Released: `v0.5-ws3.5` (dev and main identical at the tag). Next: the write-up/report — the numbers
+  to quote are in `docs/reports/` (matched-RTT presets, chains, and the real-WAN field runs); WS1.4
+  adaptive bitrate stays out of scope.
+  Roadmap/schedule: `docs/References/roadmap.md`.

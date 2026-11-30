@@ -1,4 +1,4 @@
-# 3-Tier Vertical Cloud Gaming Latency Simulator
+﻿# 3-Tier Vertical Cloud Gaming Latency Simulator
 
 **Mitigating the main drawback of cloud gaming — latency — with edge computing**
 
@@ -9,7 +9,7 @@
 | **Institution** | Kyushu Sangyo University, Department of Information Science |
 | **Programme** | Final Year Project |
 | **Academic Year** | 2025/2026 |
-| **Status** | Working prototype — Python 3.13.9 on Windows; WS2.1 test runner/CLI shipped; WS1.3 post-fix smoke completed (`20261123-153034`); WS2.2 Tk control panel shipped (panel-driven E2E run `20261123-161423`); WS2.3 X runtime control next; task-level placement (WS3) planned |
+| **Status** | Working prototype — Python 3.13.9 on Windows; WS2.1 runner/CLI, WS2.2 Tk panel, WS2.3 X runtime video; WS3.1 All Cloud, WS3.2 Offload A/B, WS3.3 All Edge, WS3.4 L+U leaderboard; **WS4.2 comparison tooling shipped** (`tools/compare_reports.py`); remaining: WAN runs + final report |
 
 A final year project modelling a **3-tier vertical cloud gaming architecture** — **End Node (Z) → Middle Edge Gateway (Y) → Cloud Server (X)** — under simulated network latency degradation.
 
@@ -62,8 +62,8 @@ The archived plan defines these semantic tasks; the count is not fixed — split
 | **C** | Hit registration: bullets vs bots/player/obstacles | Entity state | X (movable) | `game/hitreg.py` |
 | **D** | Rendering: world, HP bars, particles | Stateful visual | X (movable) | `game/render.py` |
 | **E** | Video encoding: JPEG/H.264 | Stateless per frame | X (movable) | `common/video.py` |
-| **L** | Leaderboard / results store | Persistent SQLite | **X pinned** | Not implemented |
-| **U** | UI / menu / leaderboard display | Local | **Z (not offloaded)** | `ui/menu.py`, `ui/overlay.py`, `ui/config_menu.py`; leaderboard placeholder |
+| **L** | Leaderboard / results store | Persistent SQLite | **X pinned** | `common/leaderboard.py` (SQLite on X; `task`/`task_result`) |
+| **U** | UI / menu / leaderboard display | Local | **Z (not offloaded)** | `ui/menu.py`, `ui/overlay.py`, `ui/config_menu.py`, `ui/leaderboard.py` |
 
 Dependency graph:
 
@@ -79,43 +79,46 @@ Rules:
 - **U is local to Z** and never appears in the router table.
 - **F–K and M–T are reserved** for future task splits; the semantic task count is not fixed.
 
-### Placement patterns (planned)
+### Placement patterns
 
-The whole-pipeline baseline above stays as the implemented comparison mode. The target is task-level placement, with a placement table on Y and pre-placed local copies (no live code migration in the first version).
+The whole-pipeline baseline stays available as the comparison mode (`placement: legacy`). The task-level patterns move individual tasks (A–E) between X and Y; Y holds the placement table and pre-placed copies, so no live code migration is needed.
 
 | Pattern | X responsibilities | Y responsibilities | Z | Status |
 |---|---|---|---|---|
-| **All Cloud** | A B C D E L | task router/relay | U | Planned |
-| **Offload A/B** | C D E L | A B + router | U | Planned |
-| **All Edge** | L | A B C D E + router | U | Planned |
+| **All Cloud** | A B C D E L | task router/relay | U | **Implemented (WS3.1)** |
+| **Offload A/B** | C D E L | A B + router | U | **Implemented (WS3.2)** |
+| **All Edge** | L | A B C D E + router | U | **Implemented (WS3.3)** |
 | **Pinned L** | L (pinned) + the A–E pattern | router | U | Rule across patterns |
+| **Custom (WS3.5)** | any subset of A–E | any subset + router | U | **Implemented (WS3.5)** |
 | **Legacy whole-pipeline** | A–E when healthy; idle in edge | A–E in `EDGE Y` | U | Implemented |
 
-Router / protocol (planned):
+Router / protocol (WS3.1/WS3.2 implemented):
 
-- Y holds the placement table (`{"A":"X", ...}`) and dispatches local tasks directly, remote tasks over the existing WebSocket with a timeout.
-- L is rejected from any placement that tries to move it; U never appears in the table.
-- Messages: `{"t":"placement","tasks":{...}}`, `{"t":"task","id":"A",...}`, `{"t":"task_result",...}`, `{"t":"leaderboard",...}`.
-- Per-task compute/network time is logged; the legacy `mode` stays a separate control.
+- Y holds the placement table (`{"A":"X", ...}`) in `state["placement"]`; the plan's `placement` field or the live `{"cmd":"placement","pattern":...}` switches it.
+- Y forwards the whole table via `{"t":"placement","tasks":{...}}`; X replies `placement_ok` (with the tasks it owns) or an `error`. **L is rejected from any placement that tries to move it; U never appears in the table.**
+- **All Cloud**: X steps A+B and C itself. **Offload A/B**: Y steps A+B, ships its post-A+B state each tick (`{"t":"state",...}`, ~9 KB at medium workload) and X restores it and runs only C–E. **All Edge**: Y runs A–E and renders to Z; X keeps only L, is told to stay idle and receives neither start nor input.
+- Per-task timings (`sim` = A+B, `hit` = C, `render` = D, `encode` = E, `net` = hop) are collected on both tiers and merged into `state["task_stats"]` and the report; Offload A/B also records the upload rate/total in `environment.offload`.
+- **L** (leaderboard store) stays on X even in All Edge: Y submits `{"t":"task","id":"L","op":"submit",…}` when a match ends and X answers `task_result`; Z asks for the top rows with `{"t":"leaderboard_get","top":n}` and receives `{"t":"leaderboard","rows":[…]}`.
+- **Custom (WS3.5)**: each stage is placed on its own (`placement: "custom"` + `placement_tasks`); Y starts the tick at A's tier and both tiers forward at every tier change — JSON state, or pixels when D and E are split (`{"t":"stage"}`, `{"t":"final"}`, binary `p` frames). See the WS3.5 section below for the crossings, the pixel channel and the report fields.
 
 ### Pattern axes
 
 | Axis | Values | Current |
 |---|---|---|
-| **Placement pattern** | All Cloud / Offload A/B / All Edge / Pinned L | Planned (router/table) |
+| **Placement pattern** | All Cloud / Offload A/B / All Edge / custom (+ legacy) | WS3.1 All Cloud; WS3.2/WS3.3 the rest; WS3.5 any A–E split |
 | **Legacy mode** | `auto` / `cloud` / `edge` | Implemented (whole-pipeline fallback) |
-| **Video preset** | A0 / A1 / A2 / intra / current | Recorded; runtime in WS2.3 |
+| **Video preset** | A0 / A1 / A2 / intra / current | Recorded + applied at runtime (WS2.3) |
 | Workload | light / medium / heavy | Implemented |
 | Input pattern | idle / strafe / circle / figure8 / shoot | WS2.1 |
 | Delay timeline | delay / mode / pause | WS2.1 |
 
-The test plan currently has `mode` (legacy) and `video_preset` (video); the planned placement axis will add `placement`/`pattern` alongside them. The test panel's "pattern" selector is therefore the placement pattern, not A0/A1/A2.
+The test plan has `mode` (legacy whole-pipeline), `video_preset` (video) and `placement` (task table). Placement and legacy `mode` are independent: `mode` decides which tier renders, `placement` decides which tasks run where. The test panel's placement selector is the task pattern, not A0/A1/A2.
 
 ### Implementation status
 
-- **Implemented:** whole-pipeline baseline; A–E game core; U menu/overlay/config (partial); H.264/JPEG; Y fallback; test runner/reports; Z test mode; WS2.2 Tk control panel.
-- **Partial:** B (no pathfinding); U (leaderboard placeholder); no L.
-- **Planned:** Y task router/placement table; local A/B copies; L SQLite on X; leaderboard view; per-task metrics; test-panel placement axis; WS2.3 X runtime video.
+- **Implemented:** whole-pipeline baseline; A–E game core (split into A / B / C for placement); U menu/overlay/config/leaderboard; H.264/JPEG; Y fallback; test runner/reports; Z test mode; WS2.2 Tk control panel; WS2.3 X runtime `video`/`stats`/`stop`; WS3.1 All Cloud; WS3.2 Offload A/B; WS3.3 All Edge; WS3.4 L (SQLite on X) + U leaderboard view; WS3.4.1 safe test overlay; WS3.5 free placement (chain executor + pixels channel).
+- **Partial:** B (no pathfinding); F–K/M–T task splits are reserved.
+- **Planned:** the formal WS4.2 cross-pattern report over the real WAN link (WS4.3 docs/archive ongoing).
 
 
 
@@ -129,6 +132,8 @@ FYP/
 ├── requirements.txt             # pinned packages (identical on all 3 machines)
 ├── .gitignore                   # venv, caches, logs, secrets, IDE files
 ├── run_local.cmd                # single-PC demo: X, Y and Z on 127.0.0.1
+├── run_panel.cmd                # WS2.2 test control panel (Y_IP [plan.json])
+├── compare.cmd                  # WS4.2 report comparison (any cwd; see WS4.2)
 ├── run_x.cmd / run_y.cmd / run_z.cmd
 ├── selftest.py                  # determinism / resync check (run on X and Y)
 ├── game_config.json             # editable gameplay tuning
@@ -140,10 +145,15 @@ FYP/
 ├── common/
 │   ├── config.py                # env-overridable addresses, ports, codecs, thresholds
 │   ├── game.py                  # legacy deterministic core (selftest oracle only)
+│   ├── leaderboard.py           # WS3.4 L: SQLite score store (lives on X)
+│   ├── compare.py               # WS4.2 report comparison logic (tested)
 │   ├── net.py                   # LAN address helper for startup banners
+│   ├── placement.py             # WS3.1 task table, patterns, per-task timings, WS3.5 chain model
+│   ├── pipeline.py              # WS3.5 chain execution model + wire format (tested)
 │   ├── report.py                # test report JSON/CSV + history
 │   ├── testplan.py              # plan/event validation, timeline, summary math
 │   ├── video.py                 # PyAV H.264 encoder/decoder
+│   ├── xstats.py                # WS2.3 rolling X encoder stats (fps/encode/keyframes)
 │   └── win.py                   # 1 ms Windows timer helper
 ├── game/                        # runtime game core (used by X and Y)
 │   ├── entities.py              # player, bot, obstacle, bullet, particle
@@ -156,11 +166,15 @@ FYP/
 ├── ui/                          # Z pygame menus and overlays
 │   ├── menu.py
 │   ├── config_menu.py
+│   ├── leaderboard.py           # WS3.4 U: ranked score screen (local on Z)
 │   └── overlay.py
 ├── web/
 │   └── dashboard.html           # live mode/RTT/lag/game state + latency slider
 ├── tools/
 │   ├── test_cli.py              # WS2.1 test driver
+│   ├── compare_reports.py       # WS4.2 cross-pattern comparison (md/csv)
+│   ├── report_peek.py           # print one report's summary + WS3.5 chain fields
+│   ├── check_plans.py           # load/validate every bundled plan (schema gate)
 │   ├── test_panel.py            # WS2.2 Tk control panel (Tk + websocket shell)
 │   ├── panel_model.py           # WS2.2 headless panel logic (unit-tested)
 │   ├── autoplay_z.ps1           # immortal config + unattended Z launcher
@@ -169,13 +183,24 @@ FYP/
 │       ├── ws1_1_a1.json        # WS1.1 baseline (preset A1)
 │       ├── ws1_1_a2.json        # WS1.1 baseline (preset A2)
 │       ├── ws1_3_a1.json        # WS1.3 post-fix (preset A1)
-│       └── ws2_1_smoke.json     # WS2.1 runner smoke
+│       ├── ws2_1_smoke.json     # WS2.1 runner smoke
+│       ├── ws3_1_all_cloud.json # WS3.1 All Cloud + preset A1
+│       ├── ws3_1_all_cloud_medium.json # WS3.1 All Cloud, matched medium run
+│       ├── ws3_2_offload_ab.json # WS3.2 Offload A/B (medium) + preset A1
+│       ├── ws3_3_all_edge.json  # WS3.3 All Edge (medium)
+│       ├── ws3_5_pipeline_on_y.json / ws3_5_split_ab.json / ws3_5_pixels*.json
+│       ├── ws3_5_all_on_y.json  # WS3.5 custom chains (short runs)
+│       └── ws3_5_smoke_*.json   # WS3.5 regression smoke (10 s, three presets)
 ├── tests/
 │   ├── test_game_core.py
 │   ├── test_testplan.py
 │   ├── test_report.py
 │   ├── test_panel_model.py      # WS2.2 plan/progress/protocol logic
-│   └── test_panel_smoke.py      # WS2.2 Tk build + close
+│   ├── test_panel_smoke.py      # WS2.2 Tk build + close
+│   ├── test_xstats.py           # WS2.3 rolling encoder stats
+│   ├── test_placement.py        # WS3.1 task table / patterns / timings
+│   ├── test_leaderboard.py      # WS3.4 L store
+│   └── test_compare.py          # WS4.2 comparison logic
 ├── docs/
 │   ├── test-panel.md            # test protocol, reports, panel guide
 │   ├── notes/
@@ -442,11 +467,15 @@ $env:FYP_TEST = "1"
     --y ws://<Y_DASHBOARD_ADDRESS>:8002 --plan tools\plans\ws2_1_smoke.json
 ```
 
-For unattended runs the match must be unable to end. The test config keeps the player alive
-(`player.max_hp=1000`, zero obstacle/bot damage, `light` workload); point Z at it with
-`FYP_GAME_CONFIG` (or let `tools\autoplay_z.ps1` generate it under `%TEMP%\fyp_ws1`).
+For unattended runs the match must be unable to end. **Test runs now enforce that themselves**:
+Y sends a safe overlay with the test start (`player.max_hp=1000`, `obstacle_damage=0`,
+`bot_damage=0`, `bot.bullet_damage=0`) and Z merges it onto its own config, so a normal
+`game_config.json` (or a deliberately fragile one) still runs the full duration. `FYP_TEST_SAFE=0`
+on Y disables the overlay when a run is supposed to end in a game over. Z logs the effective
+values as `test-safe config: hp=…, …`.
 
-Y writes `logs/reports/<id>.json` and `.csv`: date/time, plan, environment, applied events,
+Y writes `logs/reports/<id>/<id>.json`, `.csv` and `.png` (one folder per run — see
+[Reports](#reports)): date/time, plan, environment, applied events,
 5 Hz samples (mode, RTT, injected delay, e2e, X/Y/Z FPS, decode/encode when available) and
 p50/p90/p99/max summaries. Paused samples are excluded from the summaries. The CLI prints the
 summary when the run finishes; the raw per-frame logs remain in `logs/log_x/y/z.csv`.
@@ -457,6 +486,20 @@ WS2.1 command reference and the report schema: [docs/test-panel.md](docs/test-pa
 
 `tools/test_panel.py` is a stdlib Tk (8.6) panel for the same protocol; `tools/panel_model.py`
 holds its headless plan/progress/protocol logic so it can be unit-tested without a display.
+It is a **desktop window on the Middle Y PC** (not a web page).
+
+```powershell
+# Wait for Middle Y to print "Y ready" first (it must be listening on 8002).
+.\run_panel.cmd                                  # Y on this PC
+.\run_panel.cmd 192.168.0.182                    # Y on another machine
+.\run_panel.cmd 192.168.0.182 tools\plans\ws3_1_all_cloud.json   # open a plan
+
+# or the same thing without the launcher:
+.\venv\Scripts\python.exe tools\test_panel.py --y ws://127.0.0.1:8002
+```
+
+Then: pick a plan (or edit the fields) → **Apply** → **Start**. Pause/Resume/Terminate drive Y;
+the panel auto-connects on open and retries every 2 s if Y is not up yet.
 
 ```powershell
 # Cloud X and Middle Y run normally; start End Z in test mode (or use the panel's button):
@@ -469,8 +512,8 @@ $env:FYP_TEST = "1"
 
 What it does:
 
-- plan editor (name, warm-up/duration, seed, workload, mode, video preset, input pattern) with
-  Load/Save/Apply/Preview and the bundled plans in `tools/plans/`;
+- plan editor (name, warm-up/duration, seed, workload, mode, video preset, placement, input
+  pattern) with Load/Save/Apply/Preview and the bundled plans in `tools/plans/`;
 - timeline event editor (delay/mode/pattern/pause) and an ASCII timeline preview;
 - **Start / Pause / Resume / Terminate**, a progress bar, elapsed/remaining and the next event;
 - live Y/X/Z metrics (active tier, RTT both legs, injected delay, input→display, X/Y/Z fps, decode);
@@ -479,18 +522,393 @@ What it does:
   for the pygame window;
 - a link back to the browser dashboard (`web/dashboard.html?ip=<Y_ADDRESS>`) as a remote monitor.
 
-The panel never talks to X directly — Y owns the run, the timeline and the report. The video
-preset is recorded in the plan/report but X still uses its startup `FYP_X_*` values until WS2.3,
-so the **X encode ms** metric stays blank for now. The placement pattern becomes selectable once
-the WS3 task router lands.
+The panel never talks to X directly — Y owns the run, the timeline and the report; **Apply video
+to X** and **Apply placement** (and a plan's `video_preset`/`placement` at start) are forwarded by
+Y. The live metrics show X fps, encode p50/p95, keyframes/s, frame KB, the confirmed preset, the
+placement table and per-task p50s (sim/render/encode for X and Y).
 
-### WS2.3 — X runtime control (planned)
+### WS2.3 — X runtime video/stats/stop (implemented)
 
-- `video` command: GOP/resolution/bitrate/intra-refresh with encoder rebuild + IDR.
-- `stats`: fps/encode p50/p95/keyframes/bytes for the panel's live metrics.
-- `stop`: stop stepping/streaming without killing the X process.
+`x_server.py` accepts three control messages from Y, so the encoder no longer needs a restart
+between presets:
 
-Until then X uses its startup `FYP_X_*` values and the report records `video_runtime: current`.
+| Command | Payload | Effect |
+|---|---|---|
+| `video` | `{gop, size:[w,h], bitrate, intra_refresh, fps}` | rebuild the H.264 encoder in a worker thread, drop queued frames, force an IDR, announce the new stream stride to Z; replies `video_ok` with the encoder actually used and the applied `size`/`fps`/`stream_every`, or an `error` (the previous encoder stays) |
+| `stats` | `{on: true/false}` | push `x_stats` (`fps`, `encode_p50`, `encode_p95`, `keyframes_s`, `frame_kb`, `frames`) at 1 Hz |
+| `stop` | — | stop stepping/streaming without killing the process; replies `stopped` |
+
+How to drive it:
+
+- **Panel:** pick a preset, press **Apply video to X**; or set the plan's video preset — Y applies
+  it on `test_start`. The **X**/**Y** rows next to the preset apply an explicit
+  *size* × *fps* to either tier at runtime (**Apply X** / **Apply Y**).
+- **Y dashboard protocol:** `{"cmd":"x_video","preset":"A1"}`, `{"cmd":"x_stats","on":true}`,
+  `{"cmd":"x_stop"}`, and `{"cmd":"video","target":"x"|"y","size":[w,h],"fps":n}`.
+- **Plan:** optional `x_video` / `y_video` objects (`size`, `fps`, `bitrate`, `gop`,
+  `intra_refresh`), applied at `test_start` and recorded in the report as
+  `environment.video_applied` (X, what it confirmed) and `video_applied_y` (Y).
+
+Resolution and fps are *experimental axes*, so both tiers keep one source of truth for "what is in
+force": X renders, encodes, sizes its pixels-message header and gates its stream from `x_video`,
+and Y does the same from `y_video`. Changing a tier therefore cannot leave the encoder and the
+frames disagreeing (an A2 preset used to rebuild a 540p encoder while X kept rendering 720p).
+`fps` is the **stream** rate (`60 / every`): 60, 30, 20 or 15; the simulation tick stays 60, so
+determinism is untouched. Sizes are `1920x1080`, `1280x720`, `960x540` or `640x360`.
+
+The report now records `environment.video_runtime` (`applied (WS2.3)` / `current (fixed)`),
+`video_applied` (what X confirmed), `video_applied_y` (what Y applied) and the samples carry
+`x_encode`, `x_encode_p95` and `x_kf` (summarised as p50/p90/p99/max like the other metrics).
+
+Caveats:
+
+- A resolution change mid-stream forces an IDR; End Z resets its decoder on that keyframe, which is
+  why the swap is safe while streaming (verified at 60 fps, and again at 960x540@30 / 640x360@30).
+- `intra` switches x264 to intra-refresh, which has **no periodic IDR**; End Z must already be
+  running with `FYP_X_INTRA_REFRESH=1` (the same rule as a normal start).
+- A rebuild failure keeps the old encoder and reports an error; the run continues.
+- A stream-rate change is announced to Z (`{"t":"stride"}`); a chain keeps stride `0` (irregular).
+
+### WS3.1 — task router + All Cloud (implemented)
+
+`common/placement.py` holds the A–E/L table, the patterns, the pinned-L/U rules and the per-task
+timing collector; Y applies the plan's `placement` (or a live `{"cmd":"placement","pattern":...}`)
+and forwards the whole table to X.
+
+- **All Cloud** (`A B C D E L` on X, `U` on Z) is the reference pattern; X steps A+B then C.
+- **L is pinned to X**: `validate()` rejects any table that moves it. `U` is local to Z and never
+  appears in a table.
+- A placement run with `mode: auto` **pins rendering to the pattern's D tier** (`render_tier()`),
+  so the legacy RTT fallback cannot quietly move D to Y and invalidate a capture.
+- Per-task timings (`sim` = A+B, `hit` = C, `render` = D, `encode` = E, `net` = hop) are collected
+  on both tiers and merged into `state["task_stats"]` and the report's `environment.task_stats`.
+
+### WS3.2 — Offload A/B (implemented)
+
+`Game.step()` is now `step_ab()` (A: movement/spawning/physics and B: bot decisions) followed by
+`step_c()` (C: damage, score, pruning, waves, death). Calling `step()` is exactly the old
+behaviour: `tests/test_game_core.py` asserts the two paths stay identical over 600 ticks, and that
+a remote C reproduces a local C tick for tick.
+
+- **Y** steps A+B, ships the post-A+B state (`{"t":"state",...}`, ~9 KB at medium workload) and
+  then applies C to its own copy so its fallback stays valid.
+- **X** restores that state and runs only C, D, E (and L when it lands).
+- Damage discovered during A/B travels in the snapshot (`contacts`), so the tier that owns C
+  applies exactly what the other tier found.
+- X accepts a placement when it owns C, D, E and either all of A/B or neither (All Edge is handled
+  by WS3.3 below).
+- The report records `environment.placement`, `placement_applied`, `task_stats` and
+  `environment.offload` (`{"n", "bytes", "kb_s", "total"}`) — the upload is the price of the
+  pattern.
+- Reproducible plan: `tools/plans/ws3_2_offload_ab.json` (medium, A1, 5+60 s).
+
+Local E2E `20261124-115317` (all tiers on one PC, medium workload, A1): `sim Y 0.06 ms`,
+`hit X 0.01 / Y 0.01 ms`, `render X 0.63 ms`, `encode X 5.67 ms`, `net X 2.34 / Z 3.6 ms`,
+X 59.8 / Z 59.9 fps, e2e p50 15.7 ms, upload **531–536 KB/s, 2.7 MB total**.
+
+### WS3.3 — All Edge (implemented)
+
+Y owns A–E and renders to Z itself; X keeps only **L**, is switched to idle (no start, no input,
+no stream) and does no work for the frame path. There is **no state upload**.
+
+- X accepts an All Edge table, replies `placement_ok` with `{L: X}` and stays idle even if a
+  `start` arrives (`edge_mode`).
+- Y detects `game_over` itself in this pattern (X no longer sends it) and broadcasts it to Z.
+- The plan's `video_preset` only applies to X, so it is inert here. Y starts from `FYP_Y_*`
+  (`FYP_Y_STREAM_EVERY=1` gives 60 fps instead of the 30 fps default) and can be changed at
+  runtime with `y_video` in the plan or the panel's **Y** row (WS2.3 extension).
+- Reproducible plan: `tools/plans/ws3_3_all_edge.json` (medium, 5+60 s).
+
+### WS3.4 — L (SQLite on X) and the U leaderboard view (implemented)
+
+**L** is a small SQLite table in `common/leaderboard.py`, opened by X at
+`logs/leaderboard.db`. It is pinned to X in every pattern, including All Edge.
+
+- Y submits on game over (manual or test run) with
+  `{"t":"task","id":"L","op":"submit","entry":{name, score, deaths, workload, seed, placement, source}}`;
+  X answers `task_result` with `{ok, entry_id, rank, rows}`.
+- Z asks for the table with `{"t":"leaderboard_get","top":n}` on its normal data socket; Y
+  forwards `{"t":"task","id":"L","op":"top"}` and relays the answer as
+  `{"t":"leaderboard","rows":[…],"count":n}`.
+- **U** (`ui/leaderboard.py`) is a local pygame screen: menu → **LEADERBOARD (L)** or the `L` key,
+  ranked rows (score desc, then submission time), with `Esc/Enter/click` to return. It renders
+  from the relayed rows only — no game logic, no X/Z dependence beyond the fetch.
+- Rows record `source` (`manual`/`test`) and `placement`, so test runs can be filtered in the
+  report; `name` comes from `FYP_PLAYER` (default `player`).
+- A `{"t":"version"}` probe lets Z name an out-of-date Middle Y instead of timing out, and Y
+  answers an unanswered L request after 2.5 s with a clear error.
+- Evidence (local): a direct X submit returned rank 1 and the row, Z's `leaderboard_get` returned
+  the same row through Y, and a 1-HP test match (reported as `game over`) added a second row with
+  `source: test`. The U screen renders both rows (`%TEMP%\ws34_u.png` during the check).
+
+### WS3.5 — free task placement (implemented)
+
+The three WS3 patterns are three points on one axis. WS3.5 lets a plan place **each stage**
+independently, so all 32 A–E assignments are expressible; the presets stay as they are.
+
+- **Model** (`common/placement.py`): `resolve_chain(tasks)` returns the tier per stage, the
+  crossings (`A→B`, `B→C`, …), the **stream tier** (E) and `pixel_channel` (D and E apart);
+  `describe_chain()` is the one-line panel text.
+- **Plan** (`common/testplan.py`): `placement: "custom"` plus `placement_tasks`
+  (`{"A":"X","B":"Y",…,"L":"X"}`). The table is validated on load (L stays on X, no local U) and
+  is only serialised for `custom`, so preset plans are unchanged.
+- **Panel** (`tools/test_panel.py`): a *Task placement* frame with one row per stage (A–E) plus L
+  (disabled: pinned) and a live cost label (`1 crossing(s) · state · stream from Y`). The rows are
+  the selector: they are editable whenever the plan is (they grey out during a run), picking a
+  preset fills them, and touching one switches Placement to `custom` for you. Apply stores the
+  table on the plan, Save writes `placement_tasks`, and *Apply placement* pushes the table to
+  Y's router.
+- **Execution** (`common/pipeline.py` + both gateways): a tick starts at A's tier; each tier runs
+  the longest local run of stages and forwards at a crossing. `game/simulation.py` now splits
+  `step_ab` into `step_a` (input/physics/contacts/shooting) and `step_b` (bot AI, bullets), with
+  tests proving `step_a`+`step_b` = `step_ab` = the original fused tick.
+- **Flow control** (`common/pipeline.FlowGate`): one tick in flight. Y does not start a chain tick
+  while the previous round trip is outstanding, so X's returning snapshot can never overwrite a
+  newer Y state — without the gate the game clock *went backwards* in 207 of 882 samples of a
+  two-crossing run. The permit is released when the tick returns, or expires after
+  `max(0.5 s, 4×RTT)` (`FYP_CHAIN_TIMEOUT` overrides) with a stall counted and one warning, so a
+  dead X cannot freeze Y. The honest consequence: **a chain runs at 1/(round trip) ticks per
+  second** — a 200 ms RTT with two crossings gives ~4.7 tick/s, not 60. The report records
+  `ticks_per_s`, `tick_backwards` (must be 0) and `chain_timeouts`.
+- **Channels**: crossings carry JSON state (~7-8 KB/tick at medium) — or, when D and E are split,
+  **rendered pixels**: JPEG at the renderer's quality (~88 KB/frame at 1280x720) or RGBA with
+  `FYP_PIXELS_RAW=1` (~2.8 MB/frame, opt-in). Stalls are counted, never fatal.
+- **Encoder-tick fix**: the sender declares its stride (`{"t":"stride","src":"x","n":0}` = irregular).
+  Z no longer treats a gap as a lost frame in that case, so a chain cannot fall into the
+  gap → IDR → freeze loop. Frames keep their source tick, sequence and `seq` as before.
+- **Report**: `crossings`, `stream_tier`, `pixels_format`, `channels`/`channels_x` (state/pixel
+  messages and bytes, mirror echo, stalls), `encode_fps` and `stage_p50`/`stage_p50_x`. Every
+  report carries these keys — a preset run records `crossings: 0`, `stalls: 0` and empty channels,
+  so the comparison tooling sees one shape for all patterns (`common/pipeline.report_fields`).
+- **Build guard**: WS3.5 changes both gateways and Z, so the tiers must share a commit. Y stamps
+  `Y_BUILD` (`ws3.5`) in `{"t":"version"}`; X stamps `X_BUILD` in every `placement_ok`. If an older
+  X accepts a custom table without echoing `custom: true`, Y prints
+  `WARNING: Cloud X (<build>) did not confirm chain support` and the panel's **chain (WS3.5)**
+  line shows `⚠ …` — a stale lab X cannot silently produce a one-tier "chain".
+
+Reproducible plans: `tools/plans/ws3_5_pipeline_on_y.json` (A/B on X, C/D/E on Y),
+`ws3_5_split_ab.json` (A on X, B on Y, C-E on X), `ws3_5_pixels.json` / `ws3_5_pixels_30s.json`
+(A-D on X, E on Y), `ws3_5_pixels_raw.json` (raw, D on Y, E on X), `ws3_5_all_on_y.json`, plus
+`ws3_5_smoke_*.json` for the three presets.
+
+Local matrix (isolated ports 8010-8012, 1280x720 H.264, loopback so RTT ≈ 0):
+
+| chain | crossings | Z fps | e2e p50 |
+|---|---|---|---|
+| All Cloud | 0 | 60.0 | 16.1 ms |
+| Offload A/B | 1 state | 60.0 | 16.6 ms |
+| All Edge | 0 | 30.0 | 17.6 ms |
+| A/B on X, C/D/E on Y | 1 state | 60.0 | 13.4 ms |
+| A on X, B on Y, C/D/E on X | 2 state | 60.0 | 15.5 ms |
+| A-D on X, E on Y (JPEG, 30 s medium) | 1 pixels | 60.0 | 28.1 ms |
+| A-D on Y, E on X (raw) | 1 pixels | ~47 | 30.0 ms |
+| A-E on Y | 0 | 60.0 | 12.4 ms |
+
+The pixels split is what WS3.5 adds to the study: the same pipeline with D and E on different
+tiers pays the frame transfer (JPEG ~15 ms, raw ~120 MB/s and a frame-rate drop) instead of the
+state upload.
+
+The chain rows above were measured before the flow-control gate, so their e2e p90s include the
+rollback artefact. Re-measured with the gate (`A/D/E on Y`, B/C on X, heavy, 2 crossings):
+0 ms → e2e p50 22.8 ms / p90 26.1 ms at 60 tick/s, **0 backwards**; 200 ms injected →
+p50 191.7 ms / p90 220.1 ms at 4.7 tick/s (≈ 1/round trip). Report `20261126-163635`.
+
+**Cost model (why a split cannot hide latency).** A tick is ordered `A → B → C → D → E`, so a stage
+placed on the far tier costs one network leg per direction **whenever it lies between input and
+render**, regardless of what it computes — one-way delay is `injected / 2` (`y_gateway.py:511`).
+Measured per-stage p50 on this workload (`20261126-163635`): A 0.03, B 0.51, C 0.05, D 2.55,
+E 3.29 ms. At 200 ms injected, one crossing costs 100 ms to save at most 3.29 ms of compute —
+~30× against for the most expensive stage, ~2000× for hit registration. So placement is a
+*compute/throughput* tool here, not a latency tool: only a configuration with **no pre-render
+stage on the far tier** keeps the WAN off the latency path. All Edge measured 17.6 ms p50 with
+200 ms injected (report `20261130-144047`) — unaffected — while All Cloud and every pre-render
+split pay roughly one RTT (one leg up, one down) per displayed frame. Hiding that RTT needs
+pipelining/prediction or tick batching, not a better placement.
+
+### WS4.2 — comparison report (tooling implemented)
+
+Each run is stored as a folder — `logs/reports/<id>/` with the report `.json`, its `.csv` and a
+graph `.png` — and the panel shows that graph above the report list (**Graph** frame: e2e / RTT /
+delay, X/Y/Z fps, timeline events as markers). Selecting a report plots it; **Browse…** opens the
+run folder in Explorer; **Save graph…** writes the PNG anywhere. The graph is drawn from
+`common/graph.scale()` and rendered by Pillow, so no new dependency is involved and the live canvas
+and the saved PNG are the same picture.
+
+`tools/compare_reports.py` + `common/compare.py` build the cross-pattern table straight from Y's
+reports: it picks the newest report per placement (optionally filtered by workload), prints
+markdown, and writes `.md`/`.csv`. It adds the Δ against a baseline, the measured `rtt p50` and
+`e2e − rtt` (the pipeline's own share of the latency, blank when the frame path skips the X↔Y leg),
+and shows the tier that rendered/encoded, the per-task p50s and the Offload A/B upload.
+
+`--workload` keeps the *newest* report per placement, so a WAN table can silently pick up an older
+local run of the same workload (its `rtt` is 0). Use `--ids` for a matrix you actually ran
+together.
+
+Every table in this WS4.2 section is archived — with its `.csv`, the report ids and the exact
+regeneration command — in **[docs/reports/](docs/reports/)**; that folder also says which table to
+quote for which claim.
+
+Run it from the project root with the venv interpreter, or use `.\compare.cmd`, which `cd`s to the
+project root first — that works from any directory and keeps `--out` inside the repo (a bare
+`compare_reports.py` is not on `PATH`, and `.\venv\Scripts\python.exe` does not exist in the parent
+folder).
+
+```powershell
+# newest report per placement, any workload
+.\venv\Scripts\python.exe tools\compare_reports.py
+# ... or from any directory (the launcher cd's to the project root):
+.\compare.cmd
+
+# matched runs, written next to the reports
+.\venv\Scripts\python.exe tools\compare_reports.py --workload medium `
+    --out logs\reports\comparison.md --csv logs\reports\comparison.csv
+
+# explicit reports (e.g. the three WAN runs)
+.\venv\Scripts\python.exe tools\compare_reports.py `
+    --ids 20261124-120640,20261124-115317,20261124-120713 --json
+```
+
+Generated from the matched local runs (medium, 2 s warm-up + 12 s, A1 where it applies). This
+measures **pipeline depth**, not the WAN effect (RTT ≈ 0 here):
+
+| Pattern | Report | e2e p50 | Δ vs baseline | p90 | X / Y / Z fps | render p50 | encode p50 | upload |
+|---|---|---|---|---|---|---|---|---|
+| all_cloud | `20261124-120640` | 14.85 ms | +0.00 ms (+0.0%) | 16.02 ms | 60 / 60 / 60 | X 0.70 / Y 1.55 | X 5.83 / Y 3.20 | — |
+| offload_ab | `20261124-115317` | 15.70 ms | +0.85 ms (+5.7%) | 16.32 ms | 60 / 60 / 60 | X 0.60 | X 5.65 | 535.9 KB/s |
+| all_edge | `20261124-120713` | 13.10 ms | −1.75 ms (−11.8%) | 14.58 ms | 0 / 60 / 60 | Y 1.68 | Y 3.06 | — |
+
+On one machine All Edge wins on latency because the frame path is Y→Z (one hop) instead of X→Y→Z,
+but it renders on the weaker node (1.68 ms vs 0.70 ms) and cannot use X's encoder. All Cloud pays
+an extra hop but keeps the fast renderer; Offload A/B keeps X's fast D/E and pays ~9 KB/tick of
+state upload.
+
+### WS4.2 — matched-RTT matrix: WAN emulated on one PC (measured, the primary table)
+
+The three presets on **one PC** with the X↔Y leg delayed by a fixed **100 ms** (`delay` event at
+`at_s: 0`, no hold = the whole window) and **all three rows at 720p/60** (`x_video` on the X rows,
+`y_video` on All Edge — the WS2.3.1 per-tier settings, which is why All Edge can finally match the
+X rows' frame rate without a restart). Bundled plans: `ws4_2_wan_100ms_*.json`, medium, 5 + 60 s:
+
+| Pattern | Report | rtt p50 | e2e p50 | e2e − rtt | Δ vs baseline | p90 / p99 | X / Y / Z fps | render p50 | encode p50 | upload |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all_cloud | `20261130-155244` | 102.80 ms | 117.10 ms | 14.30 ms | +0.00 ms (+0.0%) | 119.20 / 124.71 ms | 60 / 60 / 60 | X 0.67 | X 5.96 | — |
+| offload_ab | `20261130-155409` | 102.90 ms | 117.20 ms | 14.30 ms | +0.10 ms (+0.1%) | 119.64 / 125.30 ms | 60 / 60 / 60 | X 0.57 | X 5.56 | 526.0 KB/s |
+| all_edge | `20261130-155543` | 103.50 ms | 19.40 ms | — | −97.70 ms (−83.4%) | 20.76 / 25.00 ms | 0 / 60 / 60 | X 0.57 / Y 0.60 | X 5.56 / Y 4.94 | — |
+
+This is the **defensible** comparison: one stack, one RTT (±0.7 ms across the rows), one video
+setting, so the Δ column is placement and nothing else.
+
+- **All Edge is 97.7 ms (83%) faster** at the same resolution and frame rate, with a p99 of 25 ms
+  against 125 ms. The 100 ms on the X↔Y link simply is not on its path.
+- **Offload A/B is +0.1 ms over All Cloud** — statistically nothing — and pays 526 KB/s of state
+  upload for it on this workload. That is the WS3.2 result restated at a controlled RTT: the A/B
+  split moves ~0.06 ms of compute and adds a serialised leg.
+- **`e2e − rtt` is 14.3 ms on both X rows**, versus 14.85 / 15.70 ms measured locally with no
+  injected delay — so the pipeline share is stable and `e2e ≈ rtt + pipeline` holds to a few tenths
+  of a millisecond.
+- y encode 4.94 ms at 720p60 (60 fps sustained) against X's 5.56–5.96 ms: on this medium workload
+  the laptop's encoder is not the bottleneck the WS3.3 notes assumed at 30 fps.
+- The 400 ms / 1.5 s p99 spikes of the real-WAN run below are **absent** here (p99 124.7 ms), which
+  pins them on the link (keyframe bursts + head-of-line blocking), not on the pipeline.
+
+### WS4.2 — chain matrix at the same 100 ms (measured)
+
+The four WS3.5 chains on one PC, same fixed 100 ms injection and 720p60 on both encoders
+(`ws4_2_chain_100ms_*.json`, medium, 3 + 20 s), so the only variable is **how many times a tick
+crosses the X↔Y link**:
+
+| chain | Report | crossings | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs 0 crossings | ticks/s · back · timeouts |
+|---|---|---|---|---|---|---|---|
+| A,B,C,D,E→Y | `20261130-160919` | 0 | 103.00 ms | 15.50 ms | — | +0.00 ms (+0.0%) | 60.0 · 0 · 0 |
+| A,B→X · C,D,E→Y | `20261130-161015` | 1 state | 102.10 ms | 118.80 ms | 16.70 ms | +103.30 ms (+666.5%) | 8.6 · 0 · 0 |
+| A,B,C,D→X · E→Y | `20261130-161043` | 1 pixels | 102.10 ms | 121.90 ms | 19.80 ms | +106.40 ms (+686.5%) | 1.9 · 0 · **44** |
+| A→X · B→Y · C,D,E→X | `20261130-161111` | 2 state | 102.00 ms | 223.70 ms | 19.70 ms | +208.20 ms (+1343.2%) | 4.6 · 0 · 0 |
+
+- **Each crossing costs exactly one RTT**: +103 / +208 ms for 1 / 2 crossings. Flow control then
+  sets the rate — 8.6 and 4.6 tick/s, i.e. `1/(round trip)` — which is why these rows must be read
+  per tick, never on per-run totals.
+- **The pipeline share (`e2e − n·rtt`) is 16.7 / 19.8 / 19.7 ms in every row.** Placement changes
+  the number of network legs, not the per-tick compute: this is the WS3.5 cost model measured
+  directly rather than inferred.
+- **0 crossings runs at 60 tick/s and 15.5 ms** — the same class as the All Edge preset (19.4 ms
+  at 720p60), so a "chain" that never crosses costs only bookkeeping.
+- **The D/E pixel split is the pathological case**: 1 crossing in *latency* (121.9 ms) but only
+  **1.9 tick/s with 44 gate timeouts**. One 720p JPEG (~88 KB) per tick over a 100 ms link cannot
+  feed the gate; the run stays coherent (0 backwards) but is effectively a 2 fps game. Splitting
+  render and encode across a WAN is not viable at this video setting — the local 30 s rows in WS3.5
+  (60 fps, 28.1 ms) hid that because the link had no delay.
+- `tick_backwards` is 0 in all four runs: the gate holds even when it is expiring.
+
+Table generated with `.\compare.cmd --ids 20261130-160919,20261130-161015,20261130-161043,20261130-161111
+--baseline custom --out logs\reports\comparison_chain_100ms.md`; the tool now prints `chain` and
+`ticks/s · back · timeouts` and computes `e2e − n·rtt` with `n` = the legs the frame path pays
+(one per crossing, one for a preset that streams from X, none for All Edge).
+
+### WS4.2 — chain matrix on the real WAN (field check)
+
+Same three chains on the real link (lab X ↔ this PC, Tailscale direct, ICMP 31 ms, **no injected
+delay**), medium, 3 + 20 s, 720p60 (`ws4_2_wan_chain_*.json`):
+
+| chain | Report | rtt p50 | e2e p50 | Δ vs 0 crossings | ticks/s · back · timeouts | per-tick round trip |
+|---|---|---|---|---|---|---|
+| A,B,C,D,E→Y | `20261130-162720` | 34.10 ms | 15.90 ms | +0.00 ms (+0.0%) | 60.0 · 0 · 0 | — |
+| A,B→X · C,D,E→Y | `20261130-162750` | 43.00 ms | 53.80 ms | +37.90 ms (+238.4%) | 20.4 · 0 · 0 | 49.1 ms |
+| A→X · B→Y · C,D,E→X | `20261130-162819` | 47.60 ms | 88.40 ms | +72.50 ms (+456.0%) | 11.9 · 0 · 0 | 83.8 ms |
+
+- **Same shape as the emulated matrix**: the 0-crossing chain is untouched by the link (15.9 ms),
+  and each crossing adds one round trip — 49.1 ms of tick period at 1 crossing, 83.8 ms at 2, i.e.
+  **+34.7 ms per crossing against a 31 ms ICMP RTT**.
+- Read the per-crossing cost from `ticks/s`, not from `e2e − n·rtt`: the app-level ping shares X's
+  socket with the 720p60 stream, so it carries queueing (34–48 ms measured against 31 ms ICMP) and
+  subtracting n×ping over-subtracts — that is why the 2-crossing row's `e2e − 2·rtt` is slightly
+  negative (−6.8 ms). The tick rate is the honest denominator: one round trip per crossing.
+- 0 backwards, 0 timeouts, 0 stalls in all three runs, with Y holding 60 fps on the control row and
+  20.4 / 11.9 tick/s on the crossing rows.
+- Side note on the RTT probe (documented limitation, seen from outside): Y read **109 ms** while X
+  was streaming video at the start of the session and **34 ms** during the idle-X control run. The
+  ping rides the same TCP connection as the frames, so a busy X inflates it.
+
+### WS4.2 — the same three presets over the real WAN (measured)
+
+Field corroboration of the table above, with the link's own (drifting) RTT and All Edge at its
+default 30 fps — keep this for "it also works on a real network", quote the matched matrix for
+placement claims.
+
+Lab topology: **X** on the cloud PC, **Y** on the laptop, **Z** beside Y. Bundled plans
+(`ws3_1_all_cloud_medium.json`, `ws3_2_offload_ab.json`, `ws3_3_all_edge.json`), medium, 5 + 60 s:
+
+| Pattern | Report | rtt p50 | e2e p50 | e2e − rtt | p90 / p99 | X / Y / Z fps | upload |
+|---|---|---|---|---|---|---|---|
+| all_cloud | `20261130-152809` | 62.70 ms | 76.60 ms | 13.90 ms | 96.12 / 406.73 ms | 60 / 60 / 60 | — |
+| offload_ab | `20261130-152948` | 40.90 ms | 55.70 ms | 14.80 ms | 71.18 / 1531.20 ms | 60 / 60 / 60 | 534.6 KB/s |
+| all_edge | `20261130-153112` | 32.80 ms | 11.50 ms | — | 12.10 / 12.90 ms | 0 / 30 / 30 | — |
+
+(Table generated by `tools/compare_reports.py --ids … --out logs/reports/comparison_wan.md`; `rtt`
+and `e2e − rtt` are columns of the tool as of this run.)
+
+What it says:
+
+- **`e2e ≈ rtt + pipeline`.** The pipeline share is 13.9 / 14.8 / 11.5 ms over the WAN versus
+  14.85 / 15.70 / 13.10 ms on one machine — the same ranking, within ~1 ms. So the placement
+  result is *RTT-invariant* and the absolute latency is set by the network, which is the cost model
+  in WS3.5 measured from the other side.
+- **All Edge does not touch the X↔Y leg at all** (11.5 ms while X↔Y RTT was 32.8 ms), and it is the
+  only row with a tight p99 (12.9 ms vs 407 / 1531 ms). That is the deliverable's main result: with
+  no pre-render stage on the far tier the WAN is off the latency path.
+- **The X rows' p99 are the TCP/IDR artefact**, not placement: 407 ms (All Cloud) and 1.5 s
+  (Offload) are keyframe bursts plus head-of-line blocking on a ~40-63 ms link
+  (`Known Limitations`). p50/p90 stay in the `rtt + pipeline` band.
+
+Caveats for this table (read before quoting a Δ):
+
+1. **The three rows did not share one RTT** (62.7 / 40.9 / 32.8 ms) — the lab link drifts. The
+   `Δ vs baseline` column therefore mixes placement with network; the matched-RTT matrix above is
+   the controlled version of this measurement.
+2. **All Edge streamed at 30 fps** (`FYP_Y_STREAM_EVERY=2`, its default) while the X rows streamed
+   60 fps, so it also encodes fewer frames. The matched matrix sets `y_video` to 720p60 instead.
+3. `e2e − rtt` is blank for All Edge by design: the measured X↔Y RTT is not on its frame path.
+4. Old reports (before the probe fix) have `rtt 0.0`, so `e2e − rtt` equals `e2e` there. Only rows
+   with a real RTT are comparable this way.
 
 ---
 
@@ -581,7 +999,9 @@ Otherwise Y may sit in fallback permanently or flap. The same applies to
 ## Output & Logs
 
 All three tiers write into **`logs/`** (git-ignored except `.gitkeep`); files are truncated on each
-start. `logs/reports/` holds test reports; `logs/raw/` holds archived historical logs.
+start. `logs/reports/<id>/` holds one folder per test run (report `.json`, `.csv` and the graph
+`.png`; older flat `logs/reports/<id>.json` files still load); `logs/raw/` holds archived
+historical logs.
 
 `logs/log_x.csv` — written by Cloud X for every rendered frame:
 
@@ -624,8 +1044,9 @@ Use only `first=1` rows for latency statistics; repeats for the same input would
 `e2e_ms` sent to Y and shown on the dashboard is updated only on `first=1` frames. Y flushes on
 every sample; Z flushes every 30 frames.
 
-Test reports (`logs/reports/<id>.json` + `.csv`) contain the plan, environment, events, 5 Hz
-samples and the p50/p90/p99/max summary; see [docs/test-panel.md](docs/test-panel.md).
+Test reports (`logs/reports/<id>/` with `.json` + `.csv` + the graph `.png`) contain the plan,
+environment, events, 5 Hz samples and the p50/p90/p99/max summary; see
+[docs/test-panel.md](docs/test-panel.md).
 
 ---
 
@@ -659,8 +1080,14 @@ version lines too: a different Python version is the most likely reason for a mi
 .\venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Covers the game core, config clamping, snapshot/restore determinism, test-plan validation/timeline
-and report writing.
+Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config clamping,
+snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
+report writing and per-run folders, the graph geometry, the panel model and the WS3.5
+placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
+settings (`stream_every`, size/fps blocks, dashboard command) (210 tests).
+`tools/check_plans.py` loads and
+validates every bundled plan, so a plan-schema change cannot silently break
+`tools/plans/*.json`.
 
 ### Test runner
 
@@ -717,8 +1144,11 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 - **TCP transport.** All traffic is WebSocket over TCP. The simulator models *constant* one-way
   delay only — there is no packet loss, reordering or jitter, and a stalled TCP segment stalls
   every later frame (head-of-line blocking). A production cloud-gaming stack would use UDP/WebRTC.
-- **Measured RTT includes X's own processing.** Pongs are answered from the same loop that renders
-  frames, so a busy X inflates `rtt_ms`. This is realistic “cloud lag”, but it is not network-only.
+- **Measured RTT includes X's own processing.** The `ping` is answered from the same loop that
+  renders frames, so a busy X inflates `rtt_ms`. This is realistic “cloud lag”, but it is not
+  network-only. (Until 2026-11-30 nothing answered it at all — X replied `pong` only to a `pong`
+  request, while Y sends `ping` — so every older report shows `rtt 0.0`; `tests/test_net.py`
+  now pins the contract.)
 - **Lock-step replay.** X advances only on inputs forwarded by Y, so in `CLOUD X` mode the frame Z
   displays corresponds to a state roughly one RTT old. Switching back from `EDGE Y` can therefore
   show a brief rewind.
@@ -726,18 +1156,27 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
   the cloud leg the edge tier is meant to hide; the Z↔Y hop is untouched.
 - **One game, one input.** Multiple Z clients can watch, but they share a single input state and
   there is one game instance per Y.
-- **Fixed encoding settings until WS2.3.** X and Y use H.264 at a fixed target bitrate/GOP with
-  JPEG fallback; there is no adaptive bitrate or congestion control. X uses a VBV buffer (0.5 s),
-  no scene-cut IDRs, and optionally intra-refresh. A dropped frame is repaired by the next
-  keyframe, or sooner when Z requests an IDR. The WS2.3 panel will switch GOP/resolution/
-  intra-refresh at runtime.
-- **Task-level placement not implemented.** The current X/Y behaviour is the whole-pipeline
-  baseline; the task router, placement table, local A/B copies and pinned L are planned. `mode`
-  is the legacy fallback; the test panel’s placement-pattern axis is future work.
-- **Leaderboard / U partial.** The menu, overlays and config editor exist; the leaderboard display
-  is a placeholder and L (SQLite on X) is not implemented.
-- **Test panel UI.** WS2.1 is the protocol/CLI; the Tk panel is WS2.2, so progress and report
-  access are currently terminal-based.
+- **Encoding settings.** X and Y use H.264 at a target bitrate/GOP with JPEG fallback; there is no
+  adaptive bitrate or congestion control. X uses a VBV buffer (0.5 s), no scene-cut IDRs, and
+  optionally intra-refresh. A dropped frame is repaired by the next keyframe, or sooner when Z
+  requests an IDR. WS2.3 can switch GOP/resolution/intra-refresh at runtime, but the *choice* is
+  still manual (panel/plan).
+- **Task-level placement is implemented for A–E.** All Cloud (WS3.1), Offload A/B (WS3.2),
+  All Edge (WS3.3) and any custom A–E chain (WS3.5) run and are measured; L stays pinned to X and
+  U is local to Z by rule. `F`–`K`/`M`–`T` splits are reserved, B has no pathfinding, and every
+  pattern so far was validated on loopback — the WAN numbers are still being collected (WS4.2),
+  which is where the crossings show their real RTT cost. `mode` remains the legacy whole-pipeline
+  fallback and is independent of `placement`.
+- **Mixed builds across tiers are the main operational risk.** WS3.5 changed *both* gateways and
+  Z's frame handling, so all three tiers must run the same commit. Y now stamps its build
+  (`Y_BUILD`) in `{"t":"version"}` and X stamps `X_BUILD` in every `placement_ok`; if a stale X
+  accepts a custom table without confirming chain support, Y prints a warning and the panel's
+  `chain (WS3.5)` line shows it instead of quietly running the chain on one tier.
+- **Leaderboard / U.** L is a SQLite file on X and U renders the ranked table on Z (WS3.4).
+  Test runs are stored too, tagged `source: test`, so filter them out for a player-only table.
+- **Test panel UI.** WS2.1 (protocol/CLI) and WS2.2 (Tk panel) both exist; the CLI stays the
+  scriptable path, the panel the interactive one. Neither renders video itself — watch Z's window
+  or the browser dashboard.
 - **WS1.1 archive (historical).** A0/A1/A2 (GOP30 vs GOP120 vs 540p on the old X) are only reproducible with
   the old `4f189b9` code. The current lab X is at `cda0f52` (WS1.2); WS1.3 post-fix verification is complete (`20261123-153034`); the current RTT is higher, so a repeat is queued.
   The `logs/raw/phaseA_*` folder names are historical; `docs/References/roadmap.md` maps them.
@@ -747,6 +1186,8 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 ## Documentation
 
 - [docs/test-panel.md](docs/test-panel.md) — test protocol, plan/report schema, WS2.2/WS2.3 plan.
+- [docs/reports/](docs/reports/) — the archived comparison tables (`.md` + `.csv`) for presets and
+  chains, with report ids, the plans that produced them, how to regenerate them and which to quote.
 - [docs/References/roadmap.md](docs/References/roadmap.md) — workstreams, schedule, current progress and next step.
 - [docs/References/branches.md](docs/References/branches.md) — branch model (dev/feature/release), node bundles, migration.
 - [docs/notes/latency-notes.md](docs/notes/latency-notes.md) — Wi-Fi/client-isolation/DERP findings and threshold calibration.
