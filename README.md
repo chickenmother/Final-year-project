@@ -744,6 +744,10 @@ and shows the tier that rendered/encoded, the per-task p50s and the Offload A/B 
 local run of the same workload (its `rtt` is 0). Use `--ids` for a matrix you actually ran
 together.
 
+Every table in this WS4.2 section is archived — with its `.csv`, the report ids and the exact
+regeneration command — in **[docs/reports/](docs/reports/)**; that folder also says which table to
+quote for which claim.
+
 Run it from the project root with the venv interpreter, or use `.\compare.cmd`, which `cd`s to the
 project root first — that works from any directory and keeps `--out` inside the repo (a bare
 `compare_reports.py` is not on `PATH`, and `.\venv\Scripts\python.exe` does not exist in the parent
@@ -1182,6 +1186,8 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 ## Documentation
 
 - [docs/test-panel.md](docs/test-panel.md) — test protocol, plan/report schema, WS2.2/WS2.3 plan.
+- [docs/reports/](docs/reports/) — the archived comparison tables (`.md` + `.csv`) for presets and
+  chains, with report ids, the plans that produced them, how to regenerate them and which to quote.
 - [docs/References/roadmap.md](docs/References/roadmap.md) — workstreams, schedule, current progress and next step.
 - [docs/References/branches.md](docs/References/branches.md) — branch model (dev/feature/release), node bundles, migration.
 - [docs/notes/latency-notes.md](docs/notes/latency-notes.md) — Wi-Fi/client-isolation/DERP findings and threshold calibration.

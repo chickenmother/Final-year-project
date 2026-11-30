@@ -1,11 +1,11 @@
-SYNC LOG — shared notes between Cloud X / Middle Y / End Z
+﻿SYNC LOG — shared notes between Cloud X / Middle Y / End Z
 File created : 2026-11-03 12:32 +09:00   (from Y)
 Last updated : 2026-11-30 (from Y / home PC)
 Repo   : https://github.com/chickenmother/Final-year-project.git
-Branch : dev   (feature/ws3.5-free-placement fast-forwarded into it; main = PR #1)
-HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.1 per-tier
-         resolution/fps (home Y/Z; lab X at cda0f52 (WS1.2) until it pulls;
-          WS1.3 + WS2.x + WS3.x + WS3.5 + WS4.2 tooling; tag v0.4-ws2.2)
+Branch : dev == main @ v0.5-ws3.5 (feature/ws3.5-free-placement fast-forwarded, then released)
+HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matrices, RTT probe,
+         WS2.3.1 per-tier resolution/fps; preset + chain tables archived in docs/reports/
+         (lab X at cda0f52 (WS1.2) until it pulls; it has the WS3.5/WS2.3.1 code pending a pull)
 
 ====================================================================
 1. MACHINE ROLES / ADDRESSES
@@ -1426,6 +1426,23 @@ HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.
     LAN and is wrong for the lab X - pass the address explicitly.
   - Exit: Y/Z/test_cli on this PC killed (no listeners on 8000-8002); the lab X is left running for
     the user. Gate: 210 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 28/28.
+
+[2026-11-30 | from Y / home PC — release v0.5-ws3.5]
+  - docs/reports/ added because logs/* is git-ignored: the five comparison tables would otherwise
+    exist only on this laptop. Contents: comparison_wan_emulated (presets, matched 100 ms - the one
+    to quote for placement), comparison_chain_100ms (chains at 100 ms, incl. the 1.9 tick/s / 44
+    timeout pixel split), comparison_chain_wan (chains on the real link, +34.7 ms per crossing),
+    comparison_wan (presets, unmatched RTT, field), comparison_local (2026-11-24, RTT 0), each with
+    its .csv plus an index that lists report ids, plans, the regeneration command, which table to
+    quote and the reading rules (presets pipelined vs chains 1/RTT; pre-14:40 reports have rtt 0).
+  - README: docs/reports linked from the WS4.2 section and the Documentation list. Roadmap header
+    refreshed (WS4.2 Done, WS4.3 Now) and the release state lines rewritten; context.md and this
+    file's header say v0.5-ws3.5.
+  - Release: dev merged into main and tagged v0.5-ws3.5; both pushed. No gateway code changed since
+    a0883db, so a tier that already pulled a0883db behaves identically at the tag - the tag adds the
+    archived evidence and the docs only.
+  - Gate at the tag: 210 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df (unchanged since
+    WS3.5), check_plans 28/28.
 
 END OF SYNC
 

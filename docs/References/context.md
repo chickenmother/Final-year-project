@@ -101,6 +101,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   and `e2e − n·rtt` (n = one per crossing, one for a preset streaming from X, none for All Edge), so
   a chain matrix is readable straight from the tool (F3 implemented; 16 tests in
   `tests/test_compare.py`).
-- Next: WS3.5 chain matrix over the WAN (crossings cost real RTT), then WS4.3 (dev → main, tag
-  `v0.5-ws3.5`) with the WAN table in the release notes. F3 chain columns stay optional.
+- Released: `v0.5-ws3.5` (dev and main identical at the tag). Next: the write-up/report — the numbers
+  to quote are in `docs/reports/` (matched-RTT presets, chains, and the real-WAN field runs); WS1.4
+  adaptive bitrate stays out of scope.
   Roadmap/schedule: `docs/References/roadmap.md`.

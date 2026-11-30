@@ -1,9 +1,9 @@
 ﻿# Roadmap, schedule and workstreams
 
-Status: 2026-11-26. Branch `dev`, HEAD `1ca6e31` (`feature/ws3.5-free-placement` fast-forwarded into
-it; `main` is still the PR #1 merge at `1c1d06e` and no tag exists since `v0.4-ws2.2`). This file is
-the single source of truth for workstreams, schedule and current progress; the dev/feature/release
-model is in `docs/References/branches.md`.
+Status: 2026-11-30, release **`v0.5-ws3.5`**. `dev` and `main` are the same tree at that tag (the
+WS2.x/WS3.x/WS4.2 line is released; the previous tag was `v0.4-ws2.2`). This file is the single
+source of truth for workstreams, schedule and current progress; the dev/feature/release model is in
+`docs/References/branches.md`.
 
 ## Naming
 
@@ -37,8 +37,8 @@ model is in `docs/References/branches.md`.
 | **Done** | WS3.3 | All Edge + Pinned L | C/D/E on Y; L on X; E2E `20261124-120713` | 2 sessions |
 | **Done** | WS3.4 | L SQLite + U leaderboard view | store on X, submit/top through Y, ranked screen on Z | 2 sessions |
 | **Done** | WS3.5 | Free placement (any A–E chain) | F1 model/plan/panel + F2 chain executor, pixels channel, build guard; 8-run local matrix below | 4 sessions |
-| **Now** | WS4.2 | Comparison report | tooling done (`tools/compare_reports.py`); WAN runs pending | 2-3 sessions |
-| **Final** | WS4.3 | Docs/archive/final report | README/AGENTS/sync and report complete | ongoing |
+| **Done** | WS4.2 | Comparison report | matched-RTT + real-WAN matrices for presets and chains; chain/tick columns; tables archived in `docs/reports/` | 3 sessions |
+| **Now** | WS4.3 | Docs/archive/final report | merge `dev` → `main`, tag `v0.5-ws3.5`, README/AGENTS/sync consistent, report written | ongoing |
 
 Dependencies: WS1.3 is done (report archived) but a repeat is worth doing once the network/RTT is
 recalibrated. WS2.2, WS2.3 and WS3.1–WS3.4 are done: all three placement patterns run with per-task
@@ -48,10 +48,11 @@ Adjust the sequence to the FYP deadline.
 
 ## Current state (verified 2026-11-26)
 
-- Repo on `dev` @ `1ca6e31`; `feature/ws3.5-free-placement` was fast-forwarded into it. `main` stays
-  at `1c1d06e` (PR #1) until the release; the only tag is `v0.4-ws2.2`.
+- Repo released as **`v0.5-ws3.5`**: `dev` and `main` point at the same tree (the merge commit that
+  carries the tag); the previous tag was `v0.4-ws2.2`.
 - WS3.4.1 (safe test overlay) and WS3.5 (free task placement) are implemented, documented and
-  validated on loopback; the WAN runs are the open item.
+  validated on loopback **and** over the WAN: preset and chain matrices are measured, and the
+  tables are archived in `docs/reports/`.
 - Lab X is at `cda0f52` (WS1.2) and must be pulled to the current commit for the next lab run;
   the WS3.1–WS3.5 checks used a local X. Y now warns (`chain_warning`, panel `⚠`) if a stale X
   accepts a custom table without confirming chain support.
@@ -118,7 +119,7 @@ Adjust the sequence to the FYP deadline.
 | WS1.4 RTT probe | Fixed | X now answers Y's `{"t":"ping"}` (it used to answer a `pong` nobody sent, so every report had `rtt 0.0`); `common/net.ping_reply` + 4 tests; live `20261130-144047` shows 0.8 ms baseline / 201.3 ms at 200 ms injected |
 | WS4.2 Per-run folders + graph | Done | `logs/reports/<id>/` with json/csv/png; `common/graph.py` geometry + Pillow PNG; panel **Graph** frame above Reports; **Browse…** in Explorer |
 | WS4.1 Local/lab validation | Ongoing | repeatable runs; duplicate-process hygiene |
-| WS4.2 Comparison report | Tooling done | `common/compare.py` + `tools/compare_reports.py`; 12 tests; **matched-RTT matrix** `20261130-155244/155409/155543` (100 ms injected, 720p60 everywhere: All Cloud 117.1, Offload 117.2, All Edge 19.4 ms) + real-WAN table `20261130-152809/152948/153112`; adds `rtt p50` and `e2e − rtt` columns; `compare.cmd` launcher |
+| WS4.2 Comparison report | Done | `common/compare.py` + `tools/compare_reports.py` + `compare.cmd`; 16 tests; columns `chain`, `rtt p50`, `e2e − n·rtt`, `ticks/s · back · timeouts`; **matched-RTT preset matrix** `155244/155409/155543` (117.1 / 117.2 / 19.4 ms), **chain matrix** `160919/161015/161043/161111`, **real-WAN** presets + chains; tables archived under `docs/reports/` |
 | WS4.3 Docs/archive | Ongoing | this roadmap; README/AGENTS/sync |
 
 Measured video axis (WS2.3.1, isolated loopback, light workload, 2+8 s):
