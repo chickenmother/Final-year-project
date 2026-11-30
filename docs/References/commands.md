@@ -1,4 +1,4 @@
-# Commands
+﻿# Commands
 
 Windows/PowerShell, Python 3.13.9.
 
@@ -13,7 +13,15 @@ py -3.13 -m venv venv
 .\venv\Scripts\python.exe tools\test_panel.py --y ws://127.0.0.1:8002 --plan tools\plans\ws2_1_smoke.json
 .\run_panel.cmd
 .\run_panel.cmd 192.168.0.182 tools\plans\ws3_1_all_cloud.json
+.\compare.cmd --workload medium
 ```
+
+- **Tools are run from the project root with the venv interpreter**
+  (`.\venv\Scripts\python.exe tools\<tool>.py`). A bare `compare_reports.py`/`test_cli.py` is not on
+  `PATH`, `python` on `PATH` is the Store stub, and `venv\` lives inside `Final-year-project\` — so
+  `cd C:\Users\as041\Work\FYP; .\venv\Scripts\python.exe …` fails.
+  `compare.cmd` is the exception that proves it: it `cd`s to the project root itself, so it works
+  from any directory and its `--out`/`--csv` are repo-relative.
 
 - Ports: X 8001, Y 8000, Y dashboard/test 8002.
 - Dashboard: `web/dashboard.html?ip=<Y_ADDRESS>`.
@@ -25,9 +33,10 @@ py -3.13 -m venv venv
   (`legacy`/`all_cloud`/`offload_ab`/`all_edge`). Bundled plans: `ws3_1_all_cloud.json`,
   `ws3_2_offload_ab.json`, `ws3_3_all_edge.json` in `tools/plans/`
   (`.\venv\Scripts\python.exe tools\test_cli.py --plan tools\plans\ws3_3_all_edge.json`).
-- Comparison (WS4.2): `.\venv\Scripts\python.exe tools\compare_reports.py --workload medium`
-  (add `--out logs\reports\comparison.md --csv logs\reports\comparison.csv`; `--ids` for explicit
-  reports).
+- Comparison (WS4.2): `.\compare.cmd --workload medium` (or
+  `.\venv\Scripts\python.exe tools\compare_reports.py --workload medium` from the project root).
+  Add `--out logs\reports\comparison.md --csv logs\reports\comparison.csv`; `--ids` for explicit
+  reports. `compare.cmd` works from any directory and keeps those paths repo-relative.
 - Matched WAN runs (same workload, ~60 s each): `ws3_1_all_cloud_medium.json`,
   `ws3_2_offload_ab.json`, `ws3_3_all_edge.json`, then the comparison above.
   All Edge cannot use the A1 X preset (Y encodes), so it runs `current` by design.

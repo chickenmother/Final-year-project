@@ -1317,5 +1317,24 @@ HEAD   : WS3.5 free placement + flow control + WS4.2 graphs + RTT probe + WS2.3.
       .\\venv\\Scripts\\python.exe tools\\compare_reports.py --ids <a,b,c> --out logs\\reports\\comparison_wan.md
     (a bare `compare_reports.py` is not on PATH and the script lives in tools\\).
 
+[2026-11-30 | from Y / home PC — compare.cmd launcher]
+  - A bare `compare_reports.py` is not on PATH (it lives in tools\), `python` on PATH is the
+    Microsoft Store stub, and the venv is inside Final-year-project\ — so `cd C:\Users\as041\Work\FYP;
+    .\venv\Scripts\python.exe ...` failed twice in a row for the user, and `--out logs\reports\...`
+    from the parent folder would have created a stray C:\Users\as041\Work\FYP\logs tree outside the
+    repo.
+  - Added compare.cmd at the repo root (same shape as run_panel.cmd: setlocal, cd /d "%~dp0", venv
+    check), but with no `pause` on error because this one is meant to be scripted; it returns the
+    tool's exit code. Works from any directory:
+      C:\Users\as041\Work\FYP> .\Final-year-project\compare.cmd --ids <a,b,c> --out logs\reports\comparison_wan.md
+  - Docs: README (tree entry, WS4.2 tooling paragraph + example block) and
+    docs/References/commands.md (top block, a "tools run from the project root with the venv
+    interpreter" note, and the WS4.2 bullet now leads with .\compare.cmd).
+  - Verified: ran the wrapper from the PARENT folder with the WAN ids -> table printed, exit 0,
+    C:\Users\as041\Work\FYP\logs still absent, table rewritten inside the repo; `--workload medium`
+    from the root works; a bad `--ids` exits 1 with the tool's own message and does not hang.
+  - No Python changed; 205 tests + selftest hash + check_plans unaffected (re-ran as a regression
+    check).
+
 END OF SYNC
 

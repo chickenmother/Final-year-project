@@ -133,6 +133,7 @@ FYP/
 ├── .gitignore                   # venv, caches, logs, secrets, IDE files
 ├── run_local.cmd                # single-PC demo: X, Y and Z on 127.0.0.1
 ├── run_panel.cmd                # WS2.2 test control panel (Y_IP [plan.json])
+├── compare.cmd                  # WS4.2 report comparison (any cwd; see WS4.2)
 ├── run_x.cmd / run_y.cmd / run_z.cmd
 ├── selftest.py                  # determinism / resync check (run on X and Y)
 ├── game_config.json             # editable gameplay tuning
@@ -743,9 +744,16 @@ and shows the tier that rendered/encoded, the per-task p50s and the Offload A/B 
 local run of the same workload (its `rtt` is 0). Use `--ids` for a matrix you actually ran
 together.
 
+Run it from the project root with the venv interpreter, or use `.\compare.cmd`, which `cd`s to the
+project root first — that works from any directory and keeps `--out` inside the repo (a bare
+`compare_reports.py` is not on `PATH`, and `.\venv\Scripts\python.exe` does not exist in the parent
+folder).
+
 ```powershell
 # newest report per placement, any workload
 .\venv\Scripts\python.exe tools\compare_reports.py
+# ... or from any directory (the launcher cd's to the project root):
+.\compare.cmd
 
 # matched runs, written next to the reports
 .\venv\Scripts\python.exe tools\compare_reports.py --workload medium `
