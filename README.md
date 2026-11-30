@@ -955,6 +955,28 @@ reports, a TCP link probe to X (min/median connect time, the outside view of the
 with its attempts and report id, and whether the session was fully valid. Exit codes: `2` when a
 cell produced no report, `3` when `--require-valid` was set and a comparison row failed a gate.
 
+#### First three-machine campaign (measured, 2026-11-30)
+
+X on the lab PC (`100.110.89.20`, Tailscale direct, connect 32–38 ms), Y on the home PC, **Z on its
+own laptop** — the topology the study is about, not the single-PC development setup. Medium workload,
+720p60 both encoders, X↔Y delayed a fixed **100 ms**, 3 repeats round-robin, every row valid
+(reports in `docs/reports/campaign_3machine/`):
+
+| pattern | rtt p50 | e2e p50 | e2e − rtt | Δ vs All Cloud | p90 | rtt_zy p50 | per-repeat e2e |
+|---|---|---|---|---|---|---|---|
+| all_cloud | 164.80 ms | **188.10 ms** | 24.70 ms | +0.00 ms (+0.0%) | 265.92 ms | 28.60 ms | 188.1 / 186.3 / 199.8 |
+| offload_ab | 143.20 ms | 162.00 ms | 19.20 ms | −26.10 ms (−13.9%) | 684.30 ms | 15.80 ms | 161.6 / 162.4 / 162.0 |
+| all_edge | 135.10 ms | **30.20 ms** | — | **−157.90 ms (−83.9%)** | 47.70 ms | 20.80 ms | 30.9 / 27.2 / 30.2 |
+
+- **All Edge wins in every repeat** (−157.2 / −160.9 / −157.9 ms, ±1.2% spread) and keeps a 42–50 ms
+  p90 while the X-streaming rows' tails reach 684 ms and 1.7 s on that link.
+- `e2e − rtt` stays 12.8–26.3 ms across all nine rows: the pipeline share is small and stable, so
+  `e2e ≈ rtt + pipeline` holds on a real link, and placement buys or removes network legs only.
+- All Edge now measures **30 ms, not 19 ms**, because Z is a separate machine: the edge tier pays the
+  **Y→Z** hop (~20–30 ms, `rtt_zy`) instead of the WAN. That is the design — the edge sits next to
+  the viewer — and it is why the single-PC 19.4 ms row must not be quoted as "All Edge latency" in a
+  three-machine deployment.
+
 ---
 
 ## Branching and releases
