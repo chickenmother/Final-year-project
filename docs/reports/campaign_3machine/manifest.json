@@ -1,0 +1,204 @@
+{
+  "started": "2026-11-30T17:45:01",
+  "finished": "2026-11-30T17:55:17",
+  "commit": "dea569c",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "ws://100.110.89.20:8001",
+  "video_freeze": {},
+  "link": {
+    "host": "100.110.89.20",
+    "port": 8001,
+    "ok": true,
+    "min_ms": 32.05,
+    "median_ms": 38.31,
+    "samples": 3
+  },
+  "repeat": 3,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261130-174504",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261130-174612",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261130-174721",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261130-174829",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261130-174938",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261130-175047",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261130-175155",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261130-175304",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261130-175412",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261130-174504",
+    "20261130-174612",
+    "20261130-174721",
+    "20261130-174829",
+    "20261130-174938",
+    "20261130-175047",
+    "20261130-175155",
+    "20261130-175304",
+    "20261130-175412"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\comparison_campaign.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+    "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+    "tools\\plans\\ws4_2_wan_100ms_all_edge.json"
+  ]
+}

@@ -114,7 +114,10 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   session manifest (commit, host, Y/X URIs, declared + observed video, TCP link probe, per-cell
   attempts/report ids). README/commands.md document the two commands (capacity gate, then the
   matrix). `--require-valid` refuses a session with a failed cell (exit 2) or invalid row (exit 3).
-- Released: `v0.5-ws3.5`, `v0.5.1-ws4.2` and `v0.5.2-ws4.2` (dev and main identical at the tag).
-  Next: the official three-machine campaign (lab X, home Y, laptop Z) and the write-up — the numbers
-  to quote are in `docs/reports/`; WS1.4 adaptive bitrate stays out of scope.
+- **First three-machine campaign measured** (Z on the laptop, X on the lab PC over Tailscale, Y here; 100 ms injected, 720p60, 3 repeats round-robin, 9/9 cells valid, every row `ok`): All Cloud 188.1 ms, Offload A/B 162.0 (-13.9%, 525-534 KB/s upload), **All Edge 30.2 ms (-83.9%)**, p90 47.7 vs 265.9/684.3, `e2e - rtt` 12.8-26.3 ms, Z 60 fps throughout. All Edge is 30 ms rather than 19 ms because the Y->Z hop is now real (~20-30 ms `rtt_zy`). Dataset + raw reports: `docs/reports/campaign_3machine/`.
+- Released: `v0.5-ws3.5`, `v0.5.1-ws4.2`, `v0.5.2-ws4.2` and `v0.6-campaign` (dev and main identical
+  at the tag). Next: the write-up/report — the numbers to quote are in `docs/reports/`, with the
+  three-machine dataset as the headline; optional extras: chain matrix on the same three machines,
+  more repeats per cell if the link stays as noisy as it was (p90 684 ms/1.7 s on the X rows).
+  WS1.4 adaptive bitrate stays out of scope.
   Roadmap/schedule: `docs/References/roadmap.md`.

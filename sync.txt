@@ -1504,5 +1504,39 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Gate: 231 tests, selftest hash 30f043222e75fabf0ec80d2cd7edf6df, check_plans 29/29,
     py_compile clean. Tag v0.5.2-ws4.2 (after v0.5.1-ws4.2).
 
+[2026-11-30 | from Y / home PC — three-machine campaign: official dataset]
+  - Ran the first campaign with all three tiers on separate machines (the topology the study is
+    about): X on the lab PC (matslabsungky, 100.110.89.20, Tailscale DIRECT, TCP connect 32-38 ms),
+    Y on this PC (chicken-mother), Z on the laptop (pc23-148d, dials Y at 192.168.0.101 via
+    Tailscale, ICMP 2 ms). All three on dea569c (= tag v0.5.2-ws4.2).
+  - Before the matrix: a capacity gate (ws4_3_z_capacity.json, All Edge 720p60): z_fps 60.0,
+    y_fps 60.0 -> the laptop holds 720p60, so the whole matrix stayed at 720p60 (no freeze needed).
+    Then a cross-machine smoke (two 8 s plans) - both rows valid, 60 fps end to end.
+  - The matrix: tools/run_matrix.py --repeat 3 --gap 3 --require-valid over the three
+    ws4_2_wan_100ms_*.json plans (100 ms injected on X<->Y, 5+60 s each): 9/9 cells, every cell on
+    the first attempt (the 3 s gap removes the Z-reconnect race), every row passed the validity
+    gates, Z 60 fps in all nine runs.
+  - Medians of 3 repeats (per-repeat e2e in brackets):
+      all_cloud  20261130-174504/174829/175155  rtt 164.8  e2e 188.1 (186.3/188.1/199.8)  p90 265.9
+      offload    20261130-174612/174938/175304  rtt 143.2  e2e 162.0 (161.6/162.4/162.0)  -13.9%
+      all_edge   20261130-174721/175047/175412  rtt 135.1  e2e  30.2 (27.2/30.2/30.9)    -83.9%
+    e2e - rtt 12.8-26.3 ms across all nine rows; upload 525-534 KB/s on Offload.
+  - What it says: (a) All Edge wins in EVERY repeat (-157.2 / -160.9 / -157.9 ms, +-1.2% spread) and
+    keeps p90 42-50 ms while the X-streaming rows' tails hit 684 ms and 1.7 s on that link;
+    (b) e2e ~ rtt + pipeline with a stable 13-26 ms pipeline share, so placement buys/removes
+    network legs and nothing else; (c) All Edge is 30 ms, not the 19.4 ms of the single-PC matrix,
+    because Z is its own machine and the edge tier now pays the Y->Z hop (~20-30 ms rtt_zy) instead
+    of the WAN - that is the design (edge next to the viewer) and must be stated exactly that way in
+    the write-up.
+  - Note for the report: the link drifted during the session (33 ms at the capacity gate, 135-175 ms
+    inside the runs) - the round-robin repeats are what make the comparison robust to that, and the
+    per-repeat spread is quoted rather than hidden.
+  - Archived: docs/reports/campaign_3machine/ - README (session, machine/address table, medians,
+    interpretation, caveats), comparison_campaign.md/.csv, manifest.json and runs/<id>/ (json+csv+png
+    for all nine reports, 1.6 MB). docs/reports/README.md gained the campaign row; README WS4.3 has
+    the measured table; roadmap/context updated.
+  - Tag v0.6-campaign (data + docs only, no code change since dea569c). Gate re-run: 231 tests,
+    check_plans 29/29, selftest unchanged.
+
 END OF SYNC
 
