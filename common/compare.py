@@ -24,6 +24,7 @@ FIELDS = (
     "sim_x", "sim_y", "hit_x", "hit_y", "render_x", "render_y",
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
+    "e2e_source", "e2e_ema_p50", "rtt_zy_p50", "stalls", "valid", "invalid_reason",
 )
 
 
@@ -64,12 +65,19 @@ def summarise(report):
     summary = report.get("summary") or {}
     tasks = env.get("task_stats") or {}
     offload = env.get("offload") or {}
+    channels = env.get("channels") or {}
 
     def metric(key, field="p50"):
         return (summary.get(key) or {}).get(field)
 
     def task(name, tier):
         return (((tasks.get(name) or {}).get(tier)) or {}).get("p50")
+
+    # WS4.2: reports written after the raw-latency fix carry e2e_raw (true
+    # per-frame latency); older ones only have the EMA that Z used to send.
+    # Prefer raw, and record which was used so a mixed table cannot mislead.
+    has_raw = bool((summary.get("e2e_raw") or {}).get("n"))
+    e2e_key = "e2e_raw" if has_raw else "e2e"
 
     return {
         "id": report.get("id"),
@@ -80,11 +88,15 @@ def summarise(report):
         "mode_final": env.get("mode_final"),
         "duration_s": report.get("duration_s"),
         "samples": len(report.get("samples") or []),
-        "e2e_p50": metric("e2e"),
-        "e2e_p90": metric("e2e", "p90"),
-        "e2e_p99": metric("e2e", "p99"),
+        "e2e_p50": metric(e2e_key),
+        "e2e_p90": metric(e2e_key, "p90"),
+        "e2e_p99": metric(e2e_key, "p99"),
+        "e2e_source": "raw" if has_raw else "ema",
+        "e2e_ema_p50": metric("e2e") if has_raw else None,
         "rtt_p50": metric("rtt"),
         "rtt_p90": metric("rtt", "p90"),
+        "rtt_zy_p50": metric("rtt_zy"),
+        "stalls": channels.get("stalls"),
         "x_fps": metric("x_fps"),
         "y_fps": metric("y_fps"),
         "z_fps": metric("z_fps"),
@@ -149,6 +161,56 @@ def add_deltas(rows, baseline="all_cloud"):
     return out
 
 
+MIN_Z_FPS = 57.0        # below this the client, not the placement, is the limit
+
+
+def validity(row, min_z_fps=MIN_Z_FPS):
+    """Reasons a row cannot be quoted as data; an empty list means usable.
+
+    Deliberately about *measurement* validity, not about interesting results:
+    a slow chain, a pixel split with gate timeouts or an EMA-era report are
+    still reported (with their columns), they are just not silently averaged
+    into a conclusion.
+    """
+    problems = []
+    if not row.get("samples"):
+        problems.append("no samples")
+    if not row.get("rtt_p50"):
+        problems.append("rtt 0")
+    backwards = int(row.get("tick_backwards") or 0)
+    if backwards:
+        problems.append(f"{backwards} backwards")
+    stalls = int(row.get("stalls") or 0)
+    if stalls:
+        problems.append(f"{stalls} stalls")
+    z_fps = row.get("z_fps")
+    if z_fps is not None:
+        # A preset must reach the client's capacity floor. A chain is
+        # flow-controlled to 1/(round trip), so its client fps IS its tick rate:
+        # judge it against that (with 10% slack), never against 57.
+        ticks = row.get("ticks_per_s")
+        if ticks:
+            floor = 0.9 * float(ticks)
+            if float(z_fps) < floor:
+                problems.append(f"z_fps {float(z_fps):.1f} < {floor:.1f}"
+                                f" (chain {float(ticks):.1f} tick/s)")
+        elif float(z_fps) < float(min_z_fps):
+            problems.append(f"z_fps {float(z_fps):.0f} < {float(min_z_fps):.0f}")
+    return problems
+
+
+def annotate(rows, min_z_fps=MIN_Z_FPS):
+    """Add ``valid``/``invalid_reason`` to every row."""
+    out = []
+    for row in rows:
+        row = dict(row)
+        problems = validity(row, min_z_fps)
+        row["valid"] = not problems
+        row["invalid_reason"] = "; ".join(problems)
+        out.append(row)
+    return out
+
+
 def _fmt(value, digits=1, suffix=""):
     if value is None or value == "":
         return "—"
@@ -179,8 +241,9 @@ def markdown(rows):
     """
     lines = [
         "| Pattern | Report | chain | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs baseline | p90 "
-        "| X / Y / Z fps | ticks/s · back · timeouts | render p50 | encode p50 | upload |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| X / Y / Z fps | ticks/s · back · timeouts | render p50 | encode p50 | upload "
+        "| rtt_zy p50 | valid |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         delta = row.get("e2e_p50_delta")
@@ -206,6 +269,8 @@ def markdown(rows):
         health = (f"{_fmt(ticks, 1)} · {_fmt(row.get('tick_backwards'), 0)}"
                   f" · {_fmt(row.get('chain_timeouts'), 0)}"
                   if ticks is not None else "—")
+        verdict = ("ok" if row.get("valid")
+                   else f"✗ {row.get('invalid_reason') or 'invalid'}")
         lines.append(
             f"| {row['placement']} | `{row['id']}` "
             f"| {row.get('chain') or '—'} "
@@ -217,7 +282,9 @@ def markdown(rows):
             f"| {health} "
             f"| {_tier(row.get('render_x'), row.get('render_y'))} "
             f"| {_tier(row.get('encode_x'), row.get('encode_y'))} "
-            f"| {upload} |")
+            f"| {upload} "
+            f"| {_fmt(row.get('rtt_zy_p50'), 2, ' ms')} "
+            f"| {verdict} |")
     return "\n".join(lines)
 
 
@@ -232,9 +299,11 @@ def csv_text(rows):
     return out.getvalue()
 
 
-def compare(reports, baseline="all_cloud", placements=None, workload=None):
-    """Rows with deltas, ready for markdown()/csv_text()."""
-    return add_deltas(pick(reports, placements, workload), baseline=baseline)
+def compare(reports, baseline="all_cloud", placements=None, workload=None,
+            min_z_fps=MIN_Z_FPS):
+    """Rows with deltas and validity, ready for markdown()/csv_text()."""
+    return annotate(add_deltas(pick(reports, placements, workload), baseline=baseline),
+                    min_z_fps=min_z_fps)
 
 
 def write_outputs(rows, markdown_path=None, csv_path=None):

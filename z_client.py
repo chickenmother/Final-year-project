@@ -94,7 +94,7 @@ async def main():
                   "e2e_ms", "decode_ms", "rtt_zy_ms"])
 
     test_mode = os.environ.get("FYP_TEST") == "1"
-    sent, st = {}, {"e2e": 0.0, "rzy": 0.0, "want_idr": False,
+    sent, st = {}, {"e2e": 0.0, "e2e_raw": 0.0, "rzy": 0.0, "want_idr": False,
                     "game_over": False, "score": 0, "deaths": 0,
                     "workload": "heavy", "pause_requested": False,
                     "return_to_menu": False, "test_mode": test_mode,
@@ -162,6 +162,7 @@ async def main():
             sent[seq] = time.monotonic()
             sent.pop(seq - C.Z_INPUT_HZ * 10, None)   # keep ~10 s of history
             msg = {"keys": keys, "n": seq, "e2e": st["e2e"],
+                   "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
                    "rzy": round(st["rzy"], 1),
                    "fps": round(st.get("fps", 0.0), 1),
                    "decode": round(st.get("decode", 0.0), 1)}
@@ -223,7 +224,7 @@ async def main():
                         st["pattern"] = m.get("pattern", st["pattern"])
                         st["test_state"] = "running"
                         st["test_t0"] = time.monotonic()
-                        st.update(e2e=0.0, rzy=0.0, want_idr=False,
+                        st.update(e2e=0.0, e2e_raw=0.0, rzy=0.0, want_idr=False,
                                   game_over=False, score=0, deaths=0,
                                   return_to_menu=False)
                         sent.clear()
@@ -318,7 +319,11 @@ async def main():
             if t0:
                 ms = (time.monotonic() - t0) * 1000
                 if first:       # only the first frame for an input is the real latency
+                    # EMA for the dashboard/panel (smooth enough to watch), raw
+                    # for the report: an EMA damps p90/p99 and smears every
+                    # delay step, so the samples carry both (WS4.2).
                     st["e2e"] = ms if not st["e2e"] else 0.9 * st["e2e"] + 0.1 * ms
+                    st["e2e_raw"] = ms
                 log.writerow([round(time.time(), 3), src, codec, tick, first,
                               round(ms, 1), round(decode_ms, 1), round(st["rzy"], 1)])
             nframes += 1

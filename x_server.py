@@ -227,6 +227,11 @@ async def handler(ws):
         global x_encoder
         nonlocal force_key
         ctx = ctx or {}
+        # WS2.3.1 stride, same rule as Y's stream_frame: the chain's E stage is
+        # called every tick, the stream rate is what x_video says.
+        every = max(1, int(x_video.get("stream_every") or 1))
+        if every > 1 and game.tick % every:
+            return
         t0 = time.perf_counter()
         is_key = True
         render_ms = ctx.get("render_ms")

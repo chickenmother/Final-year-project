@@ -49,8 +49,8 @@ VIDEO_SIZES = ((1920, 1080), (1280, 720), (960, 540), (640, 360))
 VIDEO_FPS = (60, 30, 20, 15)
 TICK_HZ = 60            # common.config.TICK_RATE; duplicated to avoid a cycle
 
-SUMMARY_KEYS = ("rtt", "delay", "e2e", "rtt_zy", "x_fps", "y_fps", "z_fps",
-                "x_encode", "x_encode_p95", "x_kf", "z_decode")
+SUMMARY_KEYS = ("rtt", "delay", "e2e", "e2e_raw", "rtt_zy", "x_fps", "y_fps",
+                "z_fps", "x_encode", "x_encode_p95", "x_kf", "z_decode")
 
 _PRESET_NAMES = {preset.lower(): preset for preset in VIDEO_PRESETS}
 

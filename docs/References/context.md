@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 210 tests; `tools/check_plans.py` loads all 28 plans.
+  without confirming chain support. 217 tests; `tools/check_plans.py` loads all 29 plans.
 - WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
   `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
   gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
@@ -101,7 +101,15 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   and `e2e − n·rtt` (n = one per crossing, one for a preset streaming from X, none for All Edge), so
   a chain matrix is readable straight from the tool (F3 implemented; 16 tests in
   `tests/test_compare.py`).
-- Released: `v0.5-ws3.5` (dev and main identical at the tag). Next: the write-up/report — the numbers
-  to quote are in `docs/reports/` (matched-RTT presets, chains, and the real-WAN field runs); WS1.4
-  adaptive bitrate stays out of scope.
+- **WS4.2.1 campaign hardening shipped** (`v0.5.1-ws4.2`): `e2e_raw` (true per-frame latency) is
+  sampled next to the dashboard EMA and the comparison tool quotes it (`e2e_source` records which);
+  a 100 ms All Cloud run measured p50 116.3 both ways but p99 121.1 EMA vs 127.3 raw, so the
+  archived tables' tails are conservative. Validity gates (`rtt 0`, backwards ticks, stalls,
+  `z_fps < 57`) with `--require-valid`, `rtt_zy p50` in the table, `FYP_VIDEO_SIZE`/`FYP_VIDEO_FPS`
+  to freeze one video setting per matrix, and `ws4_3_z_capacity.json` as the pre-campaign client
+  check. **Bug fixed on the way**: a chain's E stage encoded every tick and ignored the stride, so a
+  frozen 30 fps chain reported 30 fps while the wire carried 60 (verified fixed: z_fps 30.0).
+- Released: `v0.5-ws3.5` and `v0.5.1-ws4.2` (dev and main identical at the tag). Next: the official
+  three-machine campaign (lab X, home Y, laptop Z) and the write-up — the numbers to quote are in
+  `docs/reports/`; WS1.4 adaptive bitrate stays out of scope.
   Roadmap/schedule: `docs/References/roadmap.md`.

@@ -1444,5 +1444,41 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Gate at the tag: 210 tests OK, selftest hash 30f043222e75fabf0ec80d2cd7edf6df (unchanged since
     WS3.5), check_plans 28/28.
 
+[2026-11-30 | from Y / home PC — WS4.2.1 hardening before the campaign]
+  - Pre-campaign audit found three things worth fixing first (Z will be its own laptop, so numbers
+    become official):
+    1) The report's e2e was an EMA: z_client smoothed 0.9*old + 0.1*new and only that value reached
+       Y, so p90/p99 were damped and delay steps smeared. Z now sends e2e_raw as well; Y samples it
+       (SUMMARY_KEYS gains e2e_raw); compare.py quotes e2e_raw when present and records e2e_source
+       (raw/ema). Live A/B on one 100 ms All Cloud run (20261130-170603): p50 116.3 both series,
+       p90 118.0 vs 118.54, p99 121.1 vs 127.32, max 121.9 vs 128.3 -> the archived tables'
+       tails are conservative, p50 unaffected.
+    2) No client-capacity gate: a laptop that cannot decode 60 fps would look like a placement
+       regression. Added compare validity gates (no samples, rtt 0, backwards ticks, stalls,
+       z_fps < --min-z-fps default 57) shown as a `valid` column, plus --require-valid (exit 2),
+       rtt_zy p50 in the table (the Z<->Y hop is now first class), and ws4_3_z_capacity.json
+       (All Edge 720p60, 20 s) as the pre-campaign check.
+    3) Frozen video for the whole matrix: FYP_VIDEO_SIZE / FYP_VIDEO_FPS override every plan's
+       x_video/y_video at test start, so a campaign shares one setting and the applied values are
+       recorded per run.
+  - BUG found by the live check of (3): a chain's E stage (y_gateway.stream_frame /
+    x_server.emit_frame) encoded and broadcast EVERY tick, ignoring stream_every. With the freeze
+    at 960x540@30 the report said video_applied_y fps 30 while Z received 60 fps (20261130-170812).
+    Both senders now honour the stride at the encoder. Verified fixed: same plan, frozen 30 fps ->
+    z_fps p50 30.0 (20261130-171057). Stride is applied where the frame is encoded (not at stage D),
+    so a mixed D->E chain can never render on the wrong tier; pixel chains still transfer every
+    tick, only the encode is strided (documented).
+  - Tests: 217 (7 new: raw preferred/fallback, each validity gate, min-z-fps, chain fps vs tick rate, rtt_zy+verdict
+    columns). Gate: py_compile on all three entry points + 217 tests + selftest hash
+    30f043222e75fabf0ec80d2cd7edf6df + check_plans 29/29. (Note for future gates: the unittest
+    suite does not import x_server/y_gateway, so a syntax break there only shows up in py_compile -
+    one such break happened today and was caught by the live run, not the suite.)
+  - Docs: README (e2e_raw/e2e_source, validity gates, FYP_VIDEO_* rows, capacity plan),
+    docs/test-panel.md (sample fields), docs/reports/README.md (EMA-era warning on the five archived
+    tables), roadmap/context.
+  - Tag v0.5.1-ws4.2 on top of v0.5-ws3.5; both pushed.
+  - Next: run the campaign on the three machines (Z = laptop), 3 repeats per cell, tables quoted
+    from e2e_raw; the Z capacity run decides 720p60 vs 720p30 for the whole matrix.
+
 END OF SYNC
 
