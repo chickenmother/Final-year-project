@@ -140,11 +140,36 @@ explicitly rejected.
 1. **Capacity gate first** — can the client laptop actually decode 60 fps? (All Edge, 720p, 20 s).
    Result: **60 fps sustained**, so the whole matrix was fixed at **720p60 on both encoders**.
 2. **Campaign** — X↔Y delayed a fixed **100 ms** so all patterns share one network condition; medium
-   workload; 5 s warm-up + 60 s window; **3 repeats per pattern, run round-robin** so any drift in
-   the link lands on every pattern.
-3. **Validity gates** (automatic) — a row is rejected if it has no samples, a zero RTT, any backwards
-   tick, any stall, or a client frame rate below 57 fps (chains are judged against their own tick
-   rate instead). All nine runs passed.
+   workload; 5 s warm-up + 60 s window; **5 repeats per pattern, run round-robin** so any drift in
+   the link lands on every pattern; four patterns (All Cloud, Offload A/B, All Edge, Client render).
+3. **Validity gates** (automatic) — a row is rejected if it has no samples, a zero RTT on the leg it
+   actually pays, any backwards tick, any stall, or a client frame rate below 57 fps (chains are
+   judged against their own tick rate instead). **All twenty runs passed, with no retries and no
+   failed start**, in a single session (`docs/reports/campaign_v2/`).
+
+## 10. The result
+
+Medians of **5 repeats** (three physical machines, 100 ms injected, medium, 720p60):
+
+| pattern | RTT | **e2e** | min–max | e2e − n·rtt | vs All Cloud | p90 | upload |
+|---|---|---|---|---|---|---|---|
+| All Cloud | 161.8 ms | **178.7 ms** | 174.7–180.6 | 16.9 ms | — | 207.3 ms | — |
+| Offload A/B | 141.9 ms | 156.8 ms | 154.2–159.7 | 14.8 ms | **−21.9 ms (−12.2 %)** | 162.8 ms | ~520–535 KB/s |
+| All Edge | (133.4, not paid) | **19.7 ms** | 18.2–22.4 | — | **−159.0 ms (−89.0 %)** | 23.2 ms | — |
+| **Client render** | (133.4, not paid) | **9.3 ms** | 7.9–11.3 | 6.0 ms | **−169.4 ms (−94.8 %)** | 10.6 ms | 537 KB/s **down** |
+
+1. **`e2e ≈ (number of network legs) × RTT + pipeline`**, with the pipeline share stable at 15–17 ms on
+   the cloud rows and **6.0 ms when no codec is in the path** (client render). Placement buys or
+   removes *network legs*; the remaining per-tick work is what the row quotes separately.
+2. **Both edge-side patterns win decisively** because the 100 ms injection is on the X↔Y leg they never
+   cross: All Edge −89 %, client render −94.8 %. The injected delay is visible in their RTT probe
+   (133 ms) but not in their latency.
+3. **All Edge costs 19.7 ms, not zero**, because the client is a separate machine: the edge tier pays
+   the Y→Z hop (3–13 ms `rtt_zy` in this session) plus encode/decode. That is the intended deployment
+   and must be stated exactly that way.
+4. **Removing the codec is worth more than removing a short network leg**: encode+decode ≈10 ms, the
+   LAN hop ≈4 ms. At 9 ms the run-to-run spread reaches 36.6 %, so quote min/median/max, not one
+   number.
 
 ## 10. The result
 
