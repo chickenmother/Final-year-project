@@ -40,17 +40,19 @@ The game runs a deterministic 60 Hz tick, split into named tasks:
 
 A **placement pattern** says which tier runs each of A–E.
 
-## 4. The four placement configurations
+## 4. The placement configurations
 
 | pattern | A,B,C | D,E | Frame path |
 |---|---|---|---|
 | **All Cloud** | X | X | input → X → frame → Y → Z (one WAN round trip) |
 | **Offload A/B** | A,B on Y, C on X | X | input → Y → X (state upload) → frame → Y → Z (one WAN round trip + upload) |
 | **All Edge** | Y | Y | input → Y → frame → Z (**no WAN at all**) |
+| **Client render** | Y | **Z** | input → Y → **state** → Z (no WAN, and **no encoder at all**) |
 | **custom chains** | any split | any split | one network leg per boundary crossed |
 
 Free placement allows any of the 32 A–E assignments (L is pinned to X, U is local to Z), so the
-harness can price each individual split.
+harness can price each individual split. *Client render* is the extreme end of that axis: rendering is
+moved to the consumer, which removes the codec from the path entirely (section 11a).
 
 ## 5. The legacy whole-pipeline fallback (the baseline this work improves on)
 
@@ -184,12 +186,35 @@ even though its *latency* looks fine. Compute is cheap (render ≈2.6 ms, encode
 Note for the report: the chain evidence is single-PC at 100 ms plus one two-machine field run — a
 third-machine (Z on the laptop) chain matrix is *not* measured yet, unlike the preset campaign.
 
+## 11a. Rendering on the client: deleting the codec
+
+The extreme split is to move **D (render) and E (present) onto the client**: A/B/C run on the edge, Y
+ships the authoritative game state (≈9 KB of JSON per tick) and Z draws it. **No encoder and no decoder
+exist anywhere in the path** — the only per-tick cost is JSON serialise/parse plus a snapshot restore.
+
+Measured on the three machines on one link, matched to All Edge (medium workload, 720p60, 5+60 s,
+2 repeats each, no injected delay, all four runs valid):
+
+| pattern | wire payload per tick | encode | decode | **e2e p50** | spread | p90 | tick/s |
+|---|---|---|---|---|---|---|---|
+| All Edge | H.264 720p60, 30–110 KB | Y ≈5 ms | Z 5.1 ms | **19.55 ms** | 5.6 % | 23.30 ms | — |
+| **Client render** | JSON state, ≈9 KB | — | — | **11.05 ms** | 4.5 % | 12.73 ms | **60.0** |
+
+**−8.50 ms (−43 %)**, and the chain holds the full 60 tick/s with 0 backwards steps and 0 gate
+timeouts because nothing is returned to the sender (one leg, no round trip). The trade-off is real and
+must be stated: **537 KB/s flows *to* the client**, the client must own the game code and hold the
+authoritative state (a browser/phone thin client could not do this), and the trust model inverts — the
+client can read and modify the state it renders. It is the fastest placement measured here, and the
+clearest illustration that the codec (≈10 ms of the 15 ms pipeline) is worth more than a network leg
+when the leg is short.
+
 ## 12. The baselines: local floor measured, legacy run pending
 
 | point | what it measures | status |
 |---|---|---|
 | **local on Z** | whole game on the client, **zero network legs** — the floor | **measured** on the home PC: **0.94 ms** windowed, 0.92 ms headless (58.9 tick/s); the laptop run is pending (one command, below) |
-| **All Edge** | whole game on Y + the Y→Z hop | measured: **30.2 ms** |
+| **Client render** | game on the edge, state over one short hop, Z draws it (no codec) | measured: **11.05 ms** (section 11a) |
+| **All Edge** | whole game on Y + the Y→Z hop | measured: **30.2 ms** (campaign link) / **19.55 ms** (matched local pair) |
 | **All Cloud** | whole game on X + the X↔Y leg + the Y→Z hop | measured: **188.1 ms** |
 | **legacy auto** | switch the whole pipeline on RTT thresholds | tool + plan ready (`ws4_3_legacy_auto.json`), run pending an attached Z |
 
