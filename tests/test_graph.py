@@ -166,6 +166,44 @@ class BarsTests(unittest.TestCase):
         bar = graph.bars(rows, 400, 200)["panels"][0]["bars"][0]
         self.assertIsNone(bar["value"])
 
+    def test_client_render_row_is_priced_with_the_z_y_probe(self):
+        # WS5: a render-on-Z row crosses Y<->Z, so its share must be priced with
+        # rtt_zy.  Using the X<->Y probe (33.2 here) made it negative, and the
+        # PNG renderer crashed on the inverted rectangle.
+        rows = [
+            {"placement": "all_edge", "plan": "edge", "n": 2, "e2e_p50": 19.55,
+             "e2e_min": 19.0, "e2e_max": 20.1, "rtt_p50": 33.2,
+             "rtt_zy_p50": 13.45, "mode_final": "Y", "crossings": 0,
+             "chain": "—"},
+            {"placement": "client_render", "plan": "client", "n": 2,
+             "e2e_p50": 11.05, "e2e_min": 10.8, "e2e_max": 11.3,
+             "rtt_p50": 33.2, "rtt_zy_p50": 3.5, "crossings": 1,
+             "chain": "A,B,C→Y · D,E→Z", "render_tier": "Z"},
+        ]
+        panel = graph.bars(rows, 800, 400)["panels"][1]["bars"]
+        self.assertIsNone(panel[0]["value"])            # All Edge pays no leg
+        self.assertAlmostEqual(panel[1]["value"], 11.05 - 3.5, places=2)
+        # every bar stays inside its panel
+        for block in graph.bars(rows, 800, 400)["panels"]:
+            for bar in block["bars"]:
+                if bar.get("y") is not None:
+                    self.assertLessEqual(block["top"], bar["y"])
+                    self.assertLessEqual(bar["y"], block["bottom"])
+
+    def test_a_negative_share_is_skipped_not_drawn(self):
+        # An inflated probe (X<->Y much larger than e2e) must not produce a bar:
+        # the old code computed a negative value and Pillow raised y1 < y0.
+        rows = [{"placement": "client_render", "n": 1, "e2e_p50": 11.0,
+                 "rtt_p50": 33.2, "rtt_zy_p50": None, "crossings": 1,
+                 "chain": "A,B,C→Y · D,E→Z", "render_tier": "Z"}]
+        bar = graph.bars(rows, 800, 400)["panels"][1]["bars"][0]
+        self.assertIsNone(bar["value"])
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = graph.bars_png(rows, Path(tmp) / "ok.png")
+            self.assertTrue(path.exists())
+
     def test_png_written(self):
         import tempfile
         from pathlib import Path

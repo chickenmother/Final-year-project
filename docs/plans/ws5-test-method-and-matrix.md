@@ -95,6 +95,16 @@ measurable on the client side (X's encode is the remaining half of the cliff).
 **Acceptance:** fourth comparable point — render on X / Y / Z — plus the state-vs-pixels bandwidth
 contrast. Plan: `tools/plans/ws5_client_render.json`.
 
+**Measured 2026-12-01** (medium, 720p60, same link, n=2, both valid): **client_render 11.05 ms**
+(10.80–11.30, spread 4.5 %) vs matched **All Edge 19.55 ms** (19.00–20.10) — **−8.50 ms (−43 %)**. The
+pattern deletes ≈10 ms of codec work (Y encode ~5 + Z decode 5.1) and adds ≈1.5 ms of JSON/restore;
+the chain runs at 60.0 tick/s with 0 backwards steps and 0 gate timeouts (no round trip), the state
+channel costs 9 KB/tick ≈ 537 KB/s, and `z_render` is 0.70 ms. Trade-off to state in the report: the
+client needs the game code and holds the authoritative state (bandwidth + trust model), which a thin
+client could not do. Caveat: `rtt_zy` is load-dependent (2.7–4.4 ms idle vs 12.8–14.1 ms while Z
+decodes), so the pair is compared on `e2e` + per-tier costs. Archived:
+`docs/reports/client_render/`.
+
 ### W6 — Plan library + matrix definition (1 h + discussion)
 - [ ] Audit `tools/plans/` (30 files): one canonical plan per configuration worth testing; the rest
       under `tools/plans/archive/` (still validated, out of the way).
@@ -118,7 +128,7 @@ contrast. Plan: `tools/plans/ws5_client_render.json`.
 | W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
 | W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needs W4 (Z display) before 1080p is measurable. Archived: `docs/reports/stress_set/` |
 | W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
-| W5 | client_render (D on Z) | **code done 2026-12-01**: state channel Y→Z, Z renders locally (no encoder anywhere), report/compare/panel aware (`render_tier`, `encode_skipped`, `z_render`, Z↔Y leg pricing). End-to-end run pending a Z restart | |
+| W5 | client_render (D on Z) | **done 2026-12-01** — matched vs All Edge (medium, 720p60, same link, n=2, both `ok`): **11.05 vs 19.55 ms (−8.50 ms, −43 %)**, 60.0 tick/s, 0 backwards/0 timeouts, state 9 KB/tick ≈ 537 KB/s, `z_render` 0.70 ms, no encode/decode at all. Archived: `docs/reports/client_render/` | |
 | W6 | plans + matrix | todo | |
 | W7 | campaign v2 | blocked on W1–W6 | |
 

@@ -1,0 +1,16 @@
+{
+  "name": "WS5 matched - All Edge, same medium/720p60 as client_render (pixels vs state)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_edge",
+  "input_pattern": "strafe",
+  "y_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "events": []
+}

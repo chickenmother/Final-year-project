@@ -1796,5 +1796,29 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     Y's A/B/C slice). Plan: tools/plans/ws5_client_render.json (medium 5+60 s, 720p60).
   - NEEDS: a Z restart (its `state` handler is new) - Y is already running it. No X change needed.
 
+[2026-12-01 | from Y / home PC — WS5 W5 MEASURED: render on the client is the fastest placement]
+  - Matched pair on the same link, medium, 720p60, 5+60 s, n=2 each, all four runs valid and all four
+    `try 1` in one session (the session fix held):
+      all_edge       (H.264 pixels) 19.55 ms  (19.00-20.10, spread 5.6 %) p90 23.30
+      client_render  (JSON state)   11.05 ms  (10.80-11.30, spread 4.5 %) p90 12.73
+    => -8.50 ms (-43 %) for rendering on Z instead of streaming pixels from Y.
+  - Why: the pattern deletes ~10 ms of codec work (Y encode ~5 ms + Z decode 5.1 ms) and adds ~1.5 ms
+    of JSON serialise/parse + snapshot restore. Z's render is 0.70 ms. No round trip => the chain runs
+    at 60.0 tick/s with 0 backwards steps and 0 gate timeouts, and the state channel is 9 KB/tick
+    (3,910 msgs / 35.0 MB) = ~537 KB/s with 0 stalls.
+  - Trade-off for the report (not a free lunch): 537 KB/s TO the client, the client must own the game
+    code and hold the authoritative state (so a thin browser/phone client could not do it), and the
+    trust model inverts (the client can inspect/modify the state). State the caveat: rtt_zy is
+    load-dependent (2.7-4.4 ms idle vs 12.8-14.1 ms while Z decodes), so the pair is compared on e2e
+    plus per-tier costs, not on the residual.
+  - Bug found while making the figure: the aggregate chart priced every row with the X<->Y probe, so a
+    client_render row got e2e - 33.2 = -22 ms and Pillow raised "y1 must be >= y0" (no PNG at all).
+    Now common/graph uses the same Z<->Y pricing rule as compare, skips non-positive shares ("n/a"
+    instead of a zero bar) and clamps the bar inside its panel. +2 tests.
+  - Archived: docs/reports/client_render/ (README with the finding + trade-off, client_vs_edge.md/.csv/
+    .png, both aggregate tables, 4 raw runs). Plans: ws5_client_render.json,
+    ws5_client_render_all_edge.json.
+  - Tests: 273 green, 37/37 plans.
+
 END OF SYNC
 

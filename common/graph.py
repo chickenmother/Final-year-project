@@ -158,6 +158,22 @@ def _legs_of(row):
     return 1 if str(row.get("mode_final") or "").upper() == "X" else 0
 
 
+def _leg_rtt_of(row):
+    """RTT that prices one leg (WS5).
+
+    A row whose render runs on End Z (``client_render``) crosses Y<->Z, so it is
+    priced with the Z<->Y probe - the same rule as ``common.compare``.  Using
+    the X<->Y probe there produced a *negative* pipeline share (the X probe is
+    not on that path at all) and the bar chart crashed on it.
+    """
+    tier = str(row.get("render_tier") or "").strip().upper()
+    if not tier:
+        tier = "Z" if "→Z" in str(row.get("chain") or "") else ""
+    if tier == "Z":
+        return _number(row.get("rtt_zy_p50"))
+    return _number(row.get("rtt_p50"))
+
+
 def _bar_values(row, panel):
     """Value (and whiskers) for one row in one panel, or ``None``."""
     e2e = _number(row.get("e2e_p50"))
@@ -168,10 +184,15 @@ def _bar_values(row, panel):
                 "low": _number(row.get("e2e_min")) or e2e,
                 "high": _number(row.get("e2e_max")) or e2e}
     # panel 1: the latency the pipeline owns (e2e minus the legs it pays)
-    legs, rtt = _legs_of(row), _number(row.get("rtt_p50"))
+    legs, rtt = _legs_of(row), _leg_rtt_of(row)
     if not legs or rtt is None:
         return None
-    return {"value": round(e2e - legs * rtt, 2), "low": None, "high": None}
+    value = round(e2e - legs * rtt, 2)
+    if value <= 0:
+        # A non-positive residual means the probe was inflated by load (or the
+        # row pays no leg); a zero bar would read as "no pipeline cost".
+        return None
+    return {"value": value, "low": None, "high": None}
 
 
 def bars(rows, width, height, left=64, right=16, top=34, bottom=46, gap=26,
@@ -207,7 +228,11 @@ def bars(rows, width, height, left=64, right=16, top=34, bottom=46, gap=26,
                  "label": f"{value:g}"})
 
         def to_y(value):
-            return pbot - (pbot - ptop) * (float(value) / y_max)
+            # Clamp inside the panel: a value above y_max, or a negative one (an
+            # inflated probe), must never invert the rectangle - Pillow raises
+            # "y1 must be >= y0" and the whole figure is lost.
+            fraction = min(1.0, max(0.0, float(value) / y_max))
+            return pbot - (pbot - ptop) * fraction
 
         for row_index, (row, entry) in enumerate(zip(rows, values)):
             centre = x0 + slot * (row_index + 0.5)
