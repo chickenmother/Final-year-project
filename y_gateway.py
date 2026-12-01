@@ -1340,6 +1340,9 @@ class TestRunner:
             "x_kf": x_stats.get("keyframes_s"),
             "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
             "z_render": round(float(z_stats.get("render", 0.0)), 1),
+            # WS5 G: the client's cost split three ways - decode (incl. the AV
+            # frame to PIL), copy (PIL to bytes) and present (blit + flip).
+            "copy": z_stats.get("copy"),
             # WS5 G: who pays. cpu_* are cores used (0.35 = 35 % of one core),
             # rss_* MB, present = Z's blit+flip (ms). Meaningful per tier across
             # patterns; the three machines are not comparable with each other.
@@ -1615,8 +1618,10 @@ async def z_handler(ws):
                                     "decode": float(m.get("decode", 0.0)),
                                     "render": float(m.get("render", 0.0)),
                                     # WS5 G: the client's own cost, reported by
-                                    # the client (present is blit + flip).
+                                    # the client (present = blit + flip, copy =
+                                    # the PIL->bytes copy before it).
                                     "present": m.get("present"),
+                                    "copy": m.get("copy"),
                                     "cpu": m.get("cpu"),
                                     "rss": m.get("rss")}
             if m.get("want_idr"):               # Z lost a frame: recover immediately

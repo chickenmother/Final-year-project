@@ -52,7 +52,7 @@ TICK_HZ = 60            # common.config.TICK_RATE; duplicated to avoid a cycle
 
 SUMMARY_KEYS = ("rtt", "delay", "e2e", "e2e_raw", "rtt_zy", "x_fps", "y_fps",
                 "z_fps", "x_encode", "x_encode_p95", "x_kf", "z_decode",
-                "z_render", "present", "cpu_x", "cpu_y", "cpu_z",
+                "z_render", "present", "copy", "cpu_x", "cpu_y", "cpu_z",
                 "rss_x", "rss_y", "rss_z")
 
 _PRESET_NAMES = {preset.lower(): preset for preset in VIDEO_PRESETS}

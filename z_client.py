@@ -206,6 +206,7 @@ async def main():
                    "decode": round(st.get("decode", 0.0), 1),
                    "render": round(st.get("render", 0.0), 1),
                    "present": round(st.get("present", 0.0), 1),
+                   "copy": round(st.get("copy", 0.0), 1),
                    "cpu": round(res["cpu"], 3),
                    "rss": res["rss"],
                    "display": {"mode": display["mode"],
@@ -485,7 +486,13 @@ async def main():
                 if not frames:
                     continue
                 pil = frames[-1]
-                img = pygame.image.frombuffer(pil.tobytes(), pil.size, "RGB")
+                # WS5 G: the copy out of PIL is its own cost (6.2 MB at 1080p)
+                # and was previously hidden inside the inferred "present" time.
+                t_copy = time.perf_counter()
+                raw = pil.tobytes()
+                copy_ms = (time.perf_counter() - t_copy) * 1000
+                st["copy"] = copy_ms
+                img = pygame.image.frombuffer(raw, pil.size, "RGB")
                 src = src.upper()                # overlay/log use X/Y
             else:
                 # JPEG: source | tick | seq | payload

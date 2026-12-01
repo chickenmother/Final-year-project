@@ -26,7 +26,7 @@ FIELDS = (
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
     "render_tier",
-    "cpu_x", "cpu_y", "cpu_z", "rss_x", "rss_y", "rss_z", "present",
+    "cpu_x", "cpu_y", "cpu_z", "rss_x", "rss_y", "rss_z", "present", "copy",
     "e2e_source", "e2e_ema_p50", "rtt_zy_p50", "stalls", "valid", "invalid_reason",
 )
 
@@ -124,7 +124,7 @@ def summarise(report):
         # patterns; the three machines are not comparable with each other.
         "cpu_x": metric("cpu_x"), "cpu_y": metric("cpu_y"), "cpu_z": metric("cpu_z"),
         "rss_x": metric("rss_x"), "rss_y": metric("rss_y"), "rss_z": metric("rss_z"),
-        "present": metric("present"),
+        "present": metric("present"), "copy": metric("copy"),
         # WS3.5/F3: a chain only exists in placement_tasks, and a chain's tick
         # rate is 1/(round trip), so both travel with the row.  The flow-control
         # counters live in environment (they are per run, not per sample).

@@ -46,10 +46,16 @@ def _memory_reader():
     if sys.platform != "win32":
         return None
     try:
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         probe = getattr(kernel32, "K32GetProcessMemoryInfo", None)
         if probe is None:                       # older Windows: psapi export
-            probe = ctypes.windll.psapi.GetProcessMemoryInfo
+            probe = ctypes.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
+        # Without argtypes ctypes passes the -1 pseudo-handle as a 32-bit int and
+        # the call fails (that is why RSS came back empty before).
+        probe.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MemoryCounters),
+                          wintypes.DWORD]
+        probe.restype = wintypes.BOOL
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
         handle = kernel32.GetCurrentProcess()
 
         def read():
@@ -60,7 +66,9 @@ def _memory_reader():
             return (counters.WorkingSetSize / (1 << 20),
                     counters.PeakWorkingSetSize / (1 << 20))
 
-        read()                                   # probe now, never mid-run
+        rss, _peak = read()                      # probe now, never mid-run
+        if rss is None:
+            return None
         return read
     except Exception:                            # no API, no crash: CPU still works
         return None
