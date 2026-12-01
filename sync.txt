@@ -1771,5 +1771,30 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Future work noted: a pipelined client present path (decode n+1 while blitting n) would fit 12 ms of
     decode in a 16.7 ms frame and might lift the client to 60 fps at 1080p.
 
+[2026-12-01 | from Y / home PC — WS5 W5: client_render (D and E on End Z, no encoder anywhere)]
+  - New pattern placement=client_render: A,B,C on the edge, D (render) AND E (present) on Z, L on X.
+    Z now draws the game itself, so the wire carries JSON STATE (~7-8 KB/tick) instead of encoded
+    pixels (30-110 KB/frame) - the fourth comparable point (render on X / Y / Z) and the
+    state-vs-pixels contrast in one pattern.
+  - Model: common/placement gains CLIENT_TIER/CLIENT_STAGES - only D and E may sit on Z, E-on-Z
+    requires D-on-Z, L stays pinned. resolve_chain gives exactly one crossing (C on Y -> D on Z,
+    kind=state), stream_tier="Z", pixel_channel=False.
+  - Y: forward_chain() ends the chain at Z (P.client_state_message, state-channel counters, flow gate
+    released on send, so the chain runs at the full 60 tick/s with no round trip). Y stops streaming
+    (stream_allowed) and drops X's pixels; X is told A-E are not its own (all-Y table) so it idles
+    with only L and an older X cannot choke on a "Z" owner.
+  - Z: lazily builds a Game (only in this pattern), restore(snapshot) + render_surface(size) and blits
+    it; a shared paint() gives state and video frames identical latency/overlay/log handling.
+    y_video.size is the render size. Z reports `render` ms in its uplink.
+  - Report: render_tier, stream_tier, encode_skipped (no pixel format, no encode rate), state bytes,
+    z_render per sample. compare: e2e - n.rtt is priced with the Z<->Y probe for such rows and the
+    rtt 0 gate checks whichever RTT the row's single leg actually uses (render_tier, with the chain
+    label "A,B,C->Y . D,E->Z" as the fallback for older reports).
+  - Panel: client_render in the placement combo / Apply placement (rebuilds the chain live), chain line
+    says "D/E/U on Z ... (no encoder: Z draws the state)", new "Z render ms" metric.
+  - Tests: 271 green (Z-tier rules, state round trip, no-encoder report shape, Z<->Y leg pricing,
+    Y's A/B/C slice). Plan: tools/plans/ws5_client_render.json (medium 5+60 s, 720p60).
+  - NEEDS: a Z restart (its `state` handler is new) - Y is already running it. No X change needed.
+
 END OF SYNC
 

@@ -149,3 +149,11 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   `11.65 ms decode + ≈8.2 ms present` ⇒ ~50 fps, Y produces 57–58 fps, X under heavy load needs
   `7.11 + 20.50 ms/frame` ⇒ ~36 fps before any network cost, and over the real WAN the All Cloud row
   collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure). 720p60 remains the stress point.
+- **W5 `client_render` shipped** (2026-12-01): `placement: "client_render"` puts **D and E on End Z**, so
+  no encoder exists in the path — Y ships `{"t":"state",…}` (~7–8 KB/tick) and Z restores the snapshot
+  into its own `Game` and draws it. Model: only D/E may sit on Z and E-on-Z implies D-on-Z
+  (`CLIENT_TIER`/`CLIENT_STAGES`); `resolve_chain` gives one state crossing, `stream_tier "Z"`,
+  no pixel channel. Report carries `render_tier`/`stream_tier`/`encode_skipped`/`z_render` plus the state
+  channel bytes; `compare` prices `e2e − n·rtt` with the **Z↔Y** probe for those rows. Y drops X's
+  pixels and tells X that A–E are not its own, so an older X still idles cleanly. Plan:
+  `tools/plans/ws5_client_render.json`. End-to-end run pending a Z restart (271 tests green).

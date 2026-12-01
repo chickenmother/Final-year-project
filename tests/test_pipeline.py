@@ -44,8 +44,19 @@ class ClientRenderChannelTests(unittest.TestCase):
             pipeline.parse_client_state({"tick": "x", "seq": 1, "size": [1, 1],
                                          "s": {}})
 
+    def test_y_runs_abc_then_forwards_the_state_to_z(self):
+        # WS5: Y's slice of client_render is exactly A,B,C; D (and E) are Z's,
+        # and what crosses is the state, never pixels.
+        chain = Chain(table("YYYZZ"))
+        step = plan_tick(chain, "Y")
+        self.assertEqual(step["run"], ["A", "B", "C"])
+        self.assertEqual(step["forward"], "D")
+        self.assertEqual(step["kind"], STATE)
+        self.assertEqual(chain.local_run("D", "Z"), (["D", "E"], None))
+        self.assertEqual(chain.local_run("D", "Y"), ([], "D"))
+
     def test_report_fields_drop_the_encoder_keys(self):
-        chain = Chain(table("YYZZZ"))          # A,B,C on Y; D,E on Z
+        chain = Chain(table("YYYZZ"))          # A,B,C on Y; D,E on Z
         fields = pipeline.report_fields({}, {}, chain=chain,
                                         pixels_fmt="jpeg85", encode_fps=60.0)
         self.assertTrue(fields["encode_skipped"])
