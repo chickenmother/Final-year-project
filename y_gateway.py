@@ -1346,6 +1346,9 @@ class TestRunner:
         started = self.started_at or ended
         environment = {
             "reason": reason,
+            # A failed run must explain itself: without this the report only says
+            # "error" and the cause lives in whatever console Y happened to have.
+            "error": self.error or "",
             "thresholds": {"high_ms": C.HIGH_MS, "low_ms": C.LOW_MS,
                            "bad_count": C.BAD_COUNT,
                            "recover_s": C.RECOVER_S},
