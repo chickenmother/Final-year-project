@@ -378,6 +378,19 @@ class AggregateTests(unittest.TestCase):
         self.assertFalse(rows[0]["valid"])
         self.assertIn("rtt 0", rows[0]["invalid_reason"])
 
+    def test_aborted_repeat_is_not_counted_as_a_value(self):
+        good = cmp.summarise(_report("20260101-000001", "all_edge", e2e=1781.65))
+        aborted = cmp.summarise(_report("20260102-000001", "all_edge"))
+        aborted["e2e_p50"] = None                 # reason=error, no samples
+        aborted["samples"] = 0
+        rows = cmp.annotate(cmp.aggregate([good, aborted]))
+        row = rows[0]
+        self.assertEqual(row["n"], 2)             # two runs were attempted
+        self.assertEqual(row["values_n"], 1)      # only one produced a number
+        self.assertEqual(row["e2e_min"], row["e2e_max"])
+        self.assertIn("2 (1 valued)", cmp.markdown(rows))
+        self.assertFalse(row["valid"])            # the aborted run still fails it
+
     def test_aggregate_table_layout_and_delta_of_medians(self):
         rows = cmp.compare(
             self._runs("all_cloud", [188.1, 186.3, 199.8])

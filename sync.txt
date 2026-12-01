@@ -1679,5 +1679,25 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Lesson recorded for the write-up: the control channel is not out-of-band, so a saturated client
     delays test control as well as frames. Worth a line in the limitations section.
 
+[2026-12-01 | from Y / home PC — WS5 follow-up: the start handshake needed a client-side fix too]
+  - Re-ran the failing case (All Edge heavy 1080p60, 2 repeats) on a Y with the stream_hold fix:
+    run 1 completed (86 samples, reason=duration, e2e p50 1781.65 ms), run 2 still failed
+    (reason=error, 0 samples, duration 20.2 s = it waited the whole new timeout). So holding new
+    frames is not enough: the backlog already in Z's socket must be drained, and Z was draining it by
+    DECODING each 1080p frame (~21 ms incl. the 720p downscale), so the `cmd: start` behind it needed
+    tens of seconds.
+  - Fix (z_client.py): while test mode is idle ("ready"/"finished"), Z now drops frame messages
+    without decoding, so a backlog drains at socket speed and the control message behind it arrives.
+    Only two states are affected; "running" and "paused" still decode normally.
+  - Also fixed a reporting flaw the repro exposed: an aborted repeat has no e2e value, so an aggregate
+    of 2 runs was printing n=2 with min=max (spread 0.0 %) as if both had measured. aggregate() now
+    records `values_n` and the table prints e.g. "2 (1 valued)", and annotate() no longer overwrites
+    the aggregate's verdict (so a failing repeat keeps the row invalid).
+  - Tests: 252 (new: aborted repeat is not counted as a value; annotate keeps aggregate reasons).
+    py_compile clean.
+  - Next: Z must restart to pick up the client change; then re-run the 2x 1080p All Edge repro and
+    confirm both runs complete. After that, 1080p still needs W4 (Z window must match the stream size
+    - the 1.78 s is the downscale, not the network).
+
 END OF SYNC
 

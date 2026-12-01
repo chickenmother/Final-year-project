@@ -235,6 +235,13 @@ async def main():
                         return
                 continue
             src = chr(msg[0])
+            if st["test_mode"] and st["test_state"] in ("ready", "finished"):
+                # WS5: between tests, drop frames instead of decoding them. A
+                # saturated client (1080p into a smaller window) otherwise drains
+                # its socket one decode at a time, and the `test start` control
+                # message queued behind the backlog never arrives in time
+                # ("End Z did not start the match").
+                continue
             if src in ("x", "y"):
                 # H.264: source | keyframe flag | tick | seq | payload
                 codec = "h264"

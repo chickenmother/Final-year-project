@@ -224,6 +224,8 @@ def aggregate(rows, min_z_fps=MIN_Z_FPS):
         base["e2e_max"] = round(max(e2e), 2) if e2e else None
         base["e2e_spread"] = (round((max(e2e) - min(e2e)) / _median(e2e) * 100, 1)
                               if e2e and _median(e2e) else None)
+        # repeats without a value (an aborted run) must not look like repeats
+        base["values_n"] = len(e2e)
         for metric in AGG_METRICS:
             if metric == "e2e_p50":
                 continue
@@ -283,13 +285,18 @@ def validity(row, min_z_fps=MIN_Z_FPS):
 
 
 def annotate(rows, min_z_fps=MIN_Z_FPS):
-    """Add ``valid``/``invalid_reason`` to every row."""
+    """Add ``valid``/``invalid_reason``; keeps reasons an aggregate already found."""
     out = []
     for row in rows:
         row = dict(row)
-        problems = validity(row, min_z_fps)
+        problems = set()
+        prior = (row.get("invalid_reason") or "").strip()
+        if prior:                     # aggregate() recorded a failing repeat
+            problems.update(part.strip() for part in prior.split(";")
+                            if part.strip())
+        problems.update(validity(row, min_z_fps))
+        row["invalid_reason"] = "; ".join(sorted(problems))
         row["valid"] = not problems
-        row["invalid_reason"] = "; ".join(problems)
         out.append(row)
     return out
 
@@ -348,9 +355,13 @@ def aggregate_markdown(rows):
         span = (f"{_fmt(row.get('e2e_min'), 2)}–{_fmt(row.get('e2e_max'), 2)}"
                 if row.get("e2e_min") is not None else "—")
         reports = row.get("reports") or [row.get("id")]
+        runs = row.get("n") or 1
+        valued = row.get("values_n")
+        n_text = str(runs) if valued is None or valued == runs \
+            else f"{runs} ({valued} valued)"
         lines.append(
             f"| {row.get('placement')} | {row.get('plan') or '—'} "
-            f"| {row.get('n') or 1} | {_fmt(e2e, 2, ' ms')} | {span} "
+            f"| {n_text} | {_fmt(e2e, 2, ' ms')} | {span} "
             f"| {_fmt(row.get('e2e_spread'), 1, ' %')} | {_delta_text(row)} "
             f"| {_fmt(beyond, 2, ' ms')} | {_fmt(row.get('e2e_p90'), 2, ' ms')} "
             f"| {_fmt(row.get('ticks_per_s'), 1)} | {_verdict(row)} "
