@@ -62,6 +62,12 @@ async def fetch_leaderboard(top=10, timeout=4.0):
 
 
 async def main():
+    if os.environ.get("FYP_DEBUG_WS"):
+        # FYP_DEBUG_WS=1 shows websockets' own close/ping logging, which is the
+        # only way to see *why* a session ended when no message caused it.
+        import logging
+        logging.basicConfig(level=logging.DEBUG,
+                            format="ws %(levelname)s %(message)s")
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
@@ -129,8 +135,18 @@ async def main():
         nonlocal seq, pending_space
         nxt = time.monotonic()
         ping_every = max(1, C.Z_PING_EVERY * max(1, C.Z_INPUT_HZ // C.TICK_RATE))
-        while (pump_events() and not st["game_over"]
-               and st["test_state"] != "finished"):
+        while (pump_events()
+               and (st["test_mode"] or not st["game_over"])
+               and (st["test_mode"] or st["test_state"] != "finished")):
+            if st["test_mode"] and (st["game_over"] or st["test_state"]
+                                    in ("ready", "finished")):
+                # WS5: in a test session Z never leaves the socket between runs;
+                # it idles here until Y's next `cmd: start` (which also resets
+                # game_over/test_state), so a finished match cannot cost the
+                # connection - or the next run.
+                nxt = time.monotonic()
+                await asyncio.sleep(1 / max(1, C.Z_INPUT_HZ))
+                continue
             if st["test_state"] == "paused":
                 nxt = time.monotonic()
                 await asyncio.sleep(1 / max(1, C.Z_INPUT_HZ))
@@ -184,181 +200,6 @@ async def main():
             await ws.send(json.dumps(msg))
             nxt += 1 / C.Z_INPUT_HZ
             await asyncio.sleep(max(0, nxt - time.monotonic()))
-
-    async def receiver(ws):
-        nonlocal nframes, last_frame, seq, pending_space
-        overlay = shadow = None
-        last_src = last_codec = None
-        decoder = None
-        dec_src = None
-        need_key = True                          # wait for an IDR before decoding P-frames
-        last_tick = None
-        last_seq = None
-        strides = {}                             # WS3.5: declared stream stride
-        fps_count, fps_t0, fps_value = 0, None, None
-        async for msg in ws:
-            if isinstance(msg, str):
-                m = json.loads(msg)
-                kind = m.get("t")
-                if kind == "pong":               # Z<->Y latency probe
-                    ms = (time.monotonic() - m["ts"]) * 1000
-                    st["rzy"] = ms if not st["rzy"] else 0.8 * st["rzy"] + 0.2 * ms
-                elif kind == "stride":
-                    # WS3.5: the sender states how many ticks it skips.
-                    # 0 = irregular cadence (stage chain): a tick gap is normal
-                    # and must not trigger the IDR/freeze loop.
-                    strides[m.get("src")] = int(m.get("n", 0))
-                elif kind == "display":
-                    # WS5: runtime window policy from the panel/Y.
-                    mode = str(m.get("mode") or display["mode"]).lower()
-                    if mode not in ("auto", "fit", "fixed"):
-                        mode = "auto"
-                    if mode == "fixed" and m.get("size"):
-                        try:
-                            display["fixed"] = (int(m["size"][0]),
-                                                int(m["size"][1]))
-                        except (TypeError, ValueError, IndexError):
-                            pass
-                    display["mode"] = mode
-                    display["size"] = None       # force a re-apply next frame
-                    print(f"[{time.strftime('%X')}] display policy: {mode} "
-                          f"(fixed {display['fixed'][0]}x"
-                          f"{display['fixed'][1]})")
-                elif kind == "state":
-                    # WS5 client_render: Y ships the snapshot and Z draws it.
-                    await present_state(m)
-                elif kind == "game_over":
-                    st["game_over"] = True
-                    st["score"] = int(m.get("score", 0))
-                    st["deaths"] = int(m.get("deaths", 0))
-                    print(f"game over: score={st['score']}")
-                    return
-                elif kind == "test":
-                    cmd = m.get("cmd")
-                    if cmd == "start":
-                        test_config = game_config
-                        if m.get("safe"):
-                            # WS3.4.1: Y overlays a measurement-safe player so
-                            # the match cannot end before duration_s.
-                            test_config = normalize_config(
-                                merge_config(game_config, m["safe"]))
-                            print(f"[{time.strftime('%X')}] test-safe config: "
-                                  f"hp={test_config['player']['max_hp']}, "
-                                  f"obstacle_damage="
-                                  f"{test_config['player']['obstacle_damage']}, "
-                                  f"bot_damage="
-                                  f"{test_config['player']['bot_damage']}, "
-                                  f"bot_bullet_damage="
-                                  f"{test_config['bot']['bullet_damage']}")
-                        st["workload"] = m.get("workload", "light")
-                        st["pattern"] = m.get("pattern", st["pattern"])
-                        st["test_state"] = "running"
-                        st["test_t0"] = time.monotonic()
-                        st.update(e2e=0.0, e2e_raw=0.0, rzy=0.0, want_idr=False,
-                                  game_over=False, score=0, deaths=0,
-                                  return_to_menu=False)
-                        sent.clear()
-                        seq = 0
-                        pending_space = False
-                        last_seq = None
-                        last_tick = None
-                        need_key = True
-                        print(f"[{time.strftime('%X')}] test start: "
-                              f"{st['workload']} / {st['pattern']}")
-                        await ws.send(json.dumps({"t": "start", "mode": "vs_bot",
-                                                  "workload": st["workload"],
-                                                  "seed": int(m.get("seed", 12345)),
-                                                  "config": test_config}))
-                    elif cmd == "pause":
-                        st["test_state"] = "paused"
-                    elif cmd == "resume":
-                        st["test_state"] = "running"
-                    elif cmd == "pattern":
-                        st["pattern"] = m.get("pattern", st["pattern"])
-                    elif cmd == "stop":
-                        st["test_state"] = "finished"
-                        st["return_to_menu"] = True
-                        print(f"[{time.strftime('%X')}] test stopped")
-                        if not st["test_mode"]:
-                            return          # interactive: back to the menu
-                        # WS5: in test mode stay on this socket. Dropping the
-                        # session made Z reconnect a second or two later, and the
-                        # next `cmd: start` could be written into the dying socket
-                        # - which is how the second run of a session timed out with
-                        # "End Z did not start the match".
-                        continue
-                continue
-            src = chr(msg[0])
-            if st["test_mode"] and st["test_state"] in ("ready", "finished"):
-                # WS5: between tests, drop frames instead of decoding them. A
-                # saturated client (1080p into a smaller window) otherwise drains
-                # its socket one decode at a time, and the `test start` control
-                # message queued behind the backlog never arrives in time
-                # ("End Z did not start the match").
-                continue
-            if src in ("x", "y"):
-                # H.264: source | keyframe flag | tick | seq | payload
-                codec = "h264"
-                if H264Decoder is None:
-                    continue
-                keyframe = bool(msg[1])
-                tick, s = struct.unpack("!II", msg[2:10])
-                payload = msg[10:]
-                if decoder is None or dec_src != src:
-                    decoder, dec_src, need_key = H264Decoder(), src, True
-                    last_tick = None
-                # The sender may stream every Nth tick (Y: 2, X: 1), and a
-                # stage chain declares 0 = irregular. Only a jump larger than
-                # the declared stride is a dropped frame, not a normal step.
-                step = strides.get(src)
-                if step is None:
-                    step = C.X_STREAM_EVERY if src == "x" else C.Y_STREAM_EVERY
-                jump = (last_tick is not None
-                        and (tick < last_tick
-                             or (step and tick > last_tick + step)))
-                if jump:
-                    if not need_key:
-                        st["want_idr"] = True    # a frame was dropped: ask for an IDR
-                    need_key = True              # do not draw until a clean reference arrives
-                last_tick = tick
-                if C.X_INTRA_REFRESH and src == "x":
-                    # Intra-refresh has no periodic IDR. Keep decoding through
-                    # a gap and let the rolling refresh repair the picture.
-                    need_key = False
-                if need_key and not keyframe:
-                    continue
-                if keyframe:
-                    need_key = False
-                    # With intra-refresh x264 still flags some refresh points as
-                    # keyframes; resetting the decoder there loses the rolling
-                    # reference and freezes half the frames. Only reset for a
-                    # normal GOP stream.
-                    if not (C.X_INTRA_REFRESH and src == "x"):
-                        decoder.reset()
-                t_dec = time.perf_counter()
-                # Decode off the event loop so the 120 Hz input sampler keeps
-                # running while a 720p frame is decoded.
-                frames = await asyncio.to_thread(decoder.decode, payload)
-                decode_ms = (time.perf_counter() - t_dec) * 1000
-                if not frames:
-                    continue
-                pil = frames[-1]
-                img = pygame.image.frombuffer(pil.tobytes(), pil.size, "RGB")
-                src = src.upper()                # overlay/log use X/Y
-            else:
-                # JPEG: source | tick | seq | payload
-                codec = "jpeg"
-                tick, s = struct.unpack("!II", msg[1:9])
-                t_dec = time.perf_counter()
-                img = pygame.image.load(io.BytesIO(msg[9:]), "f.jpg")
-                decode_ms = (time.perf_counter() - t_dec) * 1000
-            first = 1 if s != last_seq else 0
-            last_seq = s
-            st["decode"] = decode_ms
-            target = apply_display(img.get_size())
-            if img.get_size() != target:
-                img = pygame.transform.scale(img, target)
-            paint(img, s, tick, codec, src, decode_ms, first)
 
     async def receiver(ws):
         nonlocal nframes, last_frame, seq, pending_space
@@ -461,6 +302,183 @@ async def main():
             screen.blit(fps_text, (fps_x, 10))
             pygame.display.flip()
 
+        async for msg in ws:
+            if isinstance(msg, str):
+                m = json.loads(msg)
+                kind = m.get("t")
+                if kind == "pong":               # Z<->Y latency probe
+                    ms = (time.monotonic() - m["ts"]) * 1000
+                    st["rzy"] = ms if not st["rzy"] else 0.8 * st["rzy"] + 0.2 * ms
+                elif kind == "stride":
+                    # WS3.5: the sender states how many ticks it skips.
+                    # 0 = irregular cadence (stage chain): a tick gap is normal
+                    # and must not trigger the IDR/freeze loop.
+                    strides[m.get("src")] = int(m.get("n", 0))
+                elif kind == "display":
+                    # WS5: runtime window policy from the panel/Y.
+                    mode = str(m.get("mode") or display["mode"]).lower()
+                    if mode not in ("auto", "fit", "fixed"):
+                        mode = "auto"
+                    if mode == "fixed" and m.get("size"):
+                        try:
+                            display["fixed"] = (int(m["size"][0]),
+                                                int(m["size"][1]))
+                        except (TypeError, ValueError, IndexError):
+                            pass
+                    display["mode"] = mode
+                    display["size"] = None       # force a re-apply next frame
+                    print(f"[{time.strftime('%X')}] display policy: {mode} "
+                          f"(fixed {display['fixed'][0]}x"
+                          f"{display['fixed'][1]})")
+                elif kind == "state":
+                    # WS5 client_render: Y ships the snapshot and Z draws it.
+                    await present_state(m)
+                elif kind == "game_over":
+                    st["game_over"] = True
+                    st["score"] = int(m.get("score", 0))
+                    st["deaths"] = int(m.get("deaths", 0))
+                    print(f"game over: score={st['score']} "
+                          f"(test_mode={st['test_mode']})")
+                    if st["test_mode"]:
+                        # WS5: stay on the socket.  Returning here tore the
+                        # session down every time a match ended (Y forwards X's
+                        # game_over), and Z then reconnected in a loop - the
+                        # console showed "test mode: connected" forever and Y's
+                        # next `cmd: start` could land on a socket about to die.
+                        continue
+                    return
+                elif kind == "test":
+                    cmd = m.get("cmd")
+                    if cmd == "start":
+                        test_config = game_config
+                        if m.get("safe"):
+                            # WS3.4.1: Y overlays a measurement-safe player so
+                            # the match cannot end before duration_s.
+                            test_config = normalize_config(
+                                merge_config(game_config, m["safe"]))
+                            print(f"[{time.strftime('%X')}] test-safe config: "
+                                  f"hp={test_config['player']['max_hp']}, "
+                                  f"obstacle_damage="
+                                  f"{test_config['player']['obstacle_damage']}, "
+                                  f"bot_damage="
+                                  f"{test_config['player']['bot_damage']}, "
+                                  f"bot_bullet_damage="
+                                  f"{test_config['bot']['bullet_damage']}")
+                        st["workload"] = m.get("workload", "light")
+                        st["pattern"] = m.get("pattern", st["pattern"])
+                        st["test_state"] = "running"
+                        st["test_t0"] = time.monotonic()
+                        st.update(e2e=0.0, e2e_raw=0.0, rzy=0.0, want_idr=False,
+                                  game_over=False, score=0, deaths=0,
+                                  return_to_menu=False)
+                        sent.clear()
+                        seq = 0
+                        pending_space = False
+                        last_seq = None
+                        last_tick = None
+                        need_key = True
+                        print(f"[{time.strftime('%X')}] test start: "
+                              f"{st['workload']} / {st['pattern']}")
+                        await ws.send(json.dumps({"t": "start", "mode": "vs_bot",
+                                                  "workload": st["workload"],
+                                                  "seed": int(m.get("seed", 12345)),
+                                                  "config": test_config}))
+                    elif cmd == "pause":
+                        st["test_state"] = "paused"
+                    elif cmd == "resume":
+                        st["test_state"] = "running"
+                    elif cmd == "pattern":
+                        st["pattern"] = m.get("pattern", st["pattern"])
+                    elif cmd == "stop":
+                        st["test_state"] = "finished"
+                        st["return_to_menu"] = True
+                        print(f"[{time.strftime('%X')}] test stopped")
+                        if not st["test_mode"]:
+                            return          # interactive: back to the menu
+                        # WS5: in test mode stay on this socket. Dropping the
+                        # session made Z reconnect a second or two later, and the
+                        # next `cmd: start` could be written into the dying socket
+                        # - which is how the second run of a session timed out with
+                        # "End Z did not start the match".
+                        continue
+                continue
+            src = chr(msg[0])
+            if st["test_mode"] and (st["game_over"]
+                                    or st["test_state"] in ("ready", "finished")):
+                # WS5: between tests, drop frames instead of decoding them. A
+                # saturated client (1080p into a smaller window) otherwise drains
+                # its socket one decode at a time, and the `test start` control
+                # message queued behind the backlog never arrives in time
+                # ("End Z did not start the match").
+                continue
+            if src in ("x", "y"):
+                # H.264: source | keyframe flag | tick | seq | payload
+                codec = "h264"
+                if H264Decoder is None:
+                    continue
+                keyframe = bool(msg[1])
+                tick, s = struct.unpack("!II", msg[2:10])
+                payload = msg[10:]
+                if decoder is None or dec_src != src:
+                    decoder, dec_src, need_key = H264Decoder(), src, True
+                    last_tick = None
+                # The sender may stream every Nth tick (Y: 2, X: 1), and a
+                # stage chain declares 0 = irregular. Only a jump larger than
+                # the declared stride is a dropped frame, not a normal step.
+                step = strides.get(src)
+                if step is None:
+                    step = C.X_STREAM_EVERY if src == "x" else C.Y_STREAM_EVERY
+                jump = (last_tick is not None
+                        and (tick < last_tick
+                             or (step and tick > last_tick + step)))
+                if jump:
+                    if not need_key:
+                        st["want_idr"] = True    # a frame was dropped: ask for an IDR
+                    need_key = True              # do not draw until a clean reference arrives
+                last_tick = tick
+                if C.X_INTRA_REFRESH and src == "x":
+                    # Intra-refresh has no periodic IDR. Keep decoding through
+                    # a gap and let the rolling refresh repair the picture.
+                    need_key = False
+                if need_key and not keyframe:
+                    continue
+                if keyframe:
+                    need_key = False
+                    # With intra-refresh x264 still flags some refresh points as
+                    # keyframes; resetting the decoder there loses the rolling
+                    # reference and freezes half the frames. Only reset for a
+                    # normal GOP stream.
+                    if not (C.X_INTRA_REFRESH and src == "x"):
+                        decoder.reset()
+                t_dec = time.perf_counter()
+                # Decode off the event loop so the 120 Hz input sampler keeps
+                # running while a 720p frame is decoded.
+                frames = await asyncio.to_thread(decoder.decode, payload)
+                decode_ms = (time.perf_counter() - t_dec) * 1000
+                if not frames:
+                    continue
+                pil = frames[-1]
+                img = pygame.image.frombuffer(pil.tobytes(), pil.size, "RGB")
+                src = src.upper()                # overlay/log use X/Y
+            else:
+                # JPEG: source | tick | seq | payload
+                codec = "jpeg"
+                tick, s = struct.unpack("!II", msg[1:9])
+                t_dec = time.perf_counter()
+                img = pygame.image.load(io.BytesIO(msg[9:]), "f.jpg")
+                decode_ms = (time.perf_counter() - t_dec) * 1000
+            first = 1 if s != last_seq else 0
+            last_seq = s
+            st["decode"] = decode_ms
+            target = apply_display(img.get_size())
+            if img.get_size() != target:
+                img = pygame.transform.scale(img, target)
+            paint(img, s, tick, codec, src, decode_ms, first)
+
+        print(f"[{time.strftime('%X')}] receiver: connection closed "
+              f"(test_mode={st['test_mode']}, "
+              f"state={st['test_state']}, game_over={st['game_over']})")
+
     async def idle(text):
         """Keep the window alive (and say why) while Y is unreachable."""
         while running:
@@ -472,10 +490,21 @@ async def main():
             await asyncio.sleep(0.1)
 
     async def session(ws):
-        tasks = [asyncio.create_task(input_loop(ws)), asyncio.create_task(receiver(ws))]
+        tasks = [asyncio.create_task(input_loop(ws), name="input"),
+                 asyncio.create_task(receiver(ws), name="receiver")]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
+                if not t.cancelled() and t.exception() is None:
+                    # A silent early return is what made Z reconnect in a loop
+                    # ("test mode: connected" forever): name the task so the
+                    # console says why a session ended (WS5).
+                    print(f"[{time.strftime('%X')}] session: {t.get_name()} "
+                          f"ended (clean return)")
+                else:
+                    print(f"[{time.strftime('%X')}] session: {t.get_name()} "
+                          f"ended (cancelled={t.cancelled()}, "
+                          f"exc={t.exception()!r})")
                 t.result()                    # re-raise a real error; a clean QUIT just returns
         finally:
             for t in tasks:
