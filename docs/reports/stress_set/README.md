@@ -29,11 +29,49 @@ All Edge 30.20 ms.
 load — and it is still roughly **one sixth of a single crossing** (33.6 vs 100 ms injected + link), so
 the placement conclusion holds at this load. All Edge stays flat (30.2 → 27.6 ms, within noise).
 
+## Attempt 3 — 1080p60 with the client window fixed: **still past the cliff, now measured** (2026-12-01)
+
+Attempt 1 blamed Z's fixed 720p window for part of the 1080p failure. That specific cause is now gone
+(W4a): Z's window follows the stream (`FYP_WIN_SIZE=auto`), every report records
+`environment.z_display`, and this run's reports confirm `{"mode":"auto","size":[1920,1080]}` on a
+1920x1080 panel — a 1:1 window with **no client-side scaling**. Reports:
+`logs/reports/ws5_capacity_1080p.md`, `ws5_stress_edge_1080p.md`, `ws5_stress_cloud_1080p.md`
+(raw reports `20261201-134601`, `20261201-134726`, `20261201-134754`, `20261201-134907`,
+`20261201-134935`).
+
+| row | n | z_fps | z_decode p50 | other | verdict |
+|---|---|---|---|---|---|
+| capacity gate (medium, All Edge, 1080p60) | 1 | 50.4 | **11.65 ms** | y_fps 60, e2e 913 ms | invalid (`z_fps 50 < 57`) |
+| All Edge (heavy, 1080p60) | 2 | **46.7 / 46.1** | 12.6 ms | y_fps 57 / 58, e2e 883 / 1646 ms | invalid (`z_fps 46/47`) |
+| All Cloud (heavy, 1080p60) | 2 | **3.7 / 11.9** | 10.6 / 11.2 | x_fps **4 / 1**, rtt **3684 / 7315 ms** | invalid; path collapse |
+
+**Decomposition of the client ceiling.** With the window at 1:1 the client's per-frame cost is now
+`1/z_fps ≈ 19.8 ms = 11.65 ms decode + ≈8.2 ms present` (a 1920x1080 software blit + flip on the
+laptop). Before W4a the same laptop ran 47–54 fps; it now runs 46–50 fps, so the downscale was real
+but small — **the present path, not the window policy, is what caps 1080p60 on this client**.
+
+**The rest of the cliff is not the client.** All Edge at 1080p60 also has Y producing only 57–58 fps
+(Y render 5.4–5.6 + encode 12.8–14.0 ms/frame), and All Cloud over the real WAN collapses to
+**4 fps with a 3.7 s RTT probe** — TCP backpressure once the 8 Mbps/1080p stream exceeds the uplink,
+which is why X's loop cannot step the game at all. This reproduces attempt 1's `x/y/z 4 fps` exactly.
+
+X's compute ceiling is now quotable in isolation: **render 7.11/7.16 + encode 20.50/20.62 ms per frame
+⇒ ≈36 fps** at 1080p under the heavy workload *before* any network cost, i.e. All Cloud could not hold
+1080p60 even on a perfect link. Table: `comparison_stress_1080p_auto.md` / `.csv`.
+
+**Finding:** 1080p60/8 Mbps is past this testbed's capacity at *every* tier — client present (~50 fps),
+edge encode (~57 fps), cloud render+encode (~36 fps) and the WAN path (4 fps) — so these rows are
+**capacity evidence, not placement measurements**, and they stay out of the headline table. The usable
+stress point remains 720p60. Making 1080p60 a measurement row would need a pipelined client present path
+(decode frame *n+1* while blitting *n*, which would fit 12 ms of decode inside a 16.7 ms frame), a
+faster X and a faster link — all out of scope here and recorded as future work.
+
 ## Caveats
 
 - n=2 for the stress rows (vs 3 in the campaign): the stress set was a probe, not the final dataset.
   Campaign v2 (W7) will use 5.
 - The heavy p90 (884 ms) shows the tail growing faster than the median — consistent with queueing on
   the cloud path, and another reason to quote min/median/max rather than a single number.
-- The `reason: error` abort in attempt 1 is a real defect under overload; it needs Y's console to
-  diagnose (`logs` from the Y window) and should be reproduced deliberately before W7.
+- The `reason: error` abort in attempt 1 no longer reproduces: with the WS5 handshake fixes, both
+  runs of both 1080p plans completed in a single session (`#1 try 1`, `#2 try 1`, no retries), so the
+  abort was the lost-start defect, now fixed and logged in `environment.error` when it does happen.

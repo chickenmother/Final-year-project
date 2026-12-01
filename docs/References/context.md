@@ -142,4 +142,10 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   of a session used to fail — Z dropped its socket on `cmd: stop` and Y's next start was written into
   the dying one. Z now stays connected in test mode; Y holds the stream during the handshake and
   re-sends a start that is not acked in 3 s; the timeout is 20 s. In-band control is a documented
-  limitation.
+  limitation. **Verified 2026-12-01**: four consecutive starts in one session (two 1080p plans × 2
+  repeats, `20261201-134726/134754/134907/134935`), no retries, no `reason: error`.
+- **1080p60 is capacity evidence, not a placement row** (2026-12-01, `docs/reports/stress_set/`): with
+  Z's window at 1:1 (`environment.z_display` = 1920x1080 auto) the client costs
+  `11.65 ms decode + ≈8.2 ms present` ⇒ ~50 fps, Y produces 57–58 fps, X under heavy load needs
+  `7.11 + 20.50 ms/frame` ⇒ ~36 fps before any network cost, and over the real WAN the All Cloud row
+  collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure). 720p60 remains the stress point.
