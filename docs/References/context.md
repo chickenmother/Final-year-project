@@ -149,6 +149,14 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   `11.65 ms decode + ≈8.2 ms present` ⇒ ~50 fps, Y produces 57–58 fps, X under heavy load needs
   `7.11 + 20.50 ms/frame` ⇒ ~36 fps before any network cost, and over the real WAN the All Cloud row
   collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure). 720p60 remains the stress point.
+- **Laptop floor measured** (2026-12-01, `docs/reports/local_floor/`): `tools/local_bench.py` on Z
+  (`pc23-148d`, medium, windowed) = **0.84 ms** p50 / 0.99 p90 at **58.7 tick/s** (`20261201-151554`),
+  slightly faster than the home PC (0.94 / 0.92 ms, 58.9 tick/s). The **ladder** is now complete:
+  **local 0.84 → client_render 9.30 (+8.46) → All Edge 19.70 (+18.86) → All Cloud 178.65 (+177.81)** —
+  the game itself is 0.5 % of the cloud number, the LAN hop + codec ≈19 ms, the WAN leg ≈159 ms.
+  Trap fixed on the way: all three floor runs shared one plan name, so `--aggregate` would have merged
+  two *machines* (and windowed with headless) into a single row; `local_bench` now puts the host and
+  the headless flag in the plan name, and the ladder table is built per-report.
 - **Legacy fallback measured** (2026-12-01, `docs/reports/legacy_fallback/`): 200 ms injected at t=10 s
   for 15 s, thresholds calibrated to the link (200/170 ms). Switch X→Y at **t≈11.6 s**, e2e collapses
   **~250 → ~25 ms** while the RTT is still ~300 ms, recovery Y→X at **t≈28.8 s**, and **X runs at 0 fps**

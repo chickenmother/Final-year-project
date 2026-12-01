@@ -126,8 +126,12 @@ def run(args):
     fill_rates(samples, args.duration)
     pygame.quit()
 
-    plan = TestPlan(name=f"local floor ({args.workload}, {args.size}, "
-                         f"{args.pattern})",
+    # The machine (and mode) belong in the name: two floors from two machines -
+    # or windowed vs headless - must not aggregate into one row, because
+    # compare groups by plan + placement + chain, not by report id.
+    host = os.environ.get("COMPUTERNAME") or "this host"
+    plan = TestPlan(name=f"local floor on {host} ({args.workload}, {args.size}, "
+                         f"{args.pattern}{', headless' if args.headless else ''})",
                     warmup_s=args.warmup, duration_s=args.duration,
                     seed=args.seed, workload=args.workload, mode="auto",
                     video_preset="current", placement="legacy",

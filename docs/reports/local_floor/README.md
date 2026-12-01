@@ -8,40 +8,44 @@ runs, and the same WS3.4.1 "safe player" overlay so the match cannot end early).
 "All Edge is 30 ms", the report can say **"All Edge costs +30 ms over local play; the cloud pattern
 costs +187 ms"** — each network leg's price becomes visible.
 
-## Measured so far
+## Measured
 
 | host | mode | ticks/s | e2e p50 | p90 | report |
 |---|---|---|---|---|---|
-| home PC (`chicken-mother`) | windowed | 58.9 | **0.94 ms** | 1.21 ms | `20261201-112721` |
+| home PC (`chicken-mother`) | windowed | 58.9 | 0.94 ms | 1.21 ms | `20261201-112721` |
 | home PC (`chicken-mother`) | headless | 59.0 | 0.92 ms | 1.10 ms | `20261201-112700` |
-| **laptop Z** | windowed | — | **pending** | — | run the command below |
+| **laptop Z** (`pc23-148d`) | windowed | **58.7** | **0.84 ms** | 0.99 ms | `20261201-151554` |
 
 Windowed and headless differ by ~0.02 ms because render (≈0.6 ms) dominates: the local frame is
-`step ≈0.09 ms + render ≈0.60 ms + present ≈0.20 ms`.
+`step ≈0.09 ms + render ≈0.60 ms + present ≈0.20 ms`. **The client laptop's floor is slightly *lower*
+than the home PC's (0.84 vs 0.94 ms)** — so nothing downstream can be blamed on a slow client.
 
-## Three-point comparison (`comparison_floor.md`)
+## The ladder (`comparison_floor.md`, per-report)
 
-Same workload (medium), 720p, seed 12345, `strafe`; the campaign rows are medians of 3 with 100 ms
-injected on X↔Y:
+Same workload (medium), 720p, seed 12345, `strafe`. Campaign v2 rows are medians of 5 with 100 ms
+injected on X↔Y; client-render is the median of 2 on the same link:
 
-| point | what it pays | e2e p50 | vs local |
+| point | what it pays | e2e p50 | over the floor |
 |---|---|---|---|
-| **local on Z** | nothing — the floor | 0.94 ms | — |
-| **All Edge** | the Y→Z hop | 30.90 ms | **+29.96 ms** |
-| **All Cloud** | the Y→Z hop + the X↔Y WAN leg | 188.10 ms | **+187.16 ms** |
+| **local on Z (laptop)** | nothing — the floor | **0.84 ms** | — |
+| Client render (state Y→Z, **no codec**) | one LAN hop + JSON + a 0.7 ms render | **9.30 ms** | **+8.46 ms** |
+| **All Edge** (Y renders + encodes) | the Y→Z hop + encode + decode | **19.70 ms** | **+18.86 ms** |
+| **All Cloud** | the Y→Z hop + the X↔Y WAN leg + codec | **178.65 ms** | **+177.81 ms** |
 
-The gap between All Cloud and All Edge (+157 ms) is the WAN leg; the gap between All Edge and local
-(+30 ms) is the client link. **That decomposition is the point of this baseline.**
+Read the ladder as a price list: **the game itself is 0.5 % of the All Cloud number**; the LAN hop plus
+codec costs ≈19 ms (All Edge); deleting the codec takes 10.4 ms of that back (client render); the WAN
+leg costs the remaining ≈159 ms.
 
-## Run it on the laptop
+## Run it on any machine
 
 ```powershell
-cd C:\Users\User\Work\FYP\Final-year-project
-.\venv\Scripts\python.exe tools\local_bench.py --workload medium --duration 20
+.\venv\Scripts\python.exe tools\local_bench.py --workload medium --duration 20 [--headless]
 ```
-It prints the new report id and writes `logs/reports/<id>/`. Copy that folder back here (or just the
-`<id>.json`) and the row drops into the table above with
-`.\compare.cmd --ids <laptop-id>,20261130-174504,20261130-174721 --baseline local`.
+It prints the report id and writes `logs/reports/<id>/`. **The plan name now includes the host and the
+windowed/headless mode**, so floors from different machines cannot silently aggregate into one row
+(they did before: all three runs shared the name `local floor (medium, 1280x720, strafe)`).
+Copy the folder into `runs/` and rebuild the table with
+`tools\compare_reports.py --ids <ids> --out docs\reports\local_floor\comparison_floor.md`.
 
 ## Caveats
 

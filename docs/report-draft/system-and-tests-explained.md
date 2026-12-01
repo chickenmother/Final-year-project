@@ -258,29 +258,32 @@ everywhere else — All Edge held 46–47 fps, All Cloud collapsed to 4 fps — 
 0.70 → 3.6 ms, the state channel unchanged at ~33–35 MB per run, window 1:1 at 1920×1080). Resolution
 is free exactly where the payload is state rather than pixels.
 
-## 12. The baselines: local floor measured, legacy run pending
+## 12. The baselines: local floor, and the ladder up from it
 
-| point | what it measures | status |
-|---|---|---|
-| **local on Z** | whole game on the client, **zero network legs** — the floor | **measured** on the home PC: **0.94 ms** windowed, 0.92 ms headless (58.9 tick/s); the laptop run is pending (one command, below) |
-| **Client render** | game on the edge, state over one short hop, Z draws it (no codec) | measured: **11.05 ms** (section 11a) |
-| **All Edge** | whole game on Y + the Y→Z hop | measured: **30.2 ms** (campaign link) / **19.55 ms** (matched local pair) |
-| **All Cloud** | whole game on X + the X↔Y leg + the Y→Z hop | measured: **188.1 ms** |
-| **legacy auto** | switch the whole pipeline on RTT thresholds | tool + plan ready (`ws4_3_legacy_auto.json`), run pending an attached Z |
+| point | what it pays | e2e p50 | over the floor |
+|---|---|---|---|
+| **local on Z (laptop)** | nothing — the floor | **0.84 ms** | — |
+| Client render | one LAN hop (state) + 0.7 ms render, **no codec** | **9.30 ms** | **+8.5 ms** |
+| All Edge | the Y→Z hop + encode + decode | **19.70 ms** | **+18.9 ms** |
+| All Cloud | the Y→Z hop + the X↔Y WAN leg + codec | **178.65 ms** | **+177.8 ms** |
+| legacy auto | the whole-pipeline fallback (section 5) | 65.05 ms p50 while switching | — |
 
-The decomposition this gives: **local 0.94 → +30 ms for the client hop (All Edge) → +157 ms more for
-the WAN leg (All Cloud)**. That is the sentence the report needs; previously it could only say
-"All Edge is 30 ms" with no reference point.
+That ladder is the sentence the report needs: **the game itself is 0.5 % of the All Cloud number**;
+the client hop plus codec costs ≈19 ms; deleting the codec recovers 10.4 ms of that; the WAN leg costs
+the remaining ≈159 ms. Previously it could only say "All Edge is 30 ms" with no reference point.
 
-`tools/local_bench.py` measures it: same `Game`, seed, workload, input pattern (shared through
-`common.inputs.pattern_keys`) and render size as the networked runs, with the same WS3.4.1 safe
-overlay, stepping at 60 Hz and recording `step` / `render` / `present` / input→display per tick. On
-the home PC the frame is ≈0.09 + 0.60 + 0.20 ms, which is why windowed and headless agree to 0.02 ms
-and why the floor is so far below every networked number.
+Two floors were measured, and **the client laptop is the faster machine** (0.84 ms windowed, 58.7
+tick/s, `20261201-151554`) against the home PC (0.94 ms windowed / 0.92 ms headless, 58.9 tick/s), so
+no networked number can be blamed on a slow client. `tools/local_bench.py` measures it with the same
+`Game`, seed, workload, input pattern (shared through `common.inputs.pattern_keys`) and render size as
+the networked runs, plus the same WS3.4.1 safe overlay, stepping at 60 Hz and recording
+`step` / `render` / `present` / input→display per tick. The local frame is ≈0.09 + 0.60 + 0.20 ms,
+which is why windowed and headless agree to 0.02 ms.
 
-To get the laptop's floor (the one to quote):
-`.\venv\Scripts\python.exe tools\local_bench.py --workload medium --duration 20`, then copy
-`logs/reports/<id>/` back.
+Archive: `docs/reports/local_floor/` (all three floors, the per-report ladder table, and the caveat
+that a floor is machine-specific — the plan name now carries the host so two machines cannot
+aggregate into one row).
+
 
 
 ## 13. Known limitations (be upfront)

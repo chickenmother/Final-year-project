@@ -1860,5 +1860,21 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Still open: the laptop floor (tools/local_bench.py on Z) - the user runs one command when the
     testbed is idle, so the baseline table quotes the client machine rather than the home PC.
 
+[2026-12-01 | from Y / home PC — laptop floor measured: the ladder is complete]
+  - tools/local_bench.py on the laptop Z (pc23-148d), medium 20 s windowed: 0.84 ms p50 / 0.99 p90 at
+    58.7 tick/s (report 20261201-151554, archived in docs/reports/local_floor/runs/). Slightly FASTER
+    than the home PC (0.94 windowed / 0.92 headless, 58.9 tick/s), so no networked number can be
+    blamed on a slow client.
+  - The ladder (medium, 720p, seed 12345) is now: local 0.84 -> client_render 9.30 (+8.46) ->
+    all_edge 19.70 (+18.86) -> all_cloud 178.65 (+177.81). Price list: the game is 0.5 % of the cloud
+    number; LAN hop + codec ~19 ms; deleting the codec gives back 10.4 ms; the WAN leg costs ~159 ms.
+  - Trap found and fixed: the three floor runs all had the plan name "local floor (medium, 1280x720,
+    strafe)", so compare --aggregate would have merged two different MACHINES (and windowed with
+    headless) into one row. local_bench now names the plan "local floor on <COMPUTERNAME> (...,
+    headless)". The ladder table is built per-report (no aggregation) for the same reason.
+  - docs/reports/local_floor/comparison_floor.md/.csv regenerated over 15 reports (3 floors, 2 client
+    render, 5 all edge, 5 all cloud); README rewritten with the ladder; reports index, context and the
+    report draft section 12 updated.
+
 END OF SYNC
 
