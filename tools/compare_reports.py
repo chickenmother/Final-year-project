@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from common import compare as cmp  # noqa: E402
+from common import graph as graph_mod  # noqa: E402
 from common import report as report_mod  # noqa: E402
 
 
@@ -61,7 +62,12 @@ def main(argv=None):
     parser.add_argument("--aggregate", action="store_true",
                         help="one row per configuration (n/median/min/max) instead "
                              "of one row per run")
+    parser.add_argument("--png", default=None,
+                        help="aggregate figure (bar = median, whisker = min/max); "
+                             "implies --aggregate")
     args = parser.parse_args(argv)
+    if args.png:
+        args.aggregate = True
 
     directory = Path(args.reports)
     if args.ids:
@@ -87,6 +93,11 @@ def main(argv=None):
     paths = cmp.write_outputs(rows, args.out, args.csv)
     for kind, path in paths.items():
         print(f"{kind}: {path}")
+    if args.png:
+        made = graph_mod.bars_png(rows, args.png,
+                                  heading="e2e median per configuration "
+                                          "(whiskers = run min/max)")
+        print(f"png: {made}")
     invalid = [row for row in rows if not row.get("valid")]
     if invalid:
         print(f"invalid rows: {len(invalid)} of {len(rows)}", file=sys.stderr)

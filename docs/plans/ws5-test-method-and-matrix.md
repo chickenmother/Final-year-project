@@ -42,10 +42,10 @@ retry, manifest, validity gates) and three-machine data exists
 campaign reproduces today's numbers with n=3 and a min/max range.
 
 ### W2 — Aggregate figure (2 h)
-- [ ] Bar = median e2e, whiskers = min/max, `n` annotated; second panel for `e2e − n·rtt`.
-- [ ] Rendered by Pillow through `common/graph.py` (no new dependency); saved next to the campaign
+- [x] Bar = median e2e, whiskers = min/max, `n` annotated; second panel for `e2e − n·rtt`.
+- [x] Rendered by Pillow through `common/graph.py` (no new dependency); saved next to the campaign
       (`docs/reports/<campaign>/aggregate.png`), same picture in the panel graph frame.
-- [ ] Tests: bar/whisker geometry, equal values, single configuration.
+- [x] Tests: bar/whisker geometry, equal values, single configuration.
 
 **Acceptance:** one PNG a reader can interpret without the repo.
 
@@ -99,7 +99,7 @@ contrast.
 | # | item | status | evidence |
 |---|---|---|---|
 | W1 | aggregation | **done 2026-12-01** | `--aggregate` reproduces the campaign: 188.10 / 162.00 / 30.20 ms with n=3, spread 7.2 / 0.5 / 12.3 %, all `ok`; 5 tests; archived as `docs/reports/campaign_3machine/comparison_campaign_aggregate.md` |
-| W2 | aggregate figure | todo | |
+| W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
 | W3 | stress set | todo | |
 | W4 | panel Z + fixes | todo | |
 | W5 | client_render (D on Z) | todo | |

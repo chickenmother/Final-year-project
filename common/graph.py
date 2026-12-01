@@ -137,6 +137,98 @@ def scale(samples, width, height, events=None, panels=PANELS,
     return out
 
 
+BAR_COLOURS = {"all_cloud": "#c0392b", "offload_ab": "#2c7fb8",
+               "all_edge": "#16a085", "local": "#7f8c8d",
+               "custom": "#8e44ad", "legacy": "#d35400"}
+BAR_PANELS = ("e2e p50 (ms)", "e2e − legs·rtt (ms)")
+
+
+def _short(label, limit=16):
+    label = str(label or "")
+    return label if len(label) <= limit else label[:limit - 1] + "…"
+
+
+def _legs_of(row):
+    legs = row.get("legs")
+    if legs is not None:
+        return int(legs)
+    chain = row.get("chain") or "—"
+    if chain != "—":
+        return int(row.get("crossings") or 0)
+    return 1 if str(row.get("mode_final") or "").upper() == "X" else 0
+
+
+def _bar_values(row, panel):
+    """Value (and whiskers) for one row in one panel, or ``None``."""
+    e2e = _number(row.get("e2e_p50"))
+    if e2e is None:
+        return None
+    if panel == 0:
+        return {"value": e2e,
+                "low": _number(row.get("e2e_min")) or e2e,
+                "high": _number(row.get("e2e_max")) or e2e}
+    # panel 1: the latency the pipeline owns (e2e minus the legs it pays)
+    legs, rtt = _legs_of(row), _number(row.get("rtt_p50"))
+    if not legs or rtt is None:
+        return None
+    return {"value": round(e2e - legs * rtt, 2), "low": None, "high": None}
+
+
+def bars(rows, width, height, left=64, right=16, top=34, bottom=46, gap=26,
+         panels=BAR_PANELS):
+    """Geometry for the per-configuration chart (bar = median, whisker = min/max).
+
+    Pure numbers, like :func:`scale`: Pillow and the panel draw the same picture.
+    Rows are expected from ``common.compare.aggregate()``.
+    """
+    width, height = max(240, int(width)), max(160, int(height))
+    rows = [row for row in (rows or []) if isinstance(row, dict)]
+    x0, x1 = left, max(left + 10, width - right)
+    count = max(1, len(rows))
+    usable = height - top - bottom - gap * (max(1, len(panels)) - 1)
+    panel_h = max(30.0, usable / max(1, len(panels)))
+    slot = (x1 - x0) / count
+    bar_w = max(6.0, min(48.0, slot * 0.55))
+    out = {"width": width, "height": height, "left": x0, "right": x1,
+           "panels": [], "empty": not rows}
+
+    for index, title in enumerate(panels):
+        ptop = top + index * (panel_h + gap)
+        pbot = ptop + panel_h
+        values = [_bar_values(row, index) for row in rows]
+        peak = max([entry["value"] for entry in values if entry] or [0.0])
+        y_max = _nice_max(peak, 10.0)
+        block = {"title": title, "top": ptop, "bottom": pbot, "y_max": y_max,
+                 "y_ticks": [], "bars": []}
+        for fraction in (0.0, 0.5, 1.0):
+            value = y_max * fraction
+            block["y_ticks"].append(
+                {"value": value, "y": pbot - (pbot - ptop) * fraction,
+                 "label": f"{value:g}"})
+
+        def to_y(value):
+            return pbot - (pbot - ptop) * (float(value) / y_max)
+
+        for row_index, (row, entry) in enumerate(zip(rows, values)):
+            centre = x0 + slot * (row_index + 0.5)
+            item = {"label": _short(row.get("placement")),
+                    "plan": _short(row.get("plan"), 22),
+                    "n": row.get("n") or 1,
+                    "centre": centre, "width": bar_w,
+                    "color": BAR_COLOURS.get(row.get("placement"), "#555555")}
+            if entry is None:
+                item["value"] = None
+            else:
+                item.update(value=entry["value"], y=to_y(entry["value"]),
+                            low=(None if entry["low"] is None
+                                 else to_y(entry["low"])),
+                            high=(None if entry["high"] is None
+                                  else to_y(entry["high"])))
+            block["bars"].append(item)
+        out["panels"].append(block)
+    return out
+
+
 def _font(size):
     """A TrueType font when one is present, else Pillow's bitmap default."""
     for name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf", "Helvetica.ttf"):
@@ -194,6 +286,53 @@ def png(report, path, width=900, height=430):
     for tick in geometry["x_ticks"]:
         draw.text((tick["x"] - 10, geometry["height"] - 16), tick["label"],
                   fill="#666666", font=small)
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    return path
+
+
+def bars_png(rows, path, width=900, height=430, heading=""):
+    """Render the aggregate chart (bar = median, whisker = min/max); returns the path."""
+    geometry = bars(rows, width, height)
+    image = Image.new("RGB", (geometry["width"], geometry["height"]), "#ffffff")
+    draw = ImageDraw.Draw(image)
+    font, small, tiny = _font(12), _font(9), _font(8)
+    if heading:
+        draw.text((geometry["left"], 2), heading, fill="#333333", font=small)
+    if geometry["empty"]:
+        draw.text((geometry["left"], geometry["height"] / 2),
+                  "no aggregated rows", fill="#888888", font=font)
+
+    for block in geometry["panels"]:
+        for tick in block["y_ticks"]:
+            draw.line([(geometry["left"], tick["y"]),
+                       (geometry["right"], tick["y"])], fill="#e4e4e4")
+            draw.text((4, tick["y"] - 6), tick["label"], fill="#666666",
+                      font=small)
+        draw.text((geometry["left"], block["top"] - 14), block["title"],
+                  fill="#222222", font=small)
+        for bar in block["bars"]:
+            if bar.get("value") is None:
+                draw.text((bar["centre"] - 9, block["bottom"] - 10), "n/a",
+                          fill="#999999", font=tiny)
+                continue
+            left = bar["centre"] - bar["width"] / 2
+            right = bar["centre"] + bar["width"] / 2
+            draw.rectangle([left, bar["y"], right, block["bottom"]],
+                           fill=bar["color"], outline="#333333")
+            if bar.get("high") is not None and bar.get("low") is not None:
+                draw.line([(bar["centre"], bar["low"]),
+                           (bar["centre"], bar["high"])], fill="#222222")
+                for y in (bar["low"], bar["high"]):
+                    draw.line([(bar["centre"] - 5, y), (bar["centre"] + 5, y)],
+                              fill="#222222")
+            draw.text((left, bar["y"] - 11), f"{bar['value']:.1f}",
+                      fill="#222222", font=tiny)
+            label = bar["label"] + (f" (n={bar['n']})" if bar["n"] > 1 else "")
+            draw.text((bar["centre"] - 18, block["bottom"] + 2), label,
+                      fill="#333333", font=tiny)
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

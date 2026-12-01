@@ -1619,5 +1619,19 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Next: W2 (aggregate figure: bar = median, whiskers = min/max, second panel for e2e-n*rtt,
     Pillow via common/graph.py).
 
+[2026-12-01 | from Y / home PC — WS5 W2 (aggregate figure)]
+  - common/graph.py grew bars()/bars_png() in the same style as scale()/png(): pure geometry
+    (bar = median e2e, whisker = run min/max, second panel = e2e - legs*rtt where All Edge/local are
+    "n/a" because they pay no X<->Y leg) rendered by Pillow, so requirements stay untouched and the
+    picture is identical wherever it is drawn.
+  - compare.cmd gained --png (implies --aggregate). Campaign figure:
+    docs/reports/campaign_3machine/comparison_campaign_aggregate.png - 188.1 (whiskers 186.3-199.8),
+    162.0 (161.6-162.4), 30.2 (27.2-30.9) with n=3 labels, lower panel 23.3 / 18.8 / n/a.
+  - Tests: 251 (5 new graph bars: ordering/scaling, whiskers straddling the bar, pipeline panel
+    values incl. the All-Edge n/a case, empty/missing values, PNG written). Gate: py_compile, 251
+    tests, check_plans 30/30, selftest hash unchanged.
+  - Next: W3 stress set (heavy + 1080p60, 6-8 Mbps): capacity gate at 1080p, local floor, All Edge,
+    All Cloud, 1-2 repeats; expect some rows to fail a gate and that is reported as a finding.
+
 END OF SYNC
 

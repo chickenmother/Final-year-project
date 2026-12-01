@@ -23,7 +23,10 @@ the validity gates**. Raw reports for all nine runs are in `runs/<id>/` (json + 
 ## Result (median of 3 repeats)
 
 The aggregated view is the primary one (`comparison_campaign_aggregate.md`, produced with
-`--aggregate`): one line per configuration with n, median, min–max and spread.
+`--aggregate`): one line per configuration with n, median, min–max and spread. The figure
+(`comparison_campaign_aggregate.png`, `--png`) draws the same numbers: bar = median, whiskers = run
+min/max, lower panel = the pipeline share (`e2e − legs·rtt`, blank for All Edge because it pays no
+X↔Y leg).
 
 | pattern | n | e2e p50 (median) | min–max | spread | Δ vs All Cloud | e2e − rtt | p90 | valid |
 |---|---|---|---|---|---|---|---|---|
