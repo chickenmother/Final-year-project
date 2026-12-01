@@ -1843,5 +1843,22 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     dataset; campaign_3machine/ stays as v1.
   - Tests: 273 green, 38/38 plans.
 
+[2026-12-01 | from Y / home PC — three follow-ups: legacy baseline figure, and 1080p is free without a codec]
+  - LEGACY FALLBACK FIGURE (docs/reports/legacy_fallback/): ws4_3_legacy_auto.json run twice.
+    With the SHIPPED defaults (HIGH 80 / LOW 50) on this link (baseline ~100 ms) Y switched to edge
+    BEFORE the test started and never came back - the row looks fine but is not a cloud measurement.
+    Calibrated to the link (HIGH 200 / LOW 170 = baseline +35/+15): delay 200 ms at t=10 s for 15 s ->
+    switch X->Y at t=11.6 s (rtt 231), e2e collapses ~250 -> ~25 ms while the RTT is still ~300,
+    recovery Y->X at t=28.8 s (rtt 76), X at 0 fps throughout the fallback. e2e p50 65.05 / p90 103.32,
+    Z 60 fps. That figure is the "all-or-nothing granularity" argument for the whole project.
+  - 1080p60 IS POSSIBLE - in the one configuration with no codec. client_render at 1920x1080, medium,
+    2 repeats: 12.50 ms median (10.80-14.20, spread 27 %), z_fps 60.0, ticks 60.01, z_render 3.6-3.9 ms,
+    state channel unchanged (~33-35 MB/run), z_display 1920x1080 auto (1:1). vs the 720p60 row (11.05)
+    that is +1.45 ms and NO frames lost. So the stress-set conclusion is now precise: it is the CODEC,
+    not the resolution, this testbed cannot afford - and the only row that could serve a 1080p display
+    is the one that ships state instead of pixels.
+  - Still open: the laptop floor (tools/local_bench.py on Z) - the user runs one command when the
+    testbed is idle, so the baseline table quotes the client machine rather than the home PC.
+
 END OF SYNC
 

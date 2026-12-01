@@ -59,12 +59,20 @@ X's compute ceiling is now quotable in isolation: **render 7.11/7.16 + encode 20
 ⇒ ≈36 fps** at 1080p under the heavy workload *before* any network cost, i.e. All Cloud could not hold
 1080p60 even on a perfect link. Table: `comparison_stress_1080p_auto.md` / `.csv`.
 
-**Finding:** 1080p60/8 Mbps is past this testbed's capacity at *every* tier — client present (~50 fps),
-edge encode (~57 fps), cloud render+encode (~36 fps) and the WAN path (4 fps) — so these rows are
-**capacity evidence, not placement measurements**, and they stay out of the headline table. The usable
-stress point remains 720p60. Making 1080p60 a measurement row would need a pipelined client present path
-(decode frame *n+1* while blitting *n*, which would fit 12 ms of decode inside a 16.7 ms frame), a
-faster X and a faster link — all out of scope here and recorded as future work.
+**Finding:** 1080p60/8 Mbps is past this testbed's capacity at *every* tier with a codec in the path —
+client present (~50 fps), edge encode (~57 fps), cloud render+encode (~36 fps) and the WAN path
+(4 fps) — so these rows are **capacity evidence, not placement measurements**, and they stay out of the
+headline table. The usable stress point remains 720p60. Making 1080p60 a measurement row would need a
+pipelined client present path (decode frame *n+1* while blitting *n*, which would fit 12 ms of decode
+inside a 16.7 ms frame), a faster X and a faster link — all out of scope here and recorded as future
+work.
+
+**Update (same day): one configuration *does* do 1080p60 — the codec-free one.** `client_render`
+(D+E on End Z, no encoder anywhere) holds **60.0 fps at 1920×1080 for 12.50 ms** (10.80–14.20, n=2,
+`z_fps` 60.0, `z_render` 3.6 ms), i.e. +1.45 ms over the 720p60 row and **no frames lost** — because the
+wire payload is game state, which does not care about resolution. See
+`docs/reports/client_render/README.md` (addendum). The capacity finding above stands for every
+pixel-streaming configuration; it is the *codec*, not the resolution, that this testbed cannot afford.
 
 ## Caveats
 

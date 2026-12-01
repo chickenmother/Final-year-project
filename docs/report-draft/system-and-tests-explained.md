@@ -77,6 +77,24 @@ It is the coarse, binary version of exactly the question this project asks:
 It also has a measurement flaw worth naming: the RTT it reacts to includes **X's own processing**, so
 a busy X looks "far away" and the fallback can fire even when the network is fine.
 
+**Measured** (`docs/reports/legacy_fallback/`, three machines, medium, 720p60, 200 ms injected at
+t=10 s for 15 s, thresholds calibrated to the link at 200/170 ms):
+
+![legacy switch and recovery](../../docs/reports/legacy_fallback/legacy_switch_recovery.png)
+
+| | value |
+|---|---|
+| switch X → Y | **t ≈ 11.6 s**, ~1.4–2 s after the delay was applied |
+| latency before / after the switch | ~120–250 ms → **~20–30 ms** (while the RTT is still ~300 ms) |
+| recovery Y → X | **t ≈ 28.8 s**, ~3.8 s after the delay cleared |
+| X during fallback | **0 fps** — the whole cloud pipeline is idle |
+
+The figure is the argument for this project in one picture: the fallback *does* recover the edge
+latency, but only by moving everything, leaving X idle, and it cannot express anything in between.
+Run with the **shipped defaults** (80/50 ms) on a link whose baseline is ~100 ms, Y switched to edge
+*before the test started* and never returned — which is why every legacy run must record `mode_final`
+and calibrate `FYP_HIGH_MS`/`FYP_LOW_MS` first.
+
 **Methodological point:** placement runs **pin** the mode to the pattern's render tier, so the legacy
 switch cannot fire in the middle of a placement measurement and corrupt it. That is why the campaign
 rows stayed clean while the link drifted to 175 ms.
@@ -232,6 +250,13 @@ authoritative state (a browser/phone thin client could not do this), and the tru
 client can read and modify the state it renders. It is the fastest placement measured here, and the
 clearest illustration that the codec (≈10 ms of the 15 ms pipeline) is worth more than a network leg
 when the leg is short.
+
+**And it is the only configuration that does 1080p60.** The stress set found 1080p60 impossible
+everywhere else — All Edge held 46–47 fps, All Cloud collapsed to 4 fps — both blocked by codec work
+(Z decode 12.6 ms, X encode 20.5 ms). With no codec in the path, going from 720p60 to **1080p60** cost
+**+1.45 ms** and **no frames at all** (11.05 → 12.50 ms, `z_fps` 60.0, 60.01 tick/s, `z_render`
+0.70 → 3.6 ms, the state channel unchanged at ~33–35 MB per run, window 1:1 at 1920×1080). Resolution
+is free exactly where the payload is state rather than pixels.
 
 ## 12. The baselines: local floor measured, legacy run pending
 

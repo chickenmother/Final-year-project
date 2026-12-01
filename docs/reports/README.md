@@ -19,6 +19,7 @@ where a WAN is involved, at commit `5a34642` (WS3.5 + WS2.3.1). Game workload **
 | `campaign_3machine/` | campaign v1: same machines, 3 repeats, three patterns (no client render) | the v1 numbers; superseded by `campaign_v2/` |
 | **`client_render/`** | **render on the client** (D+E on Z, no encoder anywhere) against a matched All Edge: 19.55 → **11.05 ms**, 60 tick/s, 537 KB/s of state | the **fourth placement point** (render on X / Y / Z) and the state-vs-pixels bandwidth trade-off |
 | **`local_floor/`** | the same game on **one machine, no network** (`tools/local_bench.py`) | the **floor**: "All Edge costs +30 ms over local, All Cloud +187 ms" |
+| **`legacy_fallback/`** | the **legacy whole-pipeline fallback** with 200 ms injected for 15 s: switch at t≈11.6 s, recovery at t≈28.8 s, X idle (0 fps) throughout | the **baseline this work improves on**: all-or-nothing granularity, ~2 s to react, ~4 s to return |
 | `comparison_wan_emulated.md` | three presets, one PC, X↔Y delayed a **fixed 100 ms**, 720p60 everywhere | **placement claims** (the Δ column is placement only) |
 | `comparison_chain_100ms.md` | four chains, one PC, same fixed 100 ms, 720p60 | **what a crossing costs** and the flow-control rate |
 | `comparison_chain_wan.md` | three chains on the real link, **no injected delay** (ICMP 31 ms) | the same finding holding on a real network |

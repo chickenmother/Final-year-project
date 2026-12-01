@@ -149,6 +149,16 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   `11.65 ms decode + ≈8.2 ms present` ⇒ ~50 fps, Y produces 57–58 fps, X under heavy load needs
   `7.11 + 20.50 ms/frame` ⇒ ~36 fps before any network cost, and over the real WAN the All Cloud row
   collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure). 720p60 remains the stress point.
+- **Legacy fallback measured** (2026-12-01, `docs/reports/legacy_fallback/`): 200 ms injected at t=10 s
+  for 15 s, thresholds calibrated to the link (200/170 ms). Switch X→Y at **t≈11.6 s**, e2e collapses
+  **~250 → ~25 ms** while the RTT is still ~300 ms, recovery Y→X at **t≈28.8 s**, and **X runs at 0 fps**
+  throughout the fallback. With the shipped 80/50 ms defaults on this ~100 ms-baseline link, Y switched
+  to edge *before* the test started — so legacy runs must calibrate and record `mode_final`.
+- **1080p60 works in exactly one configuration** (2026-12-01): `client_render` at 1920×1080 (medium,
+  n=2) = **12.50 ms** (10.80–14.20), `z_fps` **60.0**, 60.01 tick/s, `z_render` 3.6 ms, state channel
+  unchanged (~33–35 MB/run), window 1:1. That is **+1.45 ms over 720p60 and no frames lost**, while
+  every pixel-streaming row at 1080p60 is invalid (All Edge 46–47 fps, All Cloud 4 fps). The stress-set
+  conclusion is now precise: it is the **codec**, not the resolution, this testbed cannot afford.
 - **Campaign v2 measured** (2026-12-01, `docs/reports/campaign_v2/`) — the official dataset: three
   machines, 100 ms injected, 720p60, **4 patterns × 5 repeats round-robin, 20/20 runs valid, 0 retries**
   (all in one session — the WS5 handshake work paid off):
