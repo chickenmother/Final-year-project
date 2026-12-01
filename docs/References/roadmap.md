@@ -42,7 +42,7 @@ source of truth for workstreams, schedule and current progress; the dev/feature/
 | **Done** | WS3.5 | Free placement (any A–E chain) | F1 model/plan/panel + F2 chain executor, pixels channel, build guard; 8-run local matrix below | 4 sessions |
 | **Done** | WS4.2 | Comparison report | matched-RTT + real-WAN matrices for presets and chains; chain/tick columns; tables archived in `docs/reports/` | 3 sessions |
 | **Now** | WS4.3 | Docs/archive/final report | merge `dev` → `main`, tag `v0.5-ws3.5`, README/AGENTS/sync consistent, report written | ongoing |
-| **Now** | WS5 | Test method: aggregation, stress set, baselines, client policy | W1 aggregate (`--aggregate`, n/median/spread), W2 aggregate figure (`--png`), W3 stress set, Z floor (`local_bench.py`), W4a client window policy (`FYP_WIN_SIZE=auto/fit/WxH`) + stable start handshake; next W4b present rate, W5 `client_render`, W6 plan library, W7 campaign v2 | ongoing |
+| **Done** | WS5 | Test method: aggregation, stress set, baselines, client policy | W1 aggregate (`--aggregate`, n/median/spread), W2 aggregate figure (`--png`), W3 stress set, Z floor (`local_bench.py`, 0.84 ms on the laptop), W4 panel/window policy (`FYP_WIN_SIZE=auto/fit/WxH`) + stable start handshake, W5 `client_render` (D+E on Z, no codec), W7 campaign v2 (20/20 valid) | done 2026-12-01; **W6** (matrix document + plan index) deferred by decision; the W4 present-rate control was dropped (it saves only the ~8 ms blit and cannot make 1080p60 work) |
 
 Dependencies: WS1.3 is done (report archived) but a repeat is worth doing once the network/RTT is
 recalibrated. WS2.2, WS2.3 and WS3.1–WS3.4 are done: all three placement patterns run with per-task

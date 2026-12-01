@@ -1,9 +1,8 @@
 ﻿# WS5 — Test method, stress set, client-render pattern, matrix
 
-Status: **active** (2026-12-01) — W1, W2, W3, W5 and W7 are done and archived; **W4's present-rate
-control** is still open; **W6 is deferred by decision** (the matrix document and plan index are not
-written). Owner: Y / home PC. Related: `docs/reports/`, `docs/report-draft/`, `tools/run_matrix.py`,
-`common/compare.py`.
+Status: **active** (2026-12-01) — W1, W2, W3, W4, W5 and W7 are done and archived; **W6 is deferred by
+decision** (the matrix document and plan index are not written). Owner: Y / home PC. Related:
+`docs/reports/`, `docs/report-draft/`, `tools/run_matrix.py`, `common/compare.py`.
 
 ## Context
 
@@ -65,8 +64,6 @@ campaign reproduces today's numbers with n=3 and a min/max range.
       scaling) | `fit` (clamp to Z's desktop) | `WxH` (fixed, scales every frame). Runtime
       `{"cmd":"display","mode":…,"size":[…]}` → Y relays → Z applies on its next frame, no restart;
       recorded as `environment.z_display` (Z reports it in every input message).
-- [ ] **Present rate** on Z (the second half of the original row) — still open; needs a client-side
-      frame-skip counter in Z and a `rate` field in the display command.
 - [x] Panel metrics show **`e2e_raw`** beside the EMA, plus a **Z attached/absent** indicator and the
       window Z is actually displaying.
 - [x] Quiet the `X link down` spam (print on state change only).
@@ -141,7 +138,7 @@ as a one-line history note).
 | W1 | aggregation | **done 2026-12-01** | `--aggregate` reproduces the campaign: 188.10 / 162.00 / 30.20 ms with n=3, spread 7.2 / 0.5 / 12.3 %, all `ok`; 5 tests; archived as `docs/reports/campaign_3machine/comparison_campaign_aggregate.md` |
 | W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
 | W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needed W4 (Z display) before 1080p was measurable. **Resolved later the same day**: W4a removed the client downscale (`z_display` 1:1) and `client_render` at 1920x1080 holds 60 fps for 12.50 ms, so 1080p is measurable without a codec - see the 1080p addendum in `docs/reports/client_render/`. Archived: `docs/reports/stress_set/` |
-| W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
+| W4 | panel Z + fixes | **done 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption; 12 tests. The present-rate half of the original row was **dropped by decision**: capping the present rate saves only the ~8 ms blit, it cannot make 1080p60 work, and `client_render` removes the decode as well | |
 | W5 | client_render (D on Z) | **done 2026-12-01** — matched vs All Edge (medium, 720p60, same link, n=2, both `ok`): **11.05 vs 19.55 ms (−8.50 ms, −43 %)**, 60.0 tick/s, 0 backwards/0 timeouts, state 9 KB/tick ≈ 537 KB/s, `z_render` 0.70 ms, no encode/decode at all. Archived: `docs/reports/client_render/` | |
 | W6 | plans + matrix | **deferred 2026-12-01 (decision)**: the matrix document, the 39-plan index and the cost table are not written; only the README campaign table was switched to v2. Recorded here so the gap is visible: the axis W6 wanted to document (Z's location — every run had Z on the LAN, `rtt_zy` 3–13 ms) is still unstated | |
 | W7 | campaign v2 | **done 2026-12-01**: 20/20 runs valid, **0 retries**, one session. All Cloud **178.65** · Offload A/B **156.80** (−12.2 %) · All Edge **19.70** (−89.0 %) · Client render **9.30 ms** (−94.8 %); `e2e − n·rtt` 16.85 / 14.80 / — / 6.00 ms; spread 3.3 / 3.5 / 21.3 / 36.6 %. Archived: `docs/reports/campaign_v2/` | |
