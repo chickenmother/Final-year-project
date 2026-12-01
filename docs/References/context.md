@@ -31,7 +31,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   + a full-width `chain (WS3.5)` line, report `crossings`/`stream_tier`/`pixels_format`/
   `channels`/`stalls`/`encode_fps`/`stage_p50` (present on preset runs too, as 0/empty), and
   build stamps (`Y_BUILD`/`X_BUILD`) with a `chain_warning` when an old X accepts a custom table
-  without confirming chain support. 231 tests; `tools/check_plans.py` loads all 29 plans.
+  without confirming chain support. 241 tests; `tools/check_plans.py` loads all 30 plans.
 - WS2.3 per-tier video shipped (resolution/fps axis): each tier keeps the settings in force in
   `x_video`/`y_video` and every render site, the pixels header, the encoder rebuild and the stream
   gating read them, so a swap cannot leave the encoder and the frames disagreeing (an A2 preset
@@ -121,3 +121,42 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   more repeats per cell if the link stays as noisy as it was (p90 684 ms/1.7 s on the X rows).
   WS1.4 adaptive bitrate stays out of scope.
   Roadmap/schedule: `docs/References/roadmap.md`.
+
+## WS5 test method (in progress, 2026-12-01)
+
+- **W1 aggregation** (`common/compare.aggregate`, `compare.cmd --aggregate`): repeated cells are
+  combined from the per-run p50s (n, median, min–max, spread) and a cell is valid only if every
+  repeat is valid; the campaign reproduces 188.10 / 162.00 / 30.20 ms at n=3.
+- **W2 figure** (`common/graph.bars`/`bars_png`, `compare.cmd --png`): the aggregate table as a PNG,
+  archived with the campaign.
+- **W3 stress set**: heavy + 720p60 is the usable stress point (All Cloud 199.40 ms, pipeline share
+  23.30 → 33.60 ms = +44 %, All Edge 27.57 ms). heavy + 1080p60 saturated the testbed.
+- **Z floor**: `tools/local_bench.py` (0.94 ms windowed on the home PC) gives the 3-point table
+  0.94 → All Edge 30.9 → All Cloud 188.1, i.e. the game itself is ~1 % of the measured latency.
+- **Client window policy** (W4a): the 1080p rows were invalid because Z's window was fixed at 720p and
+  re-scaled every frame in Python (~8–10 ms on top of ~12 ms decode). `FYP_WIN_SIZE` is now a policy:
+  `auto` (default; window follows the stream, no scaling) / `fit` (clamp to Z's desktop) / `WxH`
+  (fixed, scales every frame), changeable at runtime with `{"cmd":"display",…}` and recorded as
+  `environment.z_display`. The remaining half of that cliff is X (heavy+1080p encode ≈ 20.3 ms/frame).
+- **Session handshake** (stabilised): start/stop share Z's frame socket, so the report's second test
+  of a session used to fail — Z dropped its socket on `cmd: stop` and Y's next start was written into
+  the dying one. Z now stays connected in test mode; Y holds the stream during the handshake and
+  re-sends a start that is not acked in 3 s; the timeout is 20 s. In-band control is a documented
+  limitation. **Verified 2026-12-01**: four consecutive starts in one session (two 1080p plans × 2
+  repeats, `20261201-134726/134754/134907/134935`), no retries, no `reason: error`.
+- **1080p60 is capacity evidence, not a placement row** (2026-12-01, `docs/reports/stress_set/`): with
+  Z's window at 1:1 (`environment.z_display` = 1920x1080 auto) the client costs
+  `11.65 ms decode + ≈8.2 ms present` ⇒ ~50 fps, Y produces 57–58 fps, X under heavy load needs
+  `7.11 + 20.50 ms/frame` ⇒ ~36 fps before any network cost, and over the real WAN the All Cloud row
+  collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure). 720p60 remains the stress point.
+- **W5 `client_render` shipped and measured** (2026-12-01): `placement: "client_render"` puts **D and E
+  on End Z**, so no encoder exists in the path — Y ships `{"t":"state",…}` (~9 KB/tick) and Z restores
+  the snapshot into its own `Game` and draws it. Model: only D/E may sit on Z and E-on-Z implies D-on-Z
+  (`CLIENT_TIER`/`CLIENT_STAGES`); `resolve_chain` gives one state crossing, `stream_tier "Z"`, no pixel
+  channel. Report carries `render_tier`/`stream_tier`/`encode_skipped`/`z_render` plus the state channel
+  bytes; `compare` and the aggregate figure price `e2e − n·rtt` with the **Z↔Y** probe for those rows.
+  Y drops X's pixels and tells X that A–E are not its own, so an older X still idles cleanly.
+  **Result (matched, medium 720p60, same link, n=2, both valid): client_render 11.05 ms vs All Edge
+  19.55 ms (−8.50 ms, −43 %), 60.0 tick/s, 0 backwards/0 timeouts, `z_render` 0.70 ms, state
+  537 KB/s.** The fourth placement point (render on X / Y / Z) plus the state-vs-pixels trade-off
+  (bandwidth + the client holds authoritative state). Archived: `docs/reports/client_render/`.

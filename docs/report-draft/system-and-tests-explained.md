@@ -1,0 +1,294 @@
+# How the system and the tests work
+
+Briefing for discussion with the instructor. Written to be read without the codebase: plain
+language first, numbers second, and the decisions still open at the end. Every number here is
+traceable to a report folder listed in §15.
+
+## 1. The question
+
+Cloud gaming splits one game frame across a network. The usual argument is "put the heavy work in
+the cloud", but the work is **ordered** — input must be processed before the scene can be rendered,
+and rendered before it can be encoded. Every stage moved to the far machine inserts a network round
+trip *into the middle of the frame*, and that cost is usually far larger than the compute saved.
+
+This project builds a three-tier game plus a measurement harness to answer, quantitatively: **which
+stage of a frame should run on which tier, and what does each choice cost in latency, throughput
+and bandwidth?**
+
+## 2. The three machines
+
+| tier | role | machine used |
+|---|---|---|
+| **X — Cloud** | authoritative simulation, high-quality renderer, H.264 encoder | lab PC, reached over Tailscale (direct, ~32–38 ms TCP connect) |
+| **Y — Edge** | router/proxy, fallback renderer, test runner, dashboard | home PC |
+| **Z — Client** | display, input sampling, decode | laptop (~2 ms from Y) |
+
+The important detail is that **Z is a separate machine from Y** — the intended deployment, where the
+edge sits next to the user. Every configuration therefore pays a Y→Z hop; only the cloud patterns
+pay the X↔Y hop as well.
+
+## 3. How one frame is decomposed
+
+The game runs a deterministic 60 Hz tick, split into named tasks:
+
+- **A** input + movement/physics + damage detection (builds a "pending damage" queue)
+- **B** bot AI + bullets (adds to that queue)
+- **C** applies the damage: score, deaths, waves, pruning (consumes the queue)
+- **D** render the frame
+- **E** encode it (H.264, target bitrate + keyframe interval)
+- **L** leaderboard write (SQLite, always on X) · **U** leaderboard screen (always on Z)
+
+A **placement pattern** says which tier runs each of A–E.
+
+## 4. The placement configurations
+
+| pattern | A,B,C | D,E | Frame path |
+|---|---|---|---|
+| **All Cloud** | X | X | input → X → frame → Y → Z (one WAN round trip) |
+| **Offload A/B** | A,B on Y, C on X | X | input → Y → X (state upload) → frame → Y → Z (one WAN round trip + upload) |
+| **All Edge** | Y | Y | input → Y → frame → Z (**no WAN at all**) |
+| **Client render** | Y | **Z** | input → Y → **state** → Z (no WAN, and **no encoder at all**) |
+| **custom chains** | any split | any split | one network leg per boundary crossed |
+
+Free placement allows any of the 32 A–E assignments (L is pinned to X, U is local to Z), so the
+harness can price each individual split. *Client render* is the extreme end of that axis: rendering is
+moved to the consumer, which removes the codec from the path entirely (section 11a).
+
+## 5. The legacy whole-pipeline fallback (the baseline this work improves on)
+
+Before task placement existed, the system could only move the *entire* pipeline. Y sat as a proxy:
+X ran A–E while the link was healthy, and if the X↔Y round trip stayed above **80 ms** for **3
+consecutive probes** (probes are 200 ms apart, so ≈0.6 s), Y took over **all five stages** itself
+and streamed from there (`EDGE Y`). It returned to the cloud only after the RTT had been **below
+50 ms for 3 s** (hysteresis, so it does not flap). `mode` is per plan: `auto` (this behaviour),
+`cloud` (pin X), `edge` (pin Y).
+
+It is the coarse, binary version of exactly the question this project asks:
+
+| | legacy whole-pipeline | task placement (this work) |
+|---|---|---|
+| unit of movement | the entire A–E pipeline | any single stage, or any chain |
+| trigger | RTT crosses 80/50 ms, 0.6 s up / 3 s down | a plan (or a measurement), per pattern |
+| what it can express | "cloud" or "edge" | "keep D and E on X, move A and B", "render here, encode there" |
+| cost model | none — it just switches | measured per stage, per crossing |
+| effect on the expensive tier | X goes **idle** in edge mode (wasted) | X stays busy with what it is good at |
+| recovery | 3 s of good RTT, and the cloud state is stale (X steps lock-step on forwarded input) → visible rewind | none needed; no state to reconcile |
+
+It also has a measurement flaw worth naming: the RTT it reacts to includes **X's own processing**, so
+a busy X looks "far away" and the fallback can fire even when the network is fine.
+
+**Methodological point:** placement runs **pin** the mode to the pattern's render tier, so the legacy
+switch cannot fire in the middle of a placement measurement and corrupt it. That is why the campaign
+rows stayed clean while the link drifted to 175 ms.
+
+**Missing control:** no bundled plan uses `placement: legacy`, so the baseline has no recent measured
+run under the current harness. A one-minute plan (`ws4_3_legacy_auto.json`: legacy + auto, delay
+0 → 200 ms at t=10 s for 15 s → 0) would produce the canonical figure — e2e ≈ 200+ ms on cloud, a
+step down to ~20–30 ms within ~0.6 s of the delay, then a step back ~3 s after it clears — showing
+both the value and the coarseness of the legacy approach.
+
+## 6. The measurement harness
+
+A **test plan** is a small JSON file: workload (light/medium/heavy), duration, warm-up, input
+pattern, seed, placement (or an explicit per-task table), optional video settings, and a **timeline
+of events** (inject X ms of delay from second *n* to *m*, pause, switch mode/input).
+
+Middle Y owns each run:
+
+1. applies the plan (placement, video) and broadcasts `start` to X and Z;
+2. steps the game at 60 Hz, routing each tick's tasks per the placement;
+3. applies timeline events at their timestamps (e.g. raise the X↔Y delay to 100 ms);
+4. samples **5 Hz** for the whole window;
+5. writes a report folder: `<id>.json`, `<id>.csv`, `<id>.png`.
+
+The report holds the plan, the environment (builds, the placement and video actually applied, the
+crossings, the upload volume), the event log, the samples, and a summary of **p50/p90/p99/max** per
+metric.
+
+**Delay injection:** the X↔Y leg can be delayed by a fixed amount (one-way = injected/2). This is a
+*model* of a WAN — deterministic and repeatable, but with no packet loss or jitter. It applies only
+to X↔Y; the Y↔Z hop is the real local link.
+
+## 7. What "latency" means here
+
+| metric | definition |
+|---|---|
+| **e2e** (headline) | from the timestamp of an input at Z to the *first displayed frame* produced from it. Measured entirely on Z, so no clock sync is involved. |
+| **e2e_raw** | the true per-frame value; the number the dashboard shows is a smoothed (EMA) version, which is why the report stores both |
+| **rtt** | X↔Y probe every 200 ms (includes X's own processing — a busy X inflates it) |
+| **rtt_zy** | Z↔Y probe, carried on the 120 Hz input messages (so it is quantised to ~8 ms) |
+| **ticks/s** | how many game ticks were actually executed per second |
+| **stage p50s** | per-task compute cost, recorded on the tier that ran it (sim, hit, render, encode, net) |
+
+## 8. Flow control — the constraint that shapes the chain results
+
+In the named patterns the pipeline is *pipelined*: the next tick can start before the previous frame
+has been displayed, so all three run at 60 tick/s regardless of network delay.
+
+For **custom chains**, the harness allows **one tick in flight**. Without it, a returning state from X
+could overwrite a newer state on Y and the game clock would literally go backwards — it did, in 207
+of 882 samples, before this was added. The consequence, accepted and documented: **a chain runs at
+1/(round trip) ticks per second** — at 100 ms RTT, ≈8.6 tick/s for one crossing and ≈4.6 for two.
+Chain rows must therefore be compared *per tick*, never on per-run totals.
+
+Batching several ticks per crossing would "fix" the rate but change the game: damage is queued in
+A/B and consumed in C, so running A/B × N then C × N discards N−1 ticks of damage. That option was
+explicitly rejected.
+
+## 9. What was run for the official dataset
+
+1. **Capacity gate first** — can the client laptop actually decode 60 fps? (All Edge, 720p, 20 s).
+   Result: **60 fps sustained**, so the whole matrix was fixed at **720p60 on both encoders**.
+2. **Campaign** — X↔Y delayed a fixed **100 ms** so all patterns share one network condition; medium
+   workload; 5 s warm-up + 60 s window; **3 repeats per pattern, run round-robin** so any drift in
+   the link lands on every pattern.
+3. **Validity gates** (automatic) — a row is rejected if it has no samples, a zero RTT, any backwards
+   tick, any stall, or a client frame rate below 57 fps (chains are judged against their own tick
+   rate instead). All nine runs passed.
+
+## 10. The result
+
+Medians of 3 repeats (three physical machines, 100 ms injected, 720p60):
+
+| pattern | RTT | **e2e** | e2e − RTT | vs All Cloud | p90 | upload |
+|---|---|---|---|---|---|---|
+| All Cloud | 164.8 ms | **188.1 ms** | 24.7 ms | — | 265.9 ms | — |
+| Offload A/B | 143.2 ms | 162.0 ms | 19.2 ms | −26.1 ms (−13.9%) | 684.3 ms | 525–534 KB/s |
+| All Edge | 135.1 ms | **30.2 ms** | — | **−157.9 ms (−83.9%)** | 47.7 ms | — |
+
+1. **`e2e ≈ (number of WAN legs) × RTT + pipeline`**, with the pipeline share stable at 13–26 ms in
+   every run. Placement buys or removes *network legs*; it does not change the per-tick compute.
+2. **All Edge wins in every repeat** (−157.2 / −160.9 / −157.9 ms, ±1.2%) and its tail stays at
+   42–50 ms while the cloud paths' tails reach 0.7 s and 1.7 s on that link.
+3. **All Edge costs 30 ms, not zero**, because the client is a separate machine: the edge tier pays
+   the Y→Z hop (~20–30 ms) instead of the WAN. That is the intended deployment and must be stated
+   exactly that way.
+
+## 11. The second half of the story: chains
+
+With the game split freely, each boundary crossed costs one round trip. These four rows are from the
+**single PC** with 100 ms injected, which isolates the crossing count as the only variable:
+
+| chain | crossings | e2e p50 | tick rate |
+|---|---|---|---|
+| A–E on Y | 0 | 15.5 ms | 60.0 /s |
+| A,B→X · C,D,E→Y | 1 | 118.8 ms | 8.6 /s |
+| A–D→X · E→Y (pixels) | 1 | 121.9 ms | **1.9 /s (44 gate expiries)** |
+| A→X · B→Y · C,D,E→X | 2 | 223.7 ms | 4.6 /s |
+
+The same shape was then checked on the real link (X on the lab PC, Y and Z on one PC, no injected
+delay): 15.9 / 53.8 / 88.4 ms for 0 / 1 / 2 crossings at 60 / 20.4 / 11.9 tick/s — **+34.7 ms per
+crossing** against a 31 ms ICMP round trip. The "render here, encode there" split is the pathological
+case: one 720p frame (~88 KB) per tick cannot feed the pipeline over a WAN, so it degrades to ~2 fps
+even though its *latency* looks fine. Compute is cheap (render ≈2.6 ms, encode ≈3.3 ms against
+~100 ms per crossing), which is why placement is a **throughput/compute** tool, not a latency tool.
+
+Note for the report: the chain evidence is single-PC at 100 ms plus one two-machine field run — a
+third-machine (Z on the laptop) chain matrix is *not* measured yet, unlike the preset campaign.
+
+## 11a. Rendering on the client: deleting the codec
+
+The extreme split is to move **D (render) and E (present) onto the client**: A/B/C run on the edge, Y
+ships the authoritative game state (≈9 KB of JSON per tick) and Z draws it. **No encoder and no decoder
+exist anywhere in the path** — the only per-tick cost is JSON serialise/parse plus a snapshot restore.
+
+Measured on the three machines on one link, matched to All Edge (medium workload, 720p60, 5+60 s,
+2 repeats each, no injected delay, all four runs valid):
+
+| pattern | wire payload per tick | encode | decode | **e2e p50** | spread | p90 | tick/s |
+|---|---|---|---|---|---|---|---|
+| All Edge | H.264 720p60, 30–110 KB | Y ≈5 ms | Z 5.1 ms | **19.55 ms** | 5.6 % | 23.30 ms | — |
+| **Client render** | JSON state, ≈9 KB | — | — | **11.05 ms** | 4.5 % | 12.73 ms | **60.0** |
+
+**−8.50 ms (−43 %)**, and the chain holds the full 60 tick/s with 0 backwards steps and 0 gate
+timeouts because nothing is returned to the sender (one leg, no round trip). The trade-off is real and
+must be stated: **537 KB/s flows *to* the client**, the client must own the game code and hold the
+authoritative state (a browser/phone thin client could not do this), and the trust model inverts — the
+client can read and modify the state it renders. It is the fastest placement measured here, and the
+clearest illustration that the codec (≈10 ms of the 15 ms pipeline) is worth more than a network leg
+when the leg is short.
+
+## 12. The baselines: local floor measured, legacy run pending
+
+| point | what it measures | status |
+|---|---|---|
+| **local on Z** | whole game on the client, **zero network legs** — the floor | **measured** on the home PC: **0.94 ms** windowed, 0.92 ms headless (58.9 tick/s); the laptop run is pending (one command, below) |
+| **Client render** | game on the edge, state over one short hop, Z draws it (no codec) | measured: **11.05 ms** (section 11a) |
+| **All Edge** | whole game on Y + the Y→Z hop | measured: **30.2 ms** (campaign link) / **19.55 ms** (matched local pair) |
+| **All Cloud** | whole game on X + the X↔Y leg + the Y→Z hop | measured: **188.1 ms** |
+| **legacy auto** | switch the whole pipeline on RTT thresholds | tool + plan ready (`ws4_3_legacy_auto.json`), run pending an attached Z |
+
+The decomposition this gives: **local 0.94 → +30 ms for the client hop (All Edge) → +157 ms more for
+the WAN leg (All Cloud)**. That is the sentence the report needs; previously it could only say
+"All Edge is 30 ms" with no reference point.
+
+`tools/local_bench.py` measures it: same `Game`, seed, workload, input pattern (shared through
+`common.inputs.pattern_keys`) and render size as the networked runs, with the same WS3.4.1 safe
+overlay, stepping at 60 Hz and recording `step` / `render` / `present` / input→display per tick. On
+the home PC the frame is ≈0.09 + 0.60 + 0.20 ms, which is why windowed and headless agree to 0.02 ms
+and why the floor is so far below every networked number.
+
+To get the laptop's floor (the one to quote):
+`.\venv\Scripts\python.exe tools\local_bench.py --workload medium --duration 20`, then copy
+`logs/reports/<id>/` back.
+
+
+## 13. Known limitations (be upfront)
+
+- **TCP transport**: head-of-line blocking and keyframe bursts explain the 0.7–1.7 s tails on the
+  cloud paths.
+- **The injected delay is a model**: no loss, no jitter; the real link's RTT drifted from 33 to
+  175 ms during the session (which is why repeats are round-robin and the spread is quoted).
+- **`rtt` includes X's own queueing**, and the cloud patterns keep X busy while All Edge leaves it
+  idle — so RTT is comparable *within* a pattern, not across patterns.
+- **One session, one link state**; one Z client; a single game instance per Y.
+- **Coverage**: the headline is medium workload at 720p60; light/heavy and other video settings are
+  measured but are not part of the headline table.
+- **The legacy fallback's granularity is its own limitation**: 0.6 s to react, 3 s to recover, and a
+  stale cloud state on switch-back (visible rewind). It cannot do anything in between "all cloud"
+  and "all edge".
+- **The client's own work is part of the measured latency, and it is configurable.** The first 1080p60
+  stress runs failed the `z_fps` gate for a reason that had nothing to do with placement: Z's window
+  was fixed at 720p, so every 1080p frame was re-scaled in Python on the client's main loop (~8–10 ms
+  on top of ~12 ms decode). The window now follows the stream by default (`FYP_WIN_SIZE=auto`, i.e.
+  1:1, no scaling) with `fit` (clamp to the client's desktop) and a fixed size kept only for
+  deliberate "limited client" experiments; the policy in force is recorded in every report
+  (`environment.z_display`). Any 1080p number must be read with that policy in mind, and the residual
+  1080p ceiling is the **cloud encoder** (~20.3 ms/frame under heavy load ⇒ ≈49 fps), not the network.
+- **Control is in-band.** A test's start/stop and the client's input share Z's video socket, so a
+  saturated client delays control messages too; the start handshake therefore holds the stream and
+  re-sends an unacknowledged start.
+
+## 14. Decisions worth settling with the instructor
+
+1. **Is the injected-delay model acceptable as the WAN representation**, or should the headline table
+   be a real-WAN one with matched RTT (delay added on top of the link so all rows share one total)?
+2. **Three repeats and a median with spread — enough**, or are confidence intervals wanted?
+3. **All Edge framing**: agree that "edge beside the viewer" is the deployment, so the Y→Z hop
+   belongs in the budget (30 ms) and the 19 ms single-PC number must not be quoted for it.
+4. **Should the D/E pixel split be reported as a negative result** (a genuine finding) or moved to
+   limitations?
+5. **Video setting to freeze** for the final matrix: today's 720p60 (client capacity confirmed), or
+   720p30 for a lighter, more typical mobile target?
+6. **Baselines**: the local floor exists now (home PC 0.94 ms; laptop run pending) and the legacy
+   auto run is queued. Confirm both belong in the report body (recommended) rather than an appendix.
+7. **Scope check**: adaptive bitrate (congestion-responsive encoding) is explicitly out of scope —
+   confirm that is acceptable.
+8. **Evidence format**: which archived tables/figures belong in the report body versus an appendix.
+
+## 15. Where it all lives / how to reproduce
+
+- `docs/reports/campaign_3machine/` — the official dataset: session README, comparison table + CSV,
+  session manifest (build `dea569c`, hosts, link probe, all nine report ids) and the nine raw reports
+  (JSON/CSV/PNG).
+- `docs/reports/` — the earlier single-PC and two-machine matrices (matched 100 ms, real WAN, chains,
+  video axis) with the same layout.
+- `README.md` (WS3.5 / WS4.2 / WS4.3 sections) — design, cost model, and every measured table with
+  its report ids.
+- Reproduce the campaign:
+  `tools/run_matrix.py --repeat 3 --x-host 100.110.89.20 --plan tools\plans\ws4_2_wan_100ms_*.json --require-valid`
+- Verification: **231 unit tests**, all **29** bundled plans validated by `tools/check_plans.py`, and
+  a determinism self-test whose hash (`30f043…`) is identical on X and Y.
+
+
+

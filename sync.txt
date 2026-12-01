@@ -1,8 +1,8 @@
 ﻿SYNC LOG — shared notes between Cloud X / Middle Y / End Z
 File created : 2026-11-03 12:32 +09:00   (from Y)
-Last updated : 2026-11-30 (from Y / home PC)
+Last updated : 2026-12-01 (from Y / home PC)
 Repo   : https://github.com/chickenmother/Final-year-project.git
-Branch : dev == main @ v0.5-ws3.5 (feature/ws3.5-free-placement fast-forwarded, then released)
+Branch : dev (WS5 test-method work; last tag v0.6-campaign)
 HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matrices, RTT probe,
          WS2.3.1 per-tier resolution/fps; preset + chain tables archived in docs/reports/
          (lab X at cda0f52 (WS1.2) until it pulls; it has the WS3.5/WS2.3.1 code pending a pull)
@@ -1537,6 +1537,288 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     the measured table; roadmap/context updated.
   - Tag v0.6-campaign (data + docs only, no code change since dea569c). Gate re-run: 231 tests,
     check_plans 29/29, selftest unchanged.
+
+[2026-11-30 | from Y / home PC — briefing document for the instructor meeting]
+  - Wrote docs/report-draft/system-and-tests-explained.md (~2.7k words, 15 sections) plus a
+    docs/report-draft/README.md index. Purpose: explain how the three-tier system and the harness
+    work to someone who has not seen the code, and list the decisions still open, before the report
+    chapters are written. Numbers are only the measured ones (each traceable to docs/reports/).
+  - Contents: the question; the three machines (and that Z is genuinely separate); the A-E/L/U task
+    split; the four placement configurations; the LEGACY whole-pipeline fallback (80/50 ms
+    thresholds, 3 bad probes to switch, 3 s to recover, X idle while in edge mode, stale-state
+    rewind on switch-back) with a table contrasting it against task placement, plus the note that
+    placement runs pin the mode so the fallback cannot corrupt a measurement; the harness (plan,
+    timeline events, 5 Hz samples, report folder); what each latency metric means (e2e_raw vs the
+    EMA, rtt, rtt_zy at 120 Hz granularity, ticks/s, stage p50s); flow control (one tick in flight ->
+    1/round trip, and why batching was rejected); the campaign protocol (capacity gate, 100 ms
+    injected, 3 repeats round-robin, validity gates); the result table; the chain ladder (with the
+    correction that those rows are SINGLE-PC, and the field run is two-machine - a three-machine
+    chain matrix is not measured yet); the two missing baselines (local-on-Z floor and legacy auto)
+    with cost estimates; limitations; 8 decisions for the instructor; and how to reproduce.
+  - Two findings from writing it down: (1) no bundled plan uses placement=legacy, so the baseline
+    has no recent measured row - proposed ws4_3_legacy_auto.json (1 min run, delay 0 -> 200 ms for
+    15 s) to produce the switch/recovery figure; (2) a local-on-Z control does not exist and would
+    turn "All Edge is 30 ms" into "All Edge costs +X over local play" - tools/local_bench.py, ~1-2 h,
+    to be approved by the instructor first.
+  - Open question to the instructor (already in the doc): whether the injected-delay model is
+    acceptable as the WAN representation, 3 repeats vs confidence intervals, the All Edge framing
+    (Y->Z hop belongs in the budget), whether the D/E pixel split is a result or a limitation, and
+    which video setting to freeze.
+  - Docs only; no code touched. 231 tests / check_plans 29/29 unchanged. dev only (no tag, no merge).
+
+[2026-12-01 | from Y / home PC — local floor built, legacy baseline queued]
+  - tools/local_bench.py + common/inputs.py: the local-on-Z floor. Same Game, seed, workload, input
+    pattern and render size as the networked runs, with the same WS3.4.1 safe overlay, stepping at
+    60 Hz and recording step/render/present plus input->display per tick; writes an ordinary report
+    folder with environment.placement = "local" so compare_reports prints it in the same table.
+  - Refactors made to avoid duplication (both small, behaviour unchanged): pattern_keys moved from
+    z_client.py to common/inputs.py (the bench must see byte-identical input), and SAFE_TEST_CONFIG
+    moved from y_gateway.py to game/settings.py (Y imports it) so the bench applies exactly the same
+    overlay. selftest hash unchanged (30f043...).
+  - Three bugs found by actually running it: (1) without hires_timer() the loop capped at ~48 tick/s
+    on Windows sleep granularity; (2) the first version had no safe overlay, so the player died at
+    ~3 s and the tick counter froze (fixed: game_over also ends the run cleanly); (3) fill_rates
+    divided the absolute tick by the window, reporting 72/s for a 60 Hz loop (fixed: use the first
+    and last sample).
+  - Measured (home PC): windowed 0.94 ms p50 / 1.21 p90 at 58.9 tick/s (report 20261201-112721);
+    headless 0.92 / 1.10 at 59.0 (20261201-112700). Frame = 0.09 step + 0.60 render + 0.20 present.
+    Three-point table (baseline local): local 0.94 -> All Edge 30.90 (+29.96) -> All Cloud 188.10
+    (+187.16). So +30 ms is the client hop and +157 ms more is the WAN leg. Archived under
+    docs/reports/local_floor/ (README + table + csv + both report folders).
+  - compare.py: placement "local" is exempt from the rtt-0 gate (no network by definition; the fps
+    gate still applies), local sorts last, and a percentage is suppressed when the baseline is below
+    1 ms (+19910% was noise - absolute ms only).
+  - Legacy baseline: tools/plans/ws4_3_legacy_auto.json (placement legacy, mode auto, 5+40 s, delay
+    0 -> 200 ms at t=10 s for 15 s, 720p60 both encoders) is validated (30/30 plans) and ready, but
+    the run needs End Z attached - Y is up here (ws://192.168.0.180:8000) and Z is currently not
+    connected, so the run is queued.
+  - Tests: 241 (tests/test_inputs.py 5, tests/test_localbench.py 3, compare local-validity and
+    sub-ms-percentage cases). Gate: py_compile, 241 tests, selftest hash unchanged, check_plans 30/30.
+
+[2026-12-01 | from Y / home PC — WS5 plan + W1 (aggregation)]
+  - Wrote docs/plans/ws5-test-method-and-matrix.md: the agreed order (W1 aggregation -> W2 aggregate
+    figure -> W3 stress set -> W4 panel Z + fixes -> W5 client_render (D on Z) -> W6 plans/matrix ->
+    W7 campaign v2), with acceptance criteria, effort, a progress table and the risk answers the user
+    gave (1080p60 failing a gate is a result; client_render may slip to future work; the third Z
+    location will be a hotspot/another household; the matrix is discussed later).
+  - W1 DONE: common/compare.py grew aggregate() (group by plan+placement+chain, aggregate the PER-RUN
+    p50s - never pooled samples - into median/min/max/spread, plus n, report ids, a validity AND
+    across repeats so one rtt-0 run cannot be averaged away), aggregate_markdown() (one line per
+    configuration: n, median, min-max, spread, delta, e2e-n*rtt, p90, verdict) and
+    compare(aggregate_runs=True) which deliberately bypasses pick() (that keeps only the newest
+    report per placement, which would have collapsed the repeats before aggregation - the bug the
+    tests caught first).
+  - New: compare.cmd --aggregate. On the campaign's nine reports it reproduces the hand-computed
+    medians exactly: all_cloud 188.10 ms (186.30-199.80, 7.2%), offload_ab 162.00 (161.60-162.40,
+    0.5%), all_edge 30.20 (27.20-30.90, 12.3%), all rows ok, n=3 with the report ids listed.
+    Archived as docs/reports/campaign_3machine/comparison_campaign_aggregate.md (+ .csv); the campaign
+    README now leads with the aggregated table and keeps the per-run one for inspection.
+  - Tests: 246 (5 new in AggregateTests: median/min/max/spread, grouping by plan not just placement,
+    single-run degenerate case, validity AND across repeats, aggregate layout + delta of medians).
+    Gate: py_compile, 246 tests, selftest hash unchanged, check_plans 30/30.
+  - Next: W2 (aggregate figure: bar = median, whiskers = min/max, second panel for e2e-n*rtt,
+    Pillow via common/graph.py).
+
+[2026-12-01 | from Y / home PC — WS5 W2 (aggregate figure)]
+  - common/graph.py grew bars()/bars_png() in the same style as scale()/png(): pure geometry
+    (bar = median e2e, whisker = run min/max, second panel = e2e - legs*rtt where All Edge/local are
+    "n/a" because they pay no X<->Y leg) rendered by Pillow, so requirements stay untouched and the
+    picture is identical wherever it is drawn.
+  - compare.cmd gained --png (implies --aggregate). Campaign figure:
+    docs/reports/campaign_3machine/comparison_campaign_aggregate.png - 188.1 (whiskers 186.3-199.8),
+    162.0 (161.6-162.4), 30.2 (27.2-30.9) with n=3 labels, lower panel 23.3 / 18.8 / n/a.
+  - Tests: 251 (5 new graph bars: ordering/scaling, whiskers straddling the bar, pipeline panel
+    values incl. the All-Edge n/a case, empty/missing values, PNG written). Gate: py_compile, 251
+    tests, check_plans 30/30, selftest hash unchanged.
+  - Next: W3 stress set (heavy + 1080p60, 6-8 Mbps): capacity gate at 1080p, local floor, All Edge,
+    All Cloud, 1-2 repeats; expect some rows to fail a gate and that is reported as a finding.
+
+[2026-12-01 | from Y / home PC — WS5 W3 (stress set): 1080p60 hits the cliff, heavy+720p60 is the usable point]
+  - Ran the stress set on the live three-machine stack (Y up, Z attached, X lab linked at 34 ms rtt).
+    First attempt: heavy + 1080p60 @ 8 Mbps - NOT measurable:
+      * capacity gate (medium, All Edge, 1080p60): e2e p50 1408 ms, z_fps 47, and e2e is already
+        818 ms at t=0.38 s -> a per-frame cost, not a backlog. Cause: Z's window is still 1280x720, so
+        every 1080p frame is software-downscaled by pygame.transform.scale. 1080p needs W4 (Z display
+        size) before it can be measured at all.
+      * All Cloud (heavy, 1080p60): e2e p50 4964 ms, x/y/z 4 fps, x_encode 20.3 ms, rtt p50 3806 ms -
+        X cannot encode 1080p60 in real time while stepping the heavy sim (20.3 ms/frame ~ 49 fps
+        ceiling), the socket drowns and the ping queues behind frames.
+      * All Edge (heavy, 1080p60): aborted at 8.1 s with reason=error and 0 samples - a real defect
+        under overload, NOT published as data. Needs Y's console to diagnose before W7.
+  - Second attempt: heavy + 720p60 (4 Mbps, same 100 ms injected) - usable, both rows valid:
+      all_cloud  199.40 ms (185.40-213.40, spread 14.0%), pipeline share e2e-rtt 33.60 ms, p90 884.62
+      all_edge    27.57 ms (27.20-27.95, spread 2.7%), p90 30.73
+    Versus the medium campaign (188.10 with share 23.30; 30.20): heavy load grows the PIPELINE SHARE
+    by 10.3 ms (+44%) while the legs are unchanged - compute becomes visible under load and is still
+    ~1/6 of one crossing, so the placement conclusion holds. All Edge flat within noise.
+  - Archived docs/reports/stress_set/ (README with both attempts and the finding, tables + figures +
+    the eight report folders). Plan updated: W3 done (partial), with the 1080p caveat pointing at W4.
+  - run_matrix gained --aggregate/--png so a campaign writes the aggregated table and the figure in
+    one command (used for both attempts). Plans 35/35 validated; 251 tests still green.
+
+[2026-12-01 | from Y / home PC — WS5 fix: "End Z did not start the match" on saturated 1080p runs]
+  - User pasted Y's console from the stress session. The two aborted runs (12:31:24 and 12:32:31,
+    All Edge heavy 1080p60) both show the same shape:
+      test start -> "X video applied [1920,1080]" -> "X tasks: L" -> (no "game start (edge only)")
+      -> 8 s later "test error: End Z did not start the match"
+    Every heavy 720p60 run and the medium 1080p60 capacity runs started fine. So the trigger is a
+    1080p60 run whose client is already behind (z_fps 47, e2e ~1.4 s): Z's ack for `cmd: start` shares
+    its socket with the frame stream, so the control message sits behind the backlog and Y times out.
+    That is head-of-line blocking through the CONTROL channel, not just between frames.
+  - Fix (y_gateway.py):
+      * new `stream_hold` flag + `set_stream_hold()`; Y stops broadcasting its own frames while a
+        test-start handshake is outstanding (gated in both the preset Y path and stream_frame), so the
+        start command cannot be queued behind frames.
+      * released on Z's ack (on_game_start), on finish() and in fail(), so a failed start can never
+        leave the stream latched off.
+      * start timeout 8 s -> 20 s with a message that names the cause ("is the client still draining a
+        stream backlog?"), because a saturated client can legitimately need seconds.
+  - Verified: py_compile clean, 251 tests green. Live reproduction (re-run the failing plan on a fresh
+    Y and confirm "Y stream: held (start handshake)" then "game start (edge only)" and no error) is
+    pending a Y restart - the running Y (PID 16632) predates the fix.
+  - Lesson recorded for the write-up: the control channel is not out-of-band, so a saturated client
+    delays test control as well as frames. Worth a line in the limitations section.
+
+[2026-12-01 | from Y / home PC — WS5 follow-up: the start handshake needed a client-side fix too]
+  - Re-ran the failing case (All Edge heavy 1080p60, 2 repeats) on a Y with the stream_hold fix:
+    run 1 completed (86 samples, reason=duration, e2e p50 1781.65 ms), run 2 still failed
+    (reason=error, 0 samples, duration 20.2 s = it waited the whole new timeout). So holding new
+    frames is not enough: the backlog already in Z's socket must be drained, and Z was draining it by
+    DECODING each 1080p frame (~21 ms incl. the 720p downscale), so the `cmd: start` behind it needed
+    tens of seconds.
+  - Fix (z_client.py): while test mode is idle ("ready"/"finished"), Z now drops frame messages
+    without decoding, so a backlog drains at socket speed and the control message behind it arrives.
+    Only two states are affected; "running" and "paused" still decode normally.
+  - Also fixed a reporting flaw the repro exposed: an aborted repeat has no e2e value, so an aggregate
+    of 2 runs was printing n=2 with min=max (spread 0.0 %) as if both had measured. aggregate() now
+    records `values_n` and the table prints e.g. "2 (1 valued)", and annotate() no longer overwrites
+    the aggregate's verdict (so a failing repeat keeps the row invalid).
+  - Tests: 252 (new: aborted repeat is not counted as a value; annotate keeps aggregate reasons).
+    py_compile clean.
+  - Next: Z must restart to pick up the client change; then re-run the 2x 1080p All Edge repro and
+    confirm both runs complete. After that, 1080p still needs W4 (Z window must match the stream size
+    - the 1.78 s is the downscale, not the network).
+
+[2026-12-01 | from Y / home PC — WS5 fix #3: between tests Y rebuilt the backlog]
+  - With Z on the new code, the 2x repro still failed on run 2 (20.2 s, reason=error) while run 1
+    improved (e2e 1781 -> 953 ms, z_fps 47 -> 53.6). Reason: after a test finishes Y returns to normal
+    edge play and streams 1080p at 60 fps, so during the 3 s gap ~180 frames arrive at a client that
+    decodes/downscales at ~21 ms - the backlog GROWS while idle, so the next `cmd: start` never gets
+    through (and a longer --gap would make it worse, not better).
+  - Fix (y_gateway.py): new stream_allowed() gates both Y frame sites. It holds when the start
+    handshake is outstanding (stream_hold) OR when the test runner is in starting/paused/finished/error;
+    "idle" (no test has run yet) still streams normally, so ordinary play and the dashboard are
+    unaffected. Z keeps the last frame between tests, which is also what an operator wants.
+  - Still to do for 1080p: W4 (Z window must match the stream size). Even with the handshake fixed, a
+    1080p stream into a 720p window costs ~21 ms/frame on the client and cannot hold 60 fps - that is
+    why the row stays invalid (z_fps 53.6 < 57) and why e2e is ~1 s.
+  - Tests: 252 green, py_compile clean. Needs one more Y restart to take effect (Z already updated).
+
+[2026-12-01 | from Y / home PC — WS5 fix #4: why the second test of a session failed]
+  - With the error text recorded (environment.error), the 2x repro stopped being a guess: run 2 still
+    timed out at 20 s with "End Z did not start the match (no ack in 20 s)" while run 1 was fine.
+    Root cause: on `cmd: stop` Z RETURNED from its receiver, ended the session and reconnected a
+    second or two later, so Y's next `cmd: start` was written into that dying socket and silently lost.
+    The first run always worked because the socket was the session's original one.
+  - Fix (z_client.py): in test mode Z now STAYS on the socket after a stop (it marks itself finished
+    and drops frames while idle); interactive mode still returns to the menu. Fix (y_gateway.py): Y
+    re-sends start_payload once if no ack arrives within 3 s (`test: re-sent start`), so a genuinely
+    lost message costs 3 s instead of the full 20 s timeout.
+  - Also a finding for the report's limitations: the start ack shares Z's frame socket, so control
+    messages are head-of-line blocked behind video. Out-of-band control is future work.
+  - Tests: 252 green. Both Y and Z changed -> both need a restart.
+
+[2026-12-01 | from Y / home PC — WS5 W4a: the client window follows the stream (auto/fit/fixed)]
+  - The 1080p rows were invalid for a client-side reason, not a network one: Z's window was fixed at
+    720p, so EVERY 1080p frame was re-scaled in Python on the client's main loop (~8-10 ms on top of
+    ~12 ms decode). e2e ~1 s and z_fps 47-54 were the downscale, not the placement.
+  - Fix (common/display.py, new; z_client.py): FYP_WIN_SIZE now accepts a policy, not just a size.
+      auto  (default) = the window takes the stream's size, so nothing is ever scaled (1:1);
+      fit            = clamp to Z's desktop keeping the aspect (a small real client);
+      WxH or fixed   = one fixed window, frames scaled every frame (the old behaviour, kept because
+                       "a 720p client watching 1080p" is a legitimate capability experiment).
+    The policy is applied on the first frame of each new size (one set_mode, not per frame) and can be
+    changed at runtime: {"cmd":"display","mode":"auto|fit|fixed","size":[w,h]} -> Y relays to Z. Z
+    reports the applied window in every input message, so it lands in reports as environment.z_display.
+  - Panel (tools/test_panel.py): new Z row (mode + size + Apply Z) beside the X/Y video rows, plus
+    metrics for e2e RAW (beside the EMA), Z attached/absent, and the applied Z window.
+  - Also: WAN-free rows (a chain with 0 crossings, e.g. edge-only) are now exempt from the `rtt 0`
+    validity gate - they never cross the link they were being failed for. A row with unknown chain
+    info is still gated.
+  - Also: `X link down` now prints once per outage instead of once per reconnect attempt.
+  - Also: z_client.py is importable now (its asyncio.run is behind __name__ == "__main__"); the pure
+    window policy lives in common/display.py so it is testable without pygame.
+  - Tests: 264 green (+12: window policies, config parsing, display command/label, the rtt gate).
+  - Expect this to remove HALF of the 1080p cliff. The other half is X: heavy+1080p encodes at
+    ~20.3 ms/frame (X encode ceiling ~49 fps), so All Cloud 1080p may stay invalid for a genuine
+    cloud-compute reason - that is a result, not a harness bug.
+
+[2026-12-01 | from Y / home PC — WS5: the handshake is VERIFIED, and 1080p60 is capacity-only]
+  - Restarted Y + Z on 289ace7 (panel too). Z's panel is 1920x1080, so `auto` gives an exact 1:1
+    window: every report below carries environment.z_display = {"mode":"auto","size":[1920,1080]}.
+  - Handshake, 2 runs in ONE session, twice over: All Edge 1080p60 -> `#1 try 1` (20261201-134726) and
+    `#2 try 1` (20261201-134754); All Cloud 1080p60 -> 20261201-134907 and -134935. FOUR consecutive
+    starts, zero retries, zero `reason: error`. The "second test of a session" defect is closed.
+  - Client cost decomposed now that nothing is scaled: 1/z_fps ~ 19.8 ms = 11.65 ms decode + ~8.2 ms
+    present (1920x1080 software blit+flip). So the downscale W4a removed was real but small (47-54 ->
+    46-50 fps); the PRESENT path is what caps 1080p60 on this laptop, not the window policy.
+  - Where 1080p60 dies, per tier: client present ~50 fps | Y encode+render 57-58 fps | X at heavy
+    1080p render 7.11 + encode 20.50 ms/frame = ~36 fps even on a perfect link | over the real WAN the
+    All Cloud path collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure; reproduces W3's 4 fps).
+  - Conclusion (archived): 1080p60/8 Mbps rows are CAPACITY evidence, not placement rows; 720p60 stays
+    the stress point and the headline dataset is unaffected. Archived: docs/reports/stress_set/
+    (attempt 3 section, comparison_stress_1080p_auto.md/.csv, capacity_1080p_auto.md, 5 raw runs).
+  - Future work noted: a pipelined client present path (decode n+1 while blitting n) would fit 12 ms of
+    decode in a 16.7 ms frame and might lift the client to 60 fps at 1080p.
+
+[2026-12-01 | from Y / home PC — WS5 W5: client_render (D and E on End Z, no encoder anywhere)]
+  - New pattern placement=client_render: A,B,C on the edge, D (render) AND E (present) on Z, L on X.
+    Z now draws the game itself, so the wire carries JSON STATE (~7-8 KB/tick) instead of encoded
+    pixels (30-110 KB/frame) - the fourth comparable point (render on X / Y / Z) and the
+    state-vs-pixels contrast in one pattern.
+  - Model: common/placement gains CLIENT_TIER/CLIENT_STAGES - only D and E may sit on Z, E-on-Z
+    requires D-on-Z, L stays pinned. resolve_chain gives exactly one crossing (C on Y -> D on Z,
+    kind=state), stream_tier="Z", pixel_channel=False.
+  - Y: forward_chain() ends the chain at Z (P.client_state_message, state-channel counters, flow gate
+    released on send, so the chain runs at the full 60 tick/s with no round trip). Y stops streaming
+    (stream_allowed) and drops X's pixels; X is told A-E are not its own (all-Y table) so it idles
+    with only L and an older X cannot choke on a "Z" owner.
+  - Z: lazily builds a Game (only in this pattern), restore(snapshot) + render_surface(size) and blits
+    it; a shared paint() gives state and video frames identical latency/overlay/log handling.
+    y_video.size is the render size. Z reports `render` ms in its uplink.
+  - Report: render_tier, stream_tier, encode_skipped (no pixel format, no encode rate), state bytes,
+    z_render per sample. compare: e2e - n.rtt is priced with the Z<->Y probe for such rows and the
+    rtt 0 gate checks whichever RTT the row's single leg actually uses (render_tier, with the chain
+    label "A,B,C->Y . D,E->Z" as the fallback for older reports).
+  - Panel: client_render in the placement combo / Apply placement (rebuilds the chain live), chain line
+    says "D/E/U on Z ... (no encoder: Z draws the state)", new "Z render ms" metric.
+  - Tests: 271 green (Z-tier rules, state round trip, no-encoder report shape, Z<->Y leg pricing,
+    Y's A/B/C slice). Plan: tools/plans/ws5_client_render.json (medium 5+60 s, 720p60).
+  - NEEDS: a Z restart (its `state` handler is new) - Y is already running it. No X change needed.
+
+[2026-12-01 | from Y / home PC — WS5 W5 MEASURED: render on the client is the fastest placement]
+  - Matched pair on the same link, medium, 720p60, 5+60 s, n=2 each, all four runs valid and all four
+    `try 1` in one session (the session fix held):
+      all_edge       (H.264 pixels) 19.55 ms  (19.00-20.10, spread 5.6 %) p90 23.30
+      client_render  (JSON state)   11.05 ms  (10.80-11.30, spread 4.5 %) p90 12.73
+    => -8.50 ms (-43 %) for rendering on Z instead of streaming pixels from Y.
+  - Why: the pattern deletes ~10 ms of codec work (Y encode ~5 ms + Z decode 5.1 ms) and adds ~1.5 ms
+    of JSON serialise/parse + snapshot restore. Z's render is 0.70 ms. No round trip => the chain runs
+    at 60.0 tick/s with 0 backwards steps and 0 gate timeouts, and the state channel is 9 KB/tick
+    (3,910 msgs / 35.0 MB) = ~537 KB/s with 0 stalls.
+  - Trade-off for the report (not a free lunch): 537 KB/s TO the client, the client must own the game
+    code and hold the authoritative state (so a thin browser/phone client could not do it), and the
+    trust model inverts (the client can inspect/modify the state). State the caveat: rtt_zy is
+    load-dependent (2.7-4.4 ms idle vs 12.8-14.1 ms while Z decodes), so the pair is compared on e2e
+    plus per-tier costs, not on the residual.
+  - Bug found while making the figure: the aggregate chart priced every row with the X<->Y probe, so a
+    client_render row got e2e - 33.2 = -22 ms and Pillow raised "y1 must be >= y0" (no PNG at all).
+    Now common/graph uses the same Z<->Y pricing rule as compare, skips non-positive shares ("n/a"
+    instead of a zero bar) and clamps the bar inside its panel. +2 tests.
+  - Archived: docs/reports/client_render/ (README with the finding + trade-off, client_vs_edge.md/.csv/
+    .png, both aggregate tables, 4 raw runs). Plans: ws5_client_render.json,
+    ws5_client_render_all_edge.json.
+  - Tests: 273 green, 37/37 plans.
 
 END OF SYNC
 

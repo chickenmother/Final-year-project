@@ -32,6 +32,7 @@ if str(ROOT) not in sys.path:
 
 from common import campaign as camp          # noqa: E402
 from common import compare as cmp            # noqa: E402
+from common import graph as graph_mod        # noqa: E402
 from common import report as report_mod      # noqa: E402
 
 
@@ -103,6 +104,10 @@ def main(argv=None):
     parser.add_argument("--min-z-fps", type=float, default=cmp.MIN_Z_FPS)
     parser.add_argument("--require-valid", action="store_true",
                         help="exit 3 if any comparison row is invalid")
+    parser.add_argument("--aggregate", action="store_true",
+                        help="one table row per configuration (n/median/min/max)")
+    parser.add_argument("--png", default=None,
+                        help="aggregate figure path (implies --aggregate)")
     parser.add_argument("--out", default=None, help="markdown table path")
     parser.add_argument("--csv", default=None, help="CSV table path")
     parser.add_argument("--manifest", default=None,
@@ -110,6 +115,8 @@ def main(argv=None):
     parser.add_argument("--no-probe", action="store_true",
                         help="skip the TCP link probe")
     args = parser.parse_args(argv)
+    if args.png:
+        args.aggregate = True
 
     if not args.plan:
         parser.error("at least one --plan is required")
@@ -137,15 +144,18 @@ def main(argv=None):
     if ids:
         reports = [report_mod.load(ROOT / "logs" / "reports", rid)
                    for rid in ids]
-        rows = cmp.annotate(
-            cmp.add_deltas([cmp.summarise(report) for report in reports],
-                           baseline=args.baseline),
-            min_z_fps=args.min_z_fps)
+        rows = cmp.compare(reports, baseline=args.baseline,
+                           min_z_fps=args.min_z_fps,
+                           aggregate_runs=args.aggregate)
         print("")
         print(cmp.markdown(rows))
 
     out = args.out or str(ROOT / "logs" / "reports" / "comparison_campaign.md")
     paths = cmp.write_outputs(rows, out, args.csv) if rows else {}
+    if args.png and rows:
+        paths["png"] = str(graph_mod.bars_png(
+            rows, args.png, heading="e2e median per configuration "
+                                    "(whiskers = run min/max)"))
     manifest_path = args.manifest or str(Path(out).with_suffix(".manifest.json"))
     link = ({} if args.no_probe or not args.x_host
             else link_probe(args.x_host, args.x_port))

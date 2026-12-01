@@ -270,6 +270,9 @@ def metrics(state):
         "rtt": fmt(state.get("rtt")),
         "delay": fmt(state.get("delay_ms")),
         "e2e": fmt(state.get("e2e")),
+        "e2e_raw": fmt(state.get("e2e_raw")),
+        "z": "attached" if state.get("z_connected") else "absent",
+        "z_display": display_label(state.get("z_display")),
         "rtt_zy": fmt(state.get("rtt_zy")),
         "x_fps": fmt(state.get("x_fps"), 1),
         "y_fps": fmt(state.get("y_fps"), 1),
@@ -288,6 +291,7 @@ def metrics(state):
         "task_encode": task_line(state.get("task_stats"), "encode"),
         "offload": offload_line(state.get("offload")),
         "z_decode": fmt(z_stats.get("decode"), 1),
+        "z_render": fmt(z_stats.get("render"), 1),
     }
 
 
@@ -397,6 +401,36 @@ def video_command(target, size=None, fps=None):
         payload["stream_every"] = stream_every(int(fps))
     return payload
 
+
+
+DISPLAY_MODES = ("auto", "fit", "fixed")
+
+
+def display_label(display):
+    """``1920x1080 auto`` — the window policy Z reports (WS5)."""
+    display = display or {}
+    mode = display.get("mode")
+    if not mode:
+        return "-"
+    size = display.get("size") or []
+    dims = f"{size[0]}x{size[1]}" if len(size) == 2 else "?"
+    return f"{dims} {mode}"
+
+
+def display_command(mode, size=None):
+    """Dashboard ``display`` command: Z's window policy (WS5).
+
+    ``auto`` follows the stream (no client-side scaling), ``fit`` clamps the
+    window to Z's desktop, ``fixed`` keeps ``size`` and scales every frame.
+    """
+    mode = str(mode or "auto").strip().lower()
+    if mode not in DISPLAY_MODES:
+        raise PlanError("display mode must be auto, fit or fixed")
+    payload = {"cmd": "display", "mode": mode}
+    if mode == "fixed" and size not in (None, ""):
+        width, height = parse_size(size)
+        payload["size"] = [width, height]
+    return payload
 
 
 def buttons(current):

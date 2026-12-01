@@ -1,0 +1,16 @@
+{
+  "name": "WS4.3 legacy whole-pipeline fallback (delay 0 -> 200 ms -> 0)",
+  "warmup_s": 5,
+  "duration_s": 40,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "legacy",
+  "input_pattern": "strafe",
+  "x_video": {"size": "1280x720", "fps": 60},
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": [
+    {"at_s": 10, "kind": "delay", "delay_ms": 200, "hold_s": 15}
+  ]
+}

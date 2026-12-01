@@ -1,0 +1,263 @@
+{
+  "id": "20261201-123124",
+  "date": "2026-12-01",
+  "time": "12:31:24",
+  "ended_time": "12:31:32",
+  "started_unix": 1796095884.255,
+  "ended_unix": 1796095892.379,
+  "duration_s": 8.12,
+  "plan": {
+    "name": "WS5 stress - All Edge (heavy, 1080p60 8 Mbps)",
+    "warmup_s": 5.0,
+    "duration_s": 20.0,
+    "seed": 12345,
+    "workload": "heavy",
+    "mode": "auto",
+    "video_preset": "current",
+    "placement": "all_edge",
+    "input_pattern": "strafe",
+    "events": [
+      {
+        "at_s": 0.0,
+        "kind": "delay",
+        "delay_ms": 100
+      }
+    ],
+    "x_video": {
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1,
+      "bitrate": 8000000,
+      "gop": 120
+    },
+    "y_video": {
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1,
+      "bitrate": 8000000,
+      "gop": 30
+    }
+  },
+  "environment": {
+    "reason": "error",
+    "thresholds": {
+      "high_ms": 80.0,
+      "low_ms": 50.0,
+      "bad_count": 3,
+      "recover_s": 3.0
+    },
+    "y_version": "3.13.9",
+    "video_preset": "current",
+    "video_runtime": "applied (WS2.3)",
+    "video_applied": {
+      "encoder": "libx264",
+      "gop": 120,
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1,
+      "bitrate": 8000000,
+      "intra_refresh": false
+    },
+    "video_requested": null,
+    "video_applied_y": {
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1,
+      "bitrate": 8000000,
+      "gop": 30,
+      "intra_refresh": false
+    },
+    "placement": "all_edge",
+    "placement_table": {
+      "A": "Y",
+      "B": "Y",
+      "C": "Y",
+      "D": "Y",
+      "E": "Y",
+      "L": "X"
+    },
+    "placement_applied": true,
+    "task_stats": {
+      "sim": {
+        "Y": {
+          "n": 120,
+          "p50": 0.06,
+          "p95": 0.09
+        }
+      },
+      "hit": {
+        "Y": {
+          "n": 120,
+          "p50": 0.01,
+          "p95": 0.02
+        }
+      },
+      "render": {
+        "Y": {
+          "n": 120,
+          "p50": 3.67,
+          "p95": 4.6
+        }
+      },
+      "encode": {
+        "Y": {
+          "n": 120,
+          "p50": 10.42,
+          "p95": 13.48
+        }
+      },
+      "net": {
+        "X": {
+          "n": 1,
+          "p50": 36.9
+        },
+        "Z": {
+          "n": 1,
+          "p50": 1543.7
+        }
+      }
+    },
+    "offload": {
+      "n": 0,
+      "bytes": 0,
+      "kb_s": 0.0,
+      "total": 0
+    },
+    "paused_s": 0.0,
+    "game_config": {
+      "default_workload": "medium",
+      "world": {
+        "width": 1280,
+        "height": 720
+      },
+      "player": {
+        "max_hp": 1000,
+        "speed": 7.0,
+        "size": 48,
+        "obstacle_damage": 0,
+        "obstacle_hit_cooldown": 0.4,
+        "bot_damage": 0,
+        "bot_hit_cooldown": 0.5,
+        "bullet_velocity": 900.0,
+        "bullet_damage": 20
+      },
+      "bot": {
+        "max_hp": 50,
+        "speed": 2.2,
+        "size": 44,
+        "bullet_velocity": 700.0,
+        "bullet_damage": 0,
+        "fire_range": 720.0,
+        "stop_range": 240.0,
+        "retreat_range": 120.0,
+        "fire_cooldown_min": 0.6,
+        "fire_cooldown_max": 1.4,
+        "initial_fire_min": 0.4,
+        "initial_fire_max": 1.2,
+        "spawn_clearance": 260
+      },
+      "obstacle": {
+        "max_hp": 100,
+        "size_min": 30,
+        "size_max": 80,
+        "large_size_min": 18,
+        "large_size_max": 70
+      },
+      "effects": {
+        "max_particles": 5000
+      },
+      "profiles": {
+        "light": {
+          "bots": 0,
+          "obstacles": 8,
+          "bullets_per_second": 2.0,
+          "particles_per_explosion": 20,
+          "pathfinding_agents": 0,
+          "raycast_checks": 0
+        },
+        "medium": {
+          "bots": 5,
+          "obstacles": 40,
+          "bullets_per_second": 20.0,
+          "particles_per_explosion": 50,
+          "pathfinding_agents": 5,
+          "raycast_checks": 0
+        },
+        "heavy": {
+          "bots": 50,
+          "obstacles": 500,
+          "bullets_per_second": 200.0,
+          "particles_per_explosion": 300,
+          "pathfinding_agents": 50,
+          "raycast_checks": 0
+        }
+      }
+    },
+    "mode_final": "Y",
+    "chain": {},
+    "crossings": 0,
+    "stream_tier": null,
+    "pixels_format": null,
+    "channels": {},
+    "channels_x": {},
+    "stalls": 0,
+    "encode_fps": null,
+    "stage_p50": {},
+    "stage_p50_x": {},
+    "ticks_per_s": null,
+    "tick_backwards": 0,
+    "chain_timeouts": 0
+  },
+  "events": [],
+  "samples": [],
+  "summary": {
+    "rtt": {
+      "n": 0
+    },
+    "delay": {
+      "n": 0
+    },
+    "e2e": {
+      "n": 0
+    },
+    "e2e_raw": {
+      "n": 0
+    },
+    "rtt_zy": {
+      "n": 0
+    },
+    "x_fps": {
+      "n": 0
+    },
+    "y_fps": {
+      "n": 0
+    },
+    "z_fps": {
+      "n": 0
+    },
+    "x_encode": {
+      "n": 0
+    },
+    "x_encode_p95": {
+      "n": 0
+    },
+    "x_kf": {
+      "n": 0
+    },
+    "z_decode": {
+      "n": 0
+    }
+  }
+}

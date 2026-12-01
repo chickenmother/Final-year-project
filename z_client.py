@@ -5,6 +5,7 @@ import pygame
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
 from common import config as C
+from common import pipeline as P            # WS5: client_render state channel
 from game.settings import load_config, merge_config, normalize_config
 from ui.config_menu import ConfigMenu
 from ui.leaderboard import LeaderboardScreen
@@ -15,27 +16,11 @@ try:
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
 from common.win import hires_timer
+from common.display import window_target   # WS5: window policy (auto/fit/fixed)
+from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
 KEYMAP = (("w", pygame.K_w), ("a", pygame.K_a), ("s", pygame.K_s), ("d", pygame.K_d), (" ", pygame.K_SPACE))
-
-
-def pattern_keys(name, elapsed):
-    """Deterministic input pattern for unattended test runs."""
-    if name == "idle":
-        return ""
-    if name == "strafe":
-        return "d" if int(elapsed / 2.0) % 2 == 0 else "a"
-    if name == "circle":
-        return ("d", "s", "a", "w")[int(elapsed / 2.0) % 4]
-    if name == "figure8":
-        return ("d", "dw", "w", "wa", "a", "as", "s", "sd")[int(elapsed / 1.5) % 8]
-    if name == "shoot":
-        keys = "d" if int(elapsed / 3.0) % 2 == 0 else "a"
-        if elapsed % 0.5 < 0.15:
-            keys += " "
-        return keys
-    return ""
 
 
 async def fetch_leaderboard(top=10, timeout=4.0):
@@ -77,9 +62,37 @@ async def fetch_leaderboard(top=10, timeout=4.0):
 
 
 async def main():
+    if os.environ.get("FYP_DEBUG_WS"):
+        # FYP_DEBUG_WS=1 shows websockets' own close/ping logging, which is the
+        # only way to see *why* a session ended when no message caused it.
+        import logging
+        logging.basicConfig(level=logging.DEBUG,
+                            format="ws %(levelname)s %(message)s")
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
+    # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
+    # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
+    # scales every frame (the old behaviour, useful to measure a limited client).
+    display = {"mode": C.WIN_MODE, "size": tuple(screen.get_size()),
+               "fixed": (C.WIN_W, C.WIN_H)}
+
+    def apply_display(stream_size):
+        """Resize the window for an incoming frame; returns the blit target."""
+        nonlocal screen
+        info = pygame.display.Info()
+        target = window_target(display["mode"], stream_size, display["fixed"],
+                               (info.current_w, info.current_h))
+        if target != display["size"]:
+            screen = pygame.display.set_mode(target)
+            display["size"] = target
+            pygame.display.set_caption(
+                f"Z - end node ({target[0]}x{target[1]}, {display['mode']})")
+            print(f"[{time.strftime('%X')}] display: {target[0]}x{target[1]} "
+                  f"({display['mode']}, stream "
+                  f"{int(stream_size[0])}x{int(stream_size[1])})")
+        return target
+
     font = pygame.font.SysFont("consolas", max(18, int(C.WIN_H / 36)))
     game_config = load_config()
     menu = Menu(screen, font, game_config)
@@ -99,7 +112,8 @@ async def main():
                     "workload": "heavy", "pause_requested": False,
                     "return_to_menu": False, "test_mode": test_mode,
                     "test_state": "ready", "pattern": "strafe",
-                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0}
+                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0, "render": 0.0}
+    z_game = None                            # WS5 client_render: local renderer
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
 
@@ -121,8 +135,18 @@ async def main():
         nonlocal seq, pending_space
         nxt = time.monotonic()
         ping_every = max(1, C.Z_PING_EVERY * max(1, C.Z_INPUT_HZ // C.TICK_RATE))
-        while (pump_events() and not st["game_over"]
-               and st["test_state"] != "finished"):
+        while (pump_events()
+               and (st["test_mode"] or not st["game_over"])
+               and (st["test_mode"] or st["test_state"] != "finished")):
+            if st["test_mode"] and (st["game_over"] or st["test_state"]
+                                    in ("ready", "finished")):
+                # WS5: in a test session Z never leaves the socket between runs;
+                # it idles here until Y's next `cmd: start` (which also resets
+                # game_over/test_state), so a finished match cannot cost the
+                # connection - or the next run.
+                nxt = time.monotonic()
+                await asyncio.sleep(1 / max(1, C.Z_INPUT_HZ))
+                continue
             if st["test_state"] == "paused":
                 nxt = time.monotonic()
                 await asyncio.sleep(1 / max(1, C.Z_INPUT_HZ))
@@ -165,7 +189,10 @@ async def main():
                    "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
                    "rzy": round(st["rzy"], 1),
                    "fps": round(st.get("fps", 0.0), 1),
-                   "decode": round(st.get("decode", 0.0), 1)}
+                   "decode": round(st.get("decode", 0.0), 1),
+                   "render": round(st.get("render", 0.0), 1),
+                   "display": {"mode": display["mode"],
+                               "size": list(display["size"] or display["fixed"])}}
             if st.pop("want_idr", False):        # the decoder lost its reference
                 msg["want_idr"] = True
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
@@ -185,6 +212,96 @@ async def main():
         last_seq = None
         strides = {}                             # WS3.5: declared stream stride
         fps_count, fps_t0, fps_value = 0, None, None
+
+        async def present_state(m):
+            """WS5 client_render: draw the state Y sent (D and E are ours).
+
+            The snapshot is the one Y just stepped, so the picture is identical;
+            what travels is a few KB of JSON instead of encoded pixels, and the
+            only cost on this machine is restore + render.
+            """
+            nonlocal z_game, last_seq
+            try:
+                tick, s, size, snapshot = P.parse_client_state(m)
+            except P.PipelineError as exc:
+                print(f"[{time.strftime('%X')}] state: {exc}")
+                return
+            t0 = time.perf_counter()
+            if z_game is None:
+                from game.simulation import Game
+                # Same config file as Y; the safe-test overlay only changes hp
+                # and damage numbers, so the picture matches Y's tick.
+                z_game = Game(str(snapshot.get("workload") or "light"),
+                              config=game_config)
+                print(f"[{time.strftime('%X')}] client_render: drawing "
+                      f"{size[0]}x{size[1]} locally (no encoder)")
+            z_game.restore(snapshot, effects=False)
+            target = apply_display(size)
+            surface = z_game.render_surface(target, smooth=False)
+            render_ms = (time.perf_counter() - t0) * 1000
+            st["render"] = render_ms
+            first = 1 if s != last_seq else 0
+            last_seq = s
+            paint(surface, s, tick, "state", "Z", render_ms, first)
+
+        def paint(img, s, tick, codec, src, cost_ms, first):
+            """Blit one image/state, sample latency, refresh overlay, flip."""
+            nonlocal last_frame, nframes, last_src, last_codec
+            nonlocal overlay, shadow, fps_count, fps_t0, fps_value
+            col = (80, 255, 120) if src == "X" else (255, 170, 50)
+            last_frame = img
+            screen.blit(img, (0, 0))
+            t0 = sent.get(s)
+            if t0:
+                ms = (time.monotonic() - t0) * 1000
+                if first:    # only the first frame for an input is the real latency
+                    # EMA for the dashboard/panel, raw for the report: an EMA
+                    # damps p90/p99 and smears every delay step (WS4.2).
+                    st["e2e"] = ms if not st["e2e"] else 0.9 * st["e2e"] + 0.1 * ms
+                    st["e2e_raw"] = ms
+                log.writerow([round(time.time(), 3), src, codec, tick, first,
+                              round(ms, 1), round(cost_ms, 1),
+                              round(st["rzy"], 1)])
+            nframes += 1
+            fps_count += 1
+            now = time.monotonic()
+            if fps_t0 is None:
+                fps_t0 = now
+            elif now - fps_t0 >= 1.0:
+                fps_value = fps_count / (now - fps_t0)
+                fps_count, fps_t0 = 0, now
+                st["fps"] = fps_value
+            if nframes % 30 == 0:
+                log_f.flush()
+            # the overlay only needs refreshing a few times per second
+            if overlay is None or src != last_src or codec != last_codec or nframes % 12 == 0:
+                if codec == "state":
+                    txt = (f"CLIENT RENDER (state)   input->display "
+                           f"{st['e2e']:.0f} ms   Y link {st['rzy']:.0f} ms"
+                           f"   render {cost_ms:.1f} ms")
+                else:
+                    txt = (f"{'CLOUD X' if src == 'X' else 'EDGE Y'} "
+                           f"({'H.264' if codec == 'h264' else 'JPEG'})"
+                           f"   input->display {st['e2e']:.0f} ms   "
+                           f"Y link {st['rzy']:.0f} ms")
+                if st["test_mode"]:
+                    elapsed = (time.monotonic() - st["test_t0"]
+                               if st["test_t0"] else 0.0)
+                    txt = (f"TEST {st['test_state'].upper():<8} "
+                           f"{elapsed:5.1f}s   " + txt)
+                shadow = font.render(txt, True, (0, 0, 0))
+                overlay = font.render(txt, True, col)
+                last_src, last_codec = src, codec
+            screen.blit(shadow, (11, 11))
+            screen.blit(overlay, (10, 10))
+            fps_label = "-- FPS" if fps_value is None else f"{fps_value:.0f} FPS"
+            fps_text = font.render(fps_label, True, col)
+            fps_shadow = font.render(fps_label, True, (0, 0, 0))
+            fps_x = screen.get_width() - fps_text.get_width() - 11
+            screen.blit(fps_shadow, (fps_x + 1, 11))
+            screen.blit(fps_text, (fps_x, 10))
+            pygame.display.flip()
+
         async for msg in ws:
             if isinstance(msg, str):
                 m = json.loads(msg)
@@ -197,11 +314,38 @@ async def main():
                     # 0 = irregular cadence (stage chain): a tick gap is normal
                     # and must not trigger the IDR/freeze loop.
                     strides[m.get("src")] = int(m.get("n", 0))
+                elif kind == "display":
+                    # WS5: runtime window policy from the panel/Y.
+                    mode = str(m.get("mode") or display["mode"]).lower()
+                    if mode not in ("auto", "fit", "fixed"):
+                        mode = "auto"
+                    if mode == "fixed" and m.get("size"):
+                        try:
+                            display["fixed"] = (int(m["size"][0]),
+                                                int(m["size"][1]))
+                        except (TypeError, ValueError, IndexError):
+                            pass
+                    display["mode"] = mode
+                    display["size"] = None       # force a re-apply next frame
+                    print(f"[{time.strftime('%X')}] display policy: {mode} "
+                          f"(fixed {display['fixed'][0]}x"
+                          f"{display['fixed'][1]})")
+                elif kind == "state":
+                    # WS5 client_render: Y ships the snapshot and Z draws it.
+                    await present_state(m)
                 elif kind == "game_over":
                     st["game_over"] = True
                     st["score"] = int(m.get("score", 0))
                     st["deaths"] = int(m.get("deaths", 0))
-                    print(f"game over: score={st['score']}")
+                    print(f"game over: score={st['score']} "
+                          f"(test_mode={st['test_mode']})")
+                    if st["test_mode"]:
+                        # WS5: stay on the socket.  Returning here tore the
+                        # session down every time a match ended (Y forwards X's
+                        # game_over), and Z then reconnected in a loop - the
+                        # console showed "test mode: connected" forever and Y's
+                        # next `cmd: start` could land on a socket about to die.
+                        continue
                     return
                 elif kind == "test":
                     cmd = m.get("cmd")
@@ -249,9 +393,24 @@ async def main():
                         st["test_state"] = "finished"
                         st["return_to_menu"] = True
                         print(f"[{time.strftime('%X')}] test stopped")
-                        return
+                        if not st["test_mode"]:
+                            return          # interactive: back to the menu
+                        # WS5: in test mode stay on this socket. Dropping the
+                        # session made Z reconnect a second or two later, and the
+                        # next `cmd: start` could be written into the dying socket
+                        # - which is how the second run of a session timed out with
+                        # "End Z did not start the match".
+                        continue
                 continue
             src = chr(msg[0])
+            if st["test_mode"] and (st["game_over"]
+                                    or st["test_state"] in ("ready", "finished")):
+                # WS5: between tests, drop frames instead of decoding them. A
+                # saturated client (1080p into a smaller window) otherwise drains
+                # its socket one decode at a time, and the `test start` control
+                # message queued behind the backlog never arrives in time
+                # ("End Z did not start the match").
+                continue
             if src in ("x", "y"):
                 # H.264: source | keyframe flag | tick | seq | payload
                 codec = "h264"
@@ -311,55 +470,14 @@ async def main():
             first = 1 if s != last_seq else 0
             last_seq = s
             st["decode"] = decode_ms
-            if img.get_size() != (C.WIN_W, C.WIN_H):
-                img = pygame.transform.scale(img, (C.WIN_W, C.WIN_H))
-            last_frame = img
-            screen.blit(img, (0, 0))
-            t0 = sent.get(s)
-            if t0:
-                ms = (time.monotonic() - t0) * 1000
-                if first:       # only the first frame for an input is the real latency
-                    # EMA for the dashboard/panel (smooth enough to watch), raw
-                    # for the report: an EMA damps p90/p99 and smears every
-                    # delay step, so the samples carry both (WS4.2).
-                    st["e2e"] = ms if not st["e2e"] else 0.9 * st["e2e"] + 0.1 * ms
-                    st["e2e_raw"] = ms
-                log.writerow([round(time.time(), 3), src, codec, tick, first,
-                              round(ms, 1), round(decode_ms, 1), round(st["rzy"], 1)])
-            nframes += 1
-            fps_count += 1
-            now = time.monotonic()
-            if fps_t0 is None:
-                fps_t0 = now
-            elif now - fps_t0 >= 1.0:
-                fps_value = fps_count / (now - fps_t0)
-                fps_count, fps_t0 = 0, now
-                st["fps"] = fps_value
-            if nframes % 30 == 0:
-                log_f.flush()
-            # the overlay only needs refreshing a few times per second
-            if overlay is None or src != last_src or codec != last_codec or nframes % 12 == 0:
-                col = (80, 255, 120) if src == "X" else (255, 170, 50)
-                txt = (f"{'CLOUD X' if src == 'X' else 'EDGE Y'} "
-                       f"({'H.264' if codec == 'h264' else 'JPEG'})"
-                       f"   input->display {st['e2e']:.0f} ms   Y link {st['rzy']:.0f} ms")
-                if st["test_mode"]:
-                    elapsed = (time.monotonic() - st["test_t0"]
-                               if st["test_t0"] else 0.0)
-                    txt = (f"TEST {st['test_state'].upper():<8} "
-                           f"{elapsed:5.1f}s   " + txt)
-                shadow = font.render(txt, True, (0, 0, 0))
-                overlay = font.render(txt, True, col)
-                last_src, last_codec = src, codec
-            screen.blit(shadow, (11, 11))
-            screen.blit(overlay, (10, 10))
-            fps_label = "-- FPS" if fps_value is None else f"{fps_value:.0f} FPS"
-            fps_text = font.render(fps_label, True, col)
-            fps_shadow = font.render(fps_label, True, (0, 0, 0))
-            fps_x = screen.get_width() - fps_text.get_width() - 11
-            screen.blit(fps_shadow, (fps_x + 1, 11))
-            screen.blit(fps_text, (fps_x, 10))
-            pygame.display.flip()
+            target = apply_display(img.get_size())
+            if img.get_size() != target:
+                img = pygame.transform.scale(img, target)
+            paint(img, s, tick, codec, src, decode_ms, first)
+
+        print(f"[{time.strftime('%X')}] receiver: connection closed "
+              f"(test_mode={st['test_mode']}, "
+              f"state={st['test_state']}, game_over={st['game_over']})")
 
     async def idle(text):
         """Keep the window alive (and say why) while Y is unreachable."""
@@ -372,10 +490,21 @@ async def main():
             await asyncio.sleep(0.1)
 
     async def session(ws):
-        tasks = [asyncio.create_task(input_loop(ws)), asyncio.create_task(receiver(ws))]
+        tasks = [asyncio.create_task(input_loop(ws), name="input"),
+                 asyncio.create_task(receiver(ws), name="receiver")]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
+                if not t.cancelled() and t.exception() is None:
+                    # A silent early return is what made Z reconnect in a loop
+                    # ("test mode: connected" forever): name the task so the
+                    # console says why a session ended (WS5).
+                    print(f"[{time.strftime('%X')}] session: {t.get_name()} "
+                          f"ended (clean return)")
+                else:
+                    print(f"[{time.strftime('%X')}] session: {t.get_name()} "
+                          f"ended (cancelled={t.cancelled()}, "
+                          f"exc={t.exception()!r})")
                 t.result()                    # re-raise a real error; a clean QUIT just returns
         finally:
             for t in tasks:
@@ -472,7 +601,8 @@ async def main():
         pygame.quit()
 
 
-try:
-    asyncio.run(main())
-except KeyboardInterrupt:
-    pass
+if __name__ == "__main__":         # importable for tests (WS5 display policy)
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

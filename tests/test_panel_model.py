@@ -441,6 +441,32 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             pm.video_command("x", "999x999", 30)
 
+    def test_display_command_and_label(self):
+        # WS5: Z's window policy. auto/fit carry no size; fixed carries one.
+        self.assertEqual(pm.display_command("auto"), {"cmd": "display",
+                                                      "mode": "auto"})
+        self.assertEqual(pm.display_command("FIT", "1920x1080"),
+                         {"cmd": "display", "mode": "fit"})
+        self.assertEqual(pm.display_command("fixed", "960x540"),
+                         {"cmd": "display", "mode": "fixed",
+                          "size": [960, 540]})
+        self.assertEqual(pm.display_command(None), {"cmd": "display",
+                                                    "mode": "auto"})
+        with self.assertRaises(PlanError):
+            pm.display_command("stretch")
+        with self.assertRaises(PlanError):
+            pm.display_command("fixed", "999x999")
+        self.assertEqual(pm.display_label(None), "-")
+        self.assertEqual(pm.display_label({"mode": "auto",
+                                           "size": [1920, 1080]}),
+                         "1920x1080 auto")
+        self.assertEqual(pm.display_label({"mode": "fixed"}), "? fixed")
+        self.assertEqual(pm.metrics({})["z_display"], "-")
+        self.assertEqual(pm.metrics({"z_connected": True, "z_display": {
+            "mode": "auto", "size": [1920, 1080]}})["z"], "attached")
+        self.assertEqual(pm.metrics({})["z"], "absent")
+        self.assertEqual(pm.metrics({"e2e_raw": 128.4})["e2e_raw"], "128")
+
     def test_video_choices_and_labels(self):
         sizes, rates = pm.video_choices()
         self.assertEqual(sizes[0], "1920x1080")

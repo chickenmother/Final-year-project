@@ -1,0 +1,13 @@
+{
+  "name": "WS5 stress capacity gate (medium, 1080p60 8 Mbps, All Edge)",
+  "warmup_s": 3,
+  "duration_s": 20,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_edge",
+  "input_pattern": "strafe",
+  "y_video": {"size": "1920x1080", "fps": 60, "bitrate": 8000000, "gop": 30},
+  "events": []
+}

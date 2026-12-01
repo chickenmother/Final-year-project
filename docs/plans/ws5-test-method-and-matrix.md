@@ -1,0 +1,144 @@
+﻿# WS5 — Test method, stress set, client-render pattern, matrix
+
+Status: **active** (2026-12-01). Owner: Y / home PC. Related: `docs/reports/`, `docs/report-draft/`,
+`tools/run_matrix.py`, `common/compare.py`.
+
+## Context
+
+The harness already repeats and validates runs (`tools/run_matrix.py`: N repeats round-robin, gap,
+retry, manifest, validity gates) and three-machine data exists
+(`docs/reports/campaign_3machine/`). Missing before the final dataset:
+
+1. **aggregation** across repeats with an aggregate figure (today the comparison lists runs, not
+   configurations);
+2. a **stress configuration** that makes compute visible (medium/720p60 is ~20–50× lighter than one
+   network leg);
+3. **client-side rendering** as a fourth placement point (D on Z);
+4. a **curated plan library** and a **defined matrix**, with the laptop's location as a dimension.
+
+## Decisions taken
+
+1. Every table/figure reports **n, median, min, max** (mean secondary: with these tails it misleads).
+   Aggregate the **per-run p50s**, not pooled samples — pooling hides run-to-run variance, which is
+   what repeats exist to expose.
+2. **No encode on Z.** Z is the viewer; `E` on Z is meaningless. The only task that moves to Z is
+   **D (render)**, as its own named pattern.
+3. The final dataset will be **re-collected** after these method changes (the current campaign stays
+   as the reference until then).
+4. **Z's location is a matrix dimension**: same LAN, Tailscale-direct, and a genuinely remote network
+   (phone hotspot / another household) — owner will arrange the third case.
+
+## Work items
+
+### W1 — Aggregation in the comparison (2 h)
+- [x] Group rows by **configuration** = plan + placement (+ video if it differs) and aggregate across
+      repeats: `n`, `median`, `min`, `max`, `spread %` for `e2e` (p50 and p90), `e2e − n·rtt`,
+      `ticks/s`, `upload`.
+- [x] `--aggregate` in `tools/compare_reports.py`; per-run view stays available.
+- [x] Own markdown layout for aggregated rows (configuration, n, median, min–max, spread, …).
+- [x] Tests: median/min/max/spread, grouping, mixed validity, single-run degenerate case.
+
+**Acceptance:** `compare.cmd --aggregate --ids …` prints one line per configuration; re-rendering the
+campaign reproduces today's numbers with n=3 and a min/max range.
+
+### W2 — Aggregate figure (2 h)
+- [x] Bar = median e2e, whiskers = min/max, `n` annotated; second panel for `e2e − n·rtt`.
+- [x] Rendered by Pillow through `common/graph.py` (no new dependency); saved next to the campaign
+      (`docs/reports/<campaign>/aggregate.png`), same picture in the panel graph frame.
+- [x] Tests: bar/whisker geometry, equal values, single configuration.
+
+**Acceptance:** one PNG a reader can interpret without the repo.
+
+### W3 — Stress set (30 min + ~10 min runs)
+- [x] Plans: heavy workload, **1080p60**, **6–8 Mbps** (4 Mbps is too low for 1080p60).
+- [x] Runs: capacity gate at 1080p60, local floor, All Edge, All Cloud (1–2 repeats).
+- [x] Questions: does `e2e − n·rtt` grow with load? does the laptop hold 1080p60? does X's encoder?
+- [x] Any row failing a gate is reported as a finding (owner: "yes it is just a result, so it's ok").
+
+**Acceptance:** main (medium/720p) vs stress (heavy/1080p) side by side, invalid rows shown not hidden.
+
+### W4 — Panel: Z display + small fixes (3 h)
+- [x] **Window policy instead of a fixed size** (superseded the original "window size × present
+      rate" idea): `FYP_WIN_SIZE` = `auto` (default, window follows the stream, no client-side
+      scaling) | `fit` (clamp to Z's desktop) | `WxH` (fixed, scales every frame). Runtime
+      `{"cmd":"display","mode":…,"size":[…]}` → Y relays → Z applies on its next frame, no restart;
+      recorded as `environment.z_display` (Z reports it in every input message).
+- [ ] **Present rate** on Z (the second half of the original row) — still open; needs a client-side
+      frame-skip counter in Z and a `rate` field in the display command.
+- [x] Panel metrics show **`e2e_raw`** beside the EMA, plus a **Z attached/absent** indicator and the
+      window Z is actually displaying.
+- [x] Quiet the `X link down` spam (print on state change only).
+- [x] Exempt WAN-free rows (All Edge / all-on-Y) from the `rtt 0` gate.
+- [x] Tests: window policies + config parsing (`tests/test_display.py`), panel command/label/metrics,
+      gate exemption (`+12`, 264 total).
+
+**Acceptance:** change Z's window from the panel mid-session; the report records it; 1080p becomes
+measurable on the client side (X's encode is the remaining half of the cliff).
+
+### W5 — `client_render` pattern: D on Z (1 day)
+- [x] Pattern `placement: client_render`: A,B,C on Y, **D on Z**, E on Z (`E` = present the rendered
+      surface, so **no encoder exists**); L stays on X. `common.placement.CLIENT_TIER`/`CLIENT_STAGES`
+      and the validator let only D/E sit on Z, and only D-on-Z implies E-on-Z.
+- [x] Y→Z **state channel** (`{"t":"state","tick","seq","size","s"}`, `common.pipeline
+      .client_state_message`) with its own state/channel counters; Y's chain ends at Z, so the flow gate
+      is released when the state is sent (a 60 tick/s chain, no round trip).
+- [x] Z gains a `Game` + `restore()` + `render_surface()` (lazy import, only in this pattern) and a
+      shared `paint()` so state frames and video frames sample latency identically.
+- [x] Report: `render_tier: "Z"`, `stream_tier: "Z"`, `encode_skipped: true` (no pixel format, no
+      encode rate), state-channel bytes, `z_render` per sample; the compare tool prices `e2e − n·rtt`
+      with the **Z↔Y** probe and the `rtt 0` gate follows whichever RTT the row's leg uses.
+- [x] Panel: `client_render` selectable (placement combo + `Apply placement`), chain line says
+      "D/E/U on Z … (no encoder: Z draws the state)", metrics show **Z render ms**.
+- [x] Tests: placement/Z-tier rules, state message round trip, "no encoder" report shape, the Z↔Y leg
+      pricing, plan validation (270 total).
+
+**Acceptance:** fourth comparable point — render on X / Y / Z — plus the state-vs-pixels bandwidth
+contrast. Plan: `tools/plans/ws5_client_render.json`.
+
+**Measured 2026-12-01** (medium, 720p60, same link, n=2, both valid): **client_render 11.05 ms**
+(10.80–11.30, spread 4.5 %) vs matched **All Edge 19.55 ms** (19.00–20.10) — **−8.50 ms (−43 %)**. The
+pattern deletes ≈10 ms of codec work (Y encode ~5 + Z decode 5.1) and adds ≈1.5 ms of JSON/restore;
+the chain runs at 60.0 tick/s with 0 backwards steps and 0 gate timeouts (no round trip), the state
+channel costs 9 KB/tick ≈ 537 KB/s, and `z_render` is 0.70 ms. Trade-off to state in the report: the
+client needs the game code and holds the authoritative state (bandwidth + trust model), which a thin
+client could not do. Caveat: `rtt_zy` is load-dependent (2.7–4.4 ms idle vs 12.8–14.1 ms while Z
+decodes), so the pair is compared on `e2e` + per-tier costs. Archived:
+`docs/reports/client_render/`.
+
+### W6 — Plan library + matrix definition (1 h + discussion)
+- [ ] Audit `tools/plans/` (30 files): one canonical plan per configuration worth testing; the rest
+      under `tools/plans/archive/` (still validated, out of the way).
+- [ ] Matrix (to discuss): **placement** {all_cloud, offload_ab, all_edge, client_render, 2–3 chains
+      that matter}; **workload** {medium main, heavy stress}; **video** {720p60, 1080p60, 720p30};
+      **Z location** {same LAN, Tailscale-direct, remote}.
+- [ ] Cost table: configs × repeats × ~60 s, so the matrix is chosen rather than exhaustive.
+
+**Acceptance:** a written matrix with `n` and expected runtime, and only its plans in `tools/plans/`.
+
+### W7 — Official campaign v2 (1–2 h machine time)
+- [ ] 5 repeats per configuration, spread across the session, `--require-valid`.
+- [ ] Aggregated table + figure + manifest under `docs/reports/campaign_v2/`; supersedes the current
+      campaign table in the README.
+
+## Progress log
+
+| # | item | status | evidence |
+|---|---|---|---|
+| W1 | aggregation | **done 2026-12-01** | `--aggregate` reproduces the campaign: 188.10 / 162.00 / 30.20 ms with n=3, spread 7.2 / 0.5 / 12.3 %, all `ok`; 5 tests; archived as `docs/reports/campaign_3machine/comparison_campaign_aggregate.md` |
+| W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
+| W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needs W4 (Z display) before 1080p is measurable. Archived: `docs/reports/stress_set/` |
+| W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
+| W5 | client_render (D on Z) | **done 2026-12-01** — matched vs All Edge (medium, 720p60, same link, n=2, both `ok`): **11.05 vs 19.55 ms (−8.50 ms, −43 %)**, 60.0 tick/s, 0 backwards/0 timeouts, state 9 KB/tick ≈ 537 KB/s, `z_render` 0.70 ms, no encode/decode at all. Archived: `docs/reports/client_render/` | |
+| W6 | plans + matrix | todo | |
+| W7 | campaign v2 | blocked on W1–W6 | |
+
+## Risks / open questions
+
+1. **1080p60 may fail the validity gates** (X encode or laptop decode) — accepted as a result; the
+   stress table may carry `n < 3` valid rows and will say so.
+2. **`client_render` competes with time** — if it slips it becomes documented future work (pattern,
+   state channel, expected trade-off), not a silent gap.
+3. **Z-location dimension needs a third network** — owner will use a phone hotspot or another
+   household; DERP-relay behaviour is part of that finding.
+4. Repeating one configuration back-to-back measures noise, not day-to-day variation: the official run
+   spreads repeats across the session (round-robin already helps).

@@ -12,6 +12,8 @@ from common.pipeline import Chain, ChannelStats
 from common.placement import (
     PlacementError,
     TaskStats,
+    CLIENT_TIER,
+    client_render as placement_client_render,
     describe as describe_placement,
     edge_pipeline,
     merge_metrics,
@@ -27,12 +29,14 @@ from common.win import hires_timer
 hires_timer()
 quiet_handshake_errors()
 from game.simulation import Game
+from game.settings import SAFE_TEST_CONFIG      # WS3.4.1 overlay, shared with the bench
 try:
     from common.video import H264Encoder
 except ImportError:                      # PyAV not installed: JPEG fallback
     H264Encoder = None
 
 TICK = 1 / C.TICK_RATE
+CLIENT_RENDER_PATTERN = "client_render"    # WS5: D/E on End Z, no encoder
 game = Game()
 state = {"mode": "X", "rtt": 0.0, "rtt_zy": 0.0, "lag": 0, "delay_ms": 0,
          "e2e": 0.0, "tick": 0, "linked": False, "playing": False,
@@ -68,13 +72,14 @@ Y_BUILD = "ws3.5"                      # advertised by {"t":"version"}
 # Z's own config (FYP_TEST_SAFE=0 restores the raw match tuning).  Bot *bullets*
 # are the damage source during a normal match, so they are zeroed as well.
 SAFE_TESTS = os.environ.get("FYP_TEST_SAFE", "1") != "0"
-SAFE_TEST_CONFIG = {
-    "player": {"max_hp": 1000, "obstacle_damage": 0, "bot_damage": 0},
-    "bot": {"bullet_damage": 0},
-}
+# SAFE_TEST_CONFIG is imported from game.settings (WS3.4.1) at the top, so the
+# local bench and Y apply exactly the same overlay.
 # WS3.5: custom placements run as a stage chain.  Pixels cross D->E as JPEG
 # unless FYP_PIXELS_RAW=1 asks for RGBA bytes (2.8 MB per 720p frame).
 chain = None                             # common.pipeline.Chain or None
+# True while a test-start handshake is outstanding: Y stops sending frames so
+# the control message cannot sit behind a stream backlog on Z's socket (WS5).
+stream_hold = False
 chain_stats = ChannelStats()             # crossings/stalls/stage timings
 # WS3.5 flow control: one chain tick in flight at a time, so the returning
 # snapshot can never roll back local progress (see common.pipeline.FlowGate).
@@ -197,6 +202,38 @@ def send_stream():
               f"{'streaming' if on else 'paused (EDGE Y)'}")
 
 
+def set_stream_hold(hold):
+    """Pause/resume Y's own frame stream (WS5 start-handshake guard)."""
+    global stream_hold
+    hold = bool(hold)
+    if hold != stream_hold:
+        stream_hold = hold
+        print(f"[{time.strftime('%X')}] Y stream: "
+              f"{'held (start handshake)' if hold else 'resumed'}")
+
+
+def stream_allowed():
+    """Whether Y may broadcast frames right now (WS5).
+
+    Two holds: an outstanding start handshake (``stream_hold``), and "a test
+    session is loaded but no test is running".  The second one matters because
+    between runs Y would otherwise stream 1080p at 60 fps to a client that
+    decodes it at ~21 ms, so the backlog grows while idle and the next
+    ``cmd: start`` never gets through ("End Z did not start the match").
+    """
+    if stream_hold:
+        return False
+    if chain is not None and chain.owner("D") == CLIENT_TIER:
+        return False        # WS5 client_render: Z draws the state, not frames
+    runner = test_runner
+    # "idle" = no test has run yet, so ordinary play streams normally.  Between
+    # runs (finished/error/paused/starting) the client has nothing to show.
+    if runner is not None and runner.phase in ("starting", "paused",
+                                               "finished", "error"):
+        return False
+    return True
+
+
 def send_x_control(payload):
     """Send one control message to Cloud X; False when the link is down (WS2.3)."""
     if up is None or up.fn is None:
@@ -313,6 +350,8 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
             key = True
         else:
             return                      # unknown marker: ignore rather than mis-parse
+        if chain is not None and chain.owner("D") == CLIENT_TIER:
+            return                      # WS5 client_render: Z draws state, not pixels
         state["lag"] = game.tick - tick
         x_frame_times.append(time.monotonic())
         if state["mode"] == "X" and tick > last_fwd:
@@ -473,7 +512,8 @@ async def tick_loop():
         else:
             up.put(json.dumps({"t": "in", "tick": game.tick, "keys": keys,
                                "seq": seq}))
-        if state["mode"] == "Y" and game.tick % y_video["stream_every"] == 0:
+        if (state["mode"] == "Y" and stream_allowed()
+                and game.tick % y_video["stream_every"] == 0):
             if y_encoder is not None and all_h264():
                 try:
                     if y_force_key:
@@ -665,7 +705,19 @@ def apply_stage(name, keys, seq, frame, pixels=None):
 
 
 def forward_chain(forward, keys, seq, frame):
-    """Ship the tick to the other tier: pixels for D->E, JSON state otherwise."""
+    """Ship the tick onward: client state, pixels for D->E, or JSON state."""
+    if chain.owner(forward) == CLIENT_TIER:
+        # WS5 client_render: D (and therefore E) run on Z, so this is the end of
+        # the chain.  The client restores the snapshot and draws it at the size
+        # the plan asks for, so nothing is encoded and nothing comes back - the
+        # flow gate is released here rather than by a returning tier.
+        payload = P.client_state_message(game.tick, seq, _y_size(),
+                                        game.snapshot())
+        chain_stats.crossing(P.STATE, len(payload))
+        if not send_to_z(payload):
+            chain_stats.stall(game.tick)
+        chain_gate.done()
+        return
     if forward == "E":
         data, fmt, size = offload_pixels(frame)
         payload = P.pixels_message(game.tick, seq, fmt, size,
@@ -717,6 +769,8 @@ def stream_frame(seq, frame, pixels=None):
     """
     global y_force_key, y_encoder
     every = max(1, int(y_video.get("stream_every") or 1))
+    if not stream_allowed():
+        return                           # handshake outstanding / between tests
     if every > 1 and game.tick % every:
         return                           # stride: this tick is not displayed
     tick = game.tick
@@ -875,6 +929,10 @@ class TestRunner:
         self.video_requested = None      # WS2.3: presets sent to Cloud X
         self.video_applied = None        # ... and what X confirmed
         self.video_applied_y = None      # WS2.3 extension: Y's own settings
+        # WS5: start handshake bookkeeping (payload + re-send guard)
+        self.start_payload = None
+        self.start_sent = None
+        self.start_retries = 0
 
     def _mode_override(self):
         """Render tier: the placement's D tier when it is not legacy (WS3.1).
@@ -1029,7 +1087,9 @@ class TestRunner:
         # pipeline on Y (All Edge) X is idle, so there is nothing to upload.
         state["remote_ab"] = placement_remote_ab(table) and not state["edge_only"]
         # WS3.5: a custom table runs through the stage chain, not the presets.
-        custom = plan.placement == "custom" and table is not None
+        # WS5: client_render is a stage chain too - its D/E live on Z, which the
+        # preset paths do not model at all.
+        custom = plan.placement in ("custom", CLIENT_RENDER_PATTERN) and table is not None
         chain = Chain(table) if custom else None
         chain_stats = ChannelStats()
         if custom:
@@ -1038,8 +1098,9 @@ class TestRunner:
             state["chain"] = chain.pattern
             state["chain_crossings"] = len(chain.crossings)
             state["chain_desc"] = chain.describe()
-            print(f"[{time.strftime('%X')}] test: custom chain "
-                  f"{chain.describe()}")
+            print(f"[{time.strftime('%X')}] test: "
+                  f"{'client_render' if placement_client_render(table) else 'custom'} "
+                  f"chain {chain.describe()}")
         else:
             state["chain"] = {}
             state["chain_crossings"] = 0
@@ -1052,7 +1113,16 @@ class TestRunner:
             print(f"[{time.strftime('%X')}] test: placement legacy "
                   f"(whole-pipeline)")
         elif state.get("linked"):
-            control = {"t": "placement", "tasks": dict(table)}
+            tasks = dict(table)
+            if placement_client_render(table):
+                # A Cloud X on an older build cannot parse a "Z" owner, and the
+                # only thing X needs to know is that A-E are not its own: with
+                # every stage on Y it stops encoding and idles (which is what
+                # client_render means for X).  The real table stays in Y's state
+                # and in the report.
+                tasks = {stage: ("X" if stage == "L" else "Y")
+                         for stage in ("A", "B", "C", "D", "E", "L")}
+            control = {"t": "placement", "tasks": tasks}
             if custom:
                 control["custom"] = True
             send_x_control(control)
@@ -1075,6 +1145,13 @@ class TestRunner:
                    "plan": plan.name}
         if SAFE_TESTS:
             payload["safe"] = SAFE_TEST_CONFIG      # WS3.4.1: HP 1000, no damage
+        # WS5: stop sending frames first, so `cmd: start` is not queued behind a
+        # 1080p backlog on Z's socket (that is how "End Z did not start the
+        # match" happened at 12:31:24 and 12:32:31 on the real stack).
+        set_stream_hold(True)
+        self.start_payload = payload          # WS5: kept so it can be re-sent
+        self.start_sent = time.monotonic()
+        self.start_retries = 0
         if not send_to_z(json.dumps(payload)):
             self.phase = "error"
             self.error = "End Z is not reachable"
@@ -1089,6 +1166,7 @@ class TestRunner:
     def on_game_start(self):
         if self.plan is None:
             return
+        set_stream_hold(False)          # WS5: Z acked; frames may flow again
         if self.phase not in ("starting", "warmup"):
             return
         if self.measure_start is not None:
@@ -1109,8 +1187,23 @@ class TestRunner:
         now = time.monotonic() if now is None else now
         self.apply_holds(now)
         if self.phase == "starting":
-            if self.started_mono is not None and now - self.started_mono > 8.0:
-                self.fail("End Z did not start the match")
+            # WS5: a start written into a socket that is closing is silently
+            # lost, so re-send once before giving up (the client may also still
+            # be draining a backlog).
+            if (self.start_payload is not None and self.start_sent is not None
+                    and self.start_retries < 1
+                    and now - self.start_sent > 3.0):
+                self.start_retries += 1
+                self.start_sent = now
+                if send_to_z(json.dumps(self.start_payload)):
+                    print(f"[{time.strftime('%X')}] test: re-sent start "
+                          f"(no ack yet)")
+            # 20 s, not 8: the ack shares Z's socket with the frame stream, so a
+            # saturated client can take seconds to reach it even with the stream
+            # held (see WS5 in sync.txt).
+            if self.started_mono is not None and now - self.started_mono > 20.0:
+                self.fail("End Z did not start the match (no ack in 20 s; "
+                          "is the client still draining a stream backlog?)")
             state["test"] = self.snapshot()
             return
         if self.phase == "warmup":
@@ -1215,6 +1308,7 @@ class TestRunner:
             "x_encode_p95": x_stats.get("encode_p95"),
             "x_kf": x_stats.get("keyframes_s"),
             "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
+            "z_render": round(float(z_stats.get("render", 0.0)), 1),
             "tick": int(game_state.get("tick", 0)),
             "score": int(game_state.get("score", 0)),
             "hp": int(game_state.get("hp", 0)),
@@ -1274,12 +1368,14 @@ class TestRunner:
         print(f"[{time.strftime('%X')}] test finished ({reason})")
 
     def finish(self):
+        set_stream_hold(False)          # WS5: a finished test never holds frames
         if self.phase == "running":
             self.finished_elapsed = max(0.0, time.monotonic() - self.measure_start)
         self.stop("duration")
 
     def fail(self, message):
         global paused
+        set_stream_hold(False)          # never leave the stream latched off
         self.error = str(message)
         self.phase = "error"
         self.finished_at = time.time()
@@ -1300,6 +1396,9 @@ class TestRunner:
         started = self.started_at or ended
         environment = {
             "reason": reason,
+            # A failed run must explain itself: without this the report only says
+            # "error" and the cause lives in whatever console Y happened to have.
+            "error": self.error or "",
             "thresholds": {"high_ms": C.HIGH_MS, "low_ms": C.LOW_MS,
                            "bad_count": C.BAD_COUNT,
                            "recover_s": C.RECOVER_S},
@@ -1310,6 +1409,7 @@ class TestRunner:
             "video_applied": self.video_applied,
             "video_requested": self.video_requested,
             "video_applied_y": self.video_applied_y,
+            "z_display": state.get("z_display") or {},
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1376,6 +1476,7 @@ async def z_handler(ws):
     lock = asyncio.Lock()
     zs[ws] = slot
     sender = asyncio.create_task(z_sender(ws, slot, lock))
+    state["z_connected"] = True
     print("Z connected")
     send_caps()          # treat a new Z as JPEG-only until it sends its hello
     try:
@@ -1459,12 +1560,16 @@ async def z_handler(ws):
                 continue            # unknown control message: never kill the link
             inp["keys"], inp["seq"] = m["keys"], m["n"]
             state["e2e"] = m.get("e2e", 0.0)
+            # WS5: what the client is actually displaying (window policy + size)
+            if m.get("display"):
+                state["z_display"] = m["display"]
             # WS4.2: the true per-frame latency behind the EMA (see z_client.py).
             state["e2e_raw"] = m.get("e2e_raw", state["e2e"])
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
-            if "fps" in m or "decode" in m:
+            if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
-                                    "decode": float(m.get("decode", 0.0))}
+                                    "decode": float(m.get("decode", 0.0)),
+                                    "render": float(m.get("render", 0.0))}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback
@@ -1478,6 +1583,7 @@ async def z_handler(ws):
     finally:
         sender.cancel()
         zs.pop(ws, None)
+        state["z_connected"] = bool(zs)      # panel: Z attached / absent
         waiter = lb_pending.pop(ws, None)
         if waiter is not None:
             waiter.cancel()
@@ -1552,6 +1658,24 @@ async def dash_handler(ws):
                     state["edge_only"] = edge_pipeline(table)
                     state["remote_ab"] = (placement_remote_ab(table)
                                           and not state["edge_only"])
+                    # WS5: switching to/from client_render must rebuild the
+                    # chain, otherwise Y keeps running the preset path (or the
+                    # old chain) with D/E still on the client.
+                    global chain
+                    if table is not None and (placement_client_render(table)
+                                              or state["placement_pattern"] == "custom"):
+                        chain = Chain(table)
+                        state["chain"] = chain.pattern
+                        state["chain_crossings"] = len(chain.crossings)
+                        state["chain_desc"] = chain.describe()
+                        chain_gate.reset()
+                        print(f"[{time.strftime('%X')}] placement: chain "
+                              f"{chain.describe()}")
+                    elif chain is not None:
+                        chain = None
+                        state["chain"] = {}
+                        state["chain_crossings"] = 0
+                        state["chain_desc"] = ""
                     if table is None:
                         print(f"[{time.strftime('%X')}] placement: legacy "
                               f"whole-pipeline")
@@ -1569,6 +1693,16 @@ async def dash_handler(ws):
                                          f"{m.get('preset')!r}; use A0/A1/A2/intra")
                     if not send_x_control(payload):
                         raise RuntimeError("Cloud X is not linked")
+                elif cmd == "display":
+                    # WS5: client window policy (auto/fit/fixed) relayed to Z.
+                    mode = str(m.get("mode") or "auto").lower()
+                    if mode not in ("auto", "fit", "fixed"):
+                        raise ValueError(f"unknown display mode {mode!r}")
+                    payload = {"t": "display", "mode": mode}
+                    if m.get("size"):
+                        payload["size"] = list(m["size"])
+                    if not send_to_z(json.dumps(payload)):
+                        raise RuntimeError("no End Z is connected")
                 elif cmd == "video":
                     # WS2.3 extension: explicit per-tier size/fps.
                     target = str(m.get("target") or "x").strip().lower()
@@ -1673,7 +1807,12 @@ async def main():
                     await x_session()
                     print("X link closed")
                 except (OSError, ConnectionClosed) as e:
-                    print(f"X link down ({e!r})")
+                    # Retries are expected while the LAN/WAN link is down: report
+                    # the drop once, then stay quiet (the reconnect prints its
+                    # own "connected to X" line when the link returns).
+                    if state["linked"]:
+                        print(f"[{time.strftime('%X')}] X link down ({e!r}); "
+                              f"retrying quietly")
                 except Exception as e:                 # keep the tier alive whatever happens
                     print(f"X link error ({e!r})")
                 state["linked"] = False

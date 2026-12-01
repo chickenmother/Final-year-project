@@ -1,0 +1,4 @@
+id,placement,placement_applied,workload,video_preset,mode_final,duration_s,samples,e2e_p50,e2e_p90,e2e_p99,rtt_p50,rtt_p90,x_fps,y_fps,z_fps,x_encode_p50,x_encode_p95,z_decode_p50,sim_x,sim_y,hit_x,hit_y,render_x,render_y,encode_x,encode_y,net_x,net_z,offload_kb_s,offload_total,chain,ticks_per_s,tick_backwards,chain_timeouts,crossings,e2e_source,e2e_ema_p50,rtt_zy_p50,stalls,valid,invalid_reason,e2e_p50_delta,e2e_pct
+20261201-112721,local,True,medium,current,Z,12.01,50,0.94,1.21,2.96,0.0,0.0,0.0,0.0,58.9,,,,,,,,,,,,,,,,—,58.9,0,0,,raw,0.94,0.0,,True,,0.0,
+20261130-174504,all_cloud,True,medium,A1,X,65.04,297,188.1,265.92,737.26,164.8,204.28,60.0,60.0,59.9,6.51,6.75,4.9,0.06,0.06,0.01,0.01,0.56,0.43,6.54,4.9,170.88,36.4,0.0,0,—,,0,0,0,raw,195.1,28.6,,True,,187.16,
+20261130-174721,all_edge,True,medium,current,Y,65.07,296,30.9,49.7,66.42,135.1,144.15,0.0,60.0,60.0,6.54,6.7,4.8,,0.06,0.01,0.01,0.51,0.58,6.54,4.68,134.11,19.4,0.0,0,—,,0,0,0,raw,31.3,23.2,,True,,29.96,

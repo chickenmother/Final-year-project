@@ -29,10 +29,24 @@ py -3.13 -m venv venv
 - Panel logic tests: `tests/test_panel_model.py`; Tk build/close: `tests/test_panel_smoke.py`.
 - Runtime X preset (WS2.3): panel **Apply video to X**, or the Y dashboard message
   `{"cmd":"x_video","preset":"A1"}` (`A0`/`A1`/`A2`/`intra`).
+- Client window policy on Z (WS5): `FYP_WIN_SIZE` takes a **policy**, not only a size —
+  `auto` (default) makes Z's window follow the stream so the client never scales a frame,
+  `fit` clamps it to Z's desktop (a small real client), and `1280x720` (or any `WxH`) keeps one
+  fixed window and scales every frame (the old behaviour, useful to measure a limited client).
+  Change it at runtime from the panel (**Z** row + **Apply Z**) or with
+  `{"cmd":"display","mode":"auto|fit|fixed","size":[1920,1080]}` on Y's dashboard socket; Z reports
+  the applied window in every input message and it is recorded as `environment.z_display`.
 - Task placement (WS3.1–WS3.3): panel **Apply placement**, or `{"cmd":"placement","pattern":"all_cloud"}`
   (`legacy`/`all_cloud`/`offload_ab`/`all_edge`). Bundled plans: `ws3_1_all_cloud.json`,
   `ws3_2_offload_ab.json`, `ws3_3_all_edge.json` in `tools/plans/`
   (`.\venv\Scripts\python.exe tools\test_cli.py --plan tools\plans\ws3_3_all_edge.json`).
+- Client render (WS5): the pattern `client_render` puts **D and E on End Z**, so nothing is encoded at
+  all — Y ships the game state over a state channel (~7-8 KB/tick) and Z draws it. Bundled plan:
+  `.\\venv\\Scripts\\python.exe tools\\test_cli.py --plan tools\\plans\\ws5_client_render.json`
+  (`{"cmd":"placement","pattern":"client_render"}` switches it live). The plan's `y_video.size` is the
+  size Z renders at; Z must run the current build (its `state` handler is new) and X needs no update —
+  Y tells X that A-E are not its own.
+
 - Comparison (WS4.2): `.\compare.cmd --workload medium` (or
   `.\venv\Scripts\python.exe tools\compare_reports.py --workload medium` from the project root).
   Add `--out logs\reports\comparison.md --csv logs\reports\comparison.csv`; `--ids` for explicit

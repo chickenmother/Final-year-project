@@ -1,4 +1,4 @@
-"""Tests for the WS4.2 report comparison."""
+﻿"""Tests for the WS4.2 report comparison."""
 import unittest
 
 from common import compare as cmp
@@ -205,6 +205,17 @@ class ChainLabelTests(unittest.TestCase):
         self.assertEqual(cloud["chain"], "—")
 
 
+    def test_no_percentage_against_a_sub_millisecond_floor(self):
+        rows = cmp.compare([_report("20260101-000001", "local", e2e=0.9),
+                            _report("20260102-000001", "all_edge", e2e=30.9)],
+                           baseline="local")
+        edge = [row for row in rows if row["placement"] == "all_edge"][0]
+        self.assertAlmostEqual(edge["e2e_p50_delta"], 30.0, places=2)
+        self.assertIsNone(edge["e2e_pct"])       # 3300% would be noise
+        text = cmp.markdown(rows)
+        self.assertIn("+30.00 ms", text)
+        self.assertNotIn("%", text.split("+30.00 ms")[1].split("|")[0])
+
     def test_chain_with_two_crossings_subtracts_two_legs(self):
         # e2e 15.0, rtt 2.0, 2 crossings -> 15.0 - 4.0 = 11.0 ms of pipeline
         rows = cmp.compare([_report("20260101-000001", "custom", e2e=15.0,
@@ -276,6 +287,36 @@ class ValidityTests(unittest.TestCase):
                             f"{override} -> {problems}")
             self.assertFalse(cmp.annotate([row])[0]["valid"])
 
+    def test_client_render_is_priced_with_the_z_y_leg(self):
+        # WS5: D on Z means the only crossing is Y<->Z, so e2e - n.rtt must use
+        # rtt_zy, not the X<->Y probe (which would be the wrong link).
+        report = _report("20261201-000001", "client_render", e2e=40.0,
+                         tasks={"A": "Y", "B": "Y", "C": "Y", "D": "Z",
+                                "E": "Z", "L": "X"},
+                         crossings=1)
+        report["environment"].update(render_tier="Z", z_display={})
+        report["summary"]["rtt_zy"] = {"n": 50, "p50": 10.0}
+        row = cmp.compare([report])[0]
+        self.assertEqual(row["chain"], "A,B,C→Y · D,E→Z")
+        self.assertTrue(row["valid"], row.get("invalid_reason"))
+        text = cmp.markdown([row])
+        # 40 - 1 * 10 (the Y<->Z leg), not 40 - 1 * 2 (the X<->Y probe)
+        self.assertIn("30.00 ms", text)
+        self.assertNotIn("38.00 ms", text)
+
+    def test_wan_free_rows_are_exempt_from_the_rtt_gate(self):
+        # WS5: a chain that never crosses the WAN has no X<->Y RTT to report;
+        # the gate exists to prove the link was exercised, so it must not flag
+        # edge-only rows (they were being reported invalid for a missing link
+        # they never used).
+        edge_only = {"samples": 300, "rtt_p50": 0.0, "z_fps": 60.0,
+                     "tick_backwards": 0, "stalls": 0, "chain": "X>Y>Z",
+                     "crossings": 0, "mode_final": "Y"}
+        self.assertEqual(cmp.validity(edge_only), [])
+        self.assertTrue(cmp.annotate([edge_only])[0]["valid"])
+        over_wan = dict(edge_only, crossings=1)
+        self.assertIn("rtt 0", cmp.validity(over_wan))
+
     def test_min_z_fps_is_configurable(self):
         row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 55.0,
                "tick_backwards": 0, "stalls": 0}
@@ -296,6 +337,18 @@ class ValidityTests(unittest.TestCase):
         self.assertIn("stalls", cells[-1])
 
 
+    def test_local_floor_has_no_rtt_but_is_still_valid(self):
+        report = _report("20260101-000001", "local", ticks=60.0, crossings=0)
+        report["summary"]["rtt"] = {"n": 0}
+        report["environment"].pop("mode_final", None)
+        row = cmp.annotate([cmp.summarise(report)])[0]
+        self.assertEqual(row["placement"], "local")
+        self.assertTrue(row["valid"])       # rtt 0 is expected without a network
+        # ... but a local machine that cannot hold 60 fps is still flagged
+        report["summary"]["z_fps"] = {"n": 50, "p50": 41.0}
+        self.assertTrue(any("z_fps" in item
+                            for item in cmp.validity(cmp.summarise(report))))
+
     def test_chain_client_fps_is_judged_against_its_tick_rate(self):
         # A 4.6 tick/s chain streams 4.6 fps: that is the design, not a fault.
         chain = {"samples": 100, "rtt_p50": 100.0, "z_fps": 4.6,
@@ -305,6 +358,83 @@ class ValidityTests(unittest.TestCase):
         # ... but a chain whose client falls behind its own tick rate is flagged
         lagging = dict(chain, z_fps=2.0)
         self.assertTrue(any("z_fps" in item for item in cmp.validity(lagging)))
+
+
+class AggregateTests(unittest.TestCase):
+    def _runs(self, placement, e2e_values, **kw):
+        return [_report(f"2026010{index + 1}-00000{index}", placement, e2e=e2e, **kw)
+                for index, e2e in enumerate(e2e_values)]
+
+    def test_median_min_max_spread(self):
+        rows = cmp.aggregate(
+            [cmp.summarise(report) for report in
+             self._runs("all_cloud", [188.1, 186.3, 199.8])
+             + self._runs("all_edge", [30.9, 27.2, 30.2])])
+        cloud = [row for row in rows if row["placement"] == "all_cloud"][0]
+        self.assertEqual(cloud["n"], 3)
+        self.assertEqual(cloud["e2e_p50"], 188.1)     # median of the three p50s
+        self.assertEqual(cloud["e2e_min"], 186.3)
+        self.assertEqual(cloud["e2e_max"], 199.8)
+        self.assertAlmostEqual(cloud["e2e_spread"], 7.2, places=1)
+        self.assertTrue(cloud["_aggregate"])
+        self.assertEqual(len(cloud["reports"]), 3)
+
+    def test_groups_by_plan_not_only_placement(self):
+        # same placement, different plan names -> two configurations
+        first = _report("20260101-000001", "custom", e2e=118.8,
+                        tasks={"A": "X", "B": "B"}, ticks=8.6)
+        first["plan"]["name"] = "chain one crossing"
+        second = _report("20260102-000001", "custom", e2e=223.7,
+                         tasks={"A": "X", "B": "B"}, ticks=4.6)
+        second["plan"]["name"] = "chain two crossings"
+        rows = cmp.aggregate([cmp.summarise(first), cmp.summarise(second)])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({row["plan"] for row in rows},
+                         {"chain one crossing", "chain two crossings"})
+
+    def test_single_run_degrades_cleanly(self):
+        rows = cmp.aggregate(cmp.compare(
+            [_report("20260101-000001", "all_edge", e2e=30.9)]))
+        row = rows[0]
+        self.assertEqual(row["n"], 1)
+        self.assertEqual(row["e2e_min"], row["e2e_max"])
+        self.assertEqual(row["e2e_spread"], 0.0)
+
+    def test_validity_is_and_of_the_repeats(self):
+        good = _report("20260101-000001", "all_cloud", e2e=100.0)
+        bad = _report("20260102-000001", "all_cloud", e2e=120.0)
+        bad["summary"]["rtt"] = {"n": 0}                 # rtt 0 -> invalid
+        rows = cmp.aggregate([cmp.summarise(good), cmp.summarise(bad)])
+        self.assertFalse(rows[0]["valid"])
+        self.assertIn("rtt 0", rows[0]["invalid_reason"])
+
+    def test_aborted_repeat_is_not_counted_as_a_value(self):
+        good = cmp.summarise(_report("20260101-000001", "all_edge", e2e=1781.65))
+        aborted = cmp.summarise(_report("20260102-000001", "all_edge"))
+        aborted["e2e_p50"] = None                 # reason=error, no samples
+        aborted["samples"] = 0
+        rows = cmp.annotate(cmp.aggregate([good, aborted]))
+        row = rows[0]
+        self.assertEqual(row["n"], 2)             # two runs were attempted
+        self.assertEqual(row["values_n"], 1)      # only one produced a number
+        self.assertEqual(row["e2e_min"], row["e2e_max"])
+        self.assertIn("2 (1 valued)", cmp.markdown(rows))
+        self.assertFalse(row["valid"])            # the aborted run still fails it
+
+    def test_aggregate_table_layout_and_delta_of_medians(self):
+        rows = cmp.compare(
+            self._runs("all_cloud", [188.1, 186.3, 199.8])
+            + self._runs("all_edge", [30.9, 27.2, 30.2]),
+            aggregate_runs=True)
+        text = cmp.markdown(rows)
+        header = text.splitlines()[0]
+        self.assertIn("n", header)
+        self.assertIn("min–max", header)
+        self.assertIn("spread", header)
+        edge = [row for row in rows if row["placement"] == "all_edge"][0]
+        self.assertAlmostEqual(edge["e2e_p50_delta"], round(30.2 - 188.1, 2),
+                               places=2)
+        self.assertIn("27.20–30.90", text)
 
 
 if __name__ == "__main__":

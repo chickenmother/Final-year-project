@@ -90,6 +90,7 @@ The whole-pipeline baseline stays available as the comparison mode (`placement: 
 | **All Edge** | L | A B C D E + router | U | **Implemented (WS3.3)** |
 | **Pinned L** | L (pinned) + the A–E pattern | router | U | Rule across patterns |
 | **Custom (WS3.5)** | any subset of A–E | any subset + router | U | **Implemented (WS3.5)** |
+| **Client render (WS5)** | L | A B C + router | **D E** + U | **Implemented (WS5)** |
 | **Legacy whole-pipeline** | A–E when healthy; idle in edge | A–E in `EDGE Y` | U | Implemented |
 
 Router / protocol (WS3.1/WS3.2 implemented):
@@ -100,12 +101,13 @@ Router / protocol (WS3.1/WS3.2 implemented):
 - Per-task timings (`sim` = A+B, `hit` = C, `render` = D, `encode` = E, `net` = hop) are collected on both tiers and merged into `state["task_stats"]` and the report; Offload A/B also records the upload rate/total in `environment.offload`.
 - **L** (leaderboard store) stays on X even in All Edge: Y submits `{"t":"task","id":"L","op":"submit",…}` when a match ends and X answers `task_result`; Z asks for the top rows with `{"t":"leaderboard_get","top":n}` and receives `{"t":"leaderboard","rows":[…]}`.
 - **Custom (WS3.5)**: each stage is placed on its own (`placement: "custom"` + `placement_tasks`); Y starts the tick at A's tier and both tiers forward at every tier change — JSON state, or pixels when D and E are split (`{"t":"stage"}`, `{"t":"final"}`, binary `p` frames). See the WS3.5 section below for the crossings, the pixel channel and the report fields.
+- **Client render (WS5)**: `placement: "client_render"` puts **D and E on Z** — Y steps A/B/C and ships the snapshot over a **state channel** (`{"t":"state","tick","seq","size","s"}`), and Z restores it into its own `Game` and draws it. **No encoder runs anywhere** (E is the local present step), so the comparison point is *state over the wire* instead of *pixels over the wire*: ~7–8 KB per tick of JSON against a 30–110 KB H.264 frame. Y drops X's pixels and tells X that A–E are not its own, so X idles with only L. The report records `render_tier: "Z"`, `stream_tier: "Z"`, `encode_skipped: true`, the state-channel bytes and Z's `z_render` per tick, and the comparison tool prices `e2e − n·rtt` with the **Z↔Y** probe (the only leg such a run pays).
 
 ### Pattern axes
 
 | Axis | Values | Current |
 |---|---|---|
-| **Placement pattern** | All Cloud / Offload A/B / All Edge / custom (+ legacy) | WS3.1 All Cloud; WS3.2/WS3.3 the rest; WS3.5 any A–E split |
+| **Placement pattern** | All Cloud / Offload A/B / All Edge / Client render / custom (+ legacy) | WS3.1 All Cloud; WS3.2/WS3.3 the rest; WS3.5 any A–E split; WS5 D+E on Z |
 | **Legacy mode** | `auto` / `cloud` / `edge` | Implemented (whole-pipeline fallback) |
 | **Video preset** | A0 / A1 / A2 / intra / current | Recorded + applied at runtime (WS2.3) |
 | Workload | light / medium / heavy | Implemented |
@@ -977,6 +979,23 @@ own laptop** — the topology the study is about, not the single-PC development 
   the viewer — and it is why the single-PC 19.4 ms row must not be quoted as "All Edge latency" in a
   three-machine deployment.
 
+#### The floor: your own machine (`tools/local_bench.py`, measured)
+
+The same game running entirely on **one machine, no network**, with the same seed, workload, input
+pattern and render size (and the same safe-player overlay as the tests). It is what every remote
+number is compared against:
+
+| point | what it pays | e2e p50 | vs local |
+|---|---|---|---|
+| **local (home PC, windowed)** | nothing — the floor | **0.94 ms** | — |
+| All Edge (three machines) | the Y→Z hop | 30.90 ms | **+29.96 ms** |
+| All Cloud (three machines) | the Y→Z hop + the X↔Y WAN leg | 188.10 ms | **+187.16 ms** |
+
+`step ≈0.09 ms + render ≈0.60 ms + present ≈0.20 ms` explains the floor: the game is cheap, so almost
+all of every remote number is network. The decomposition in one line: **0.94 ms local → +30 ms for
+the client hop → +157 ms more for the WAN leg.** Archived in `docs/reports/local_floor/`; the laptop's
+own floor is one command on that machine (`tools/local_bench.py --workload medium --duration 20`).
+
 ---
 
 ## Branching and releases
@@ -1017,7 +1036,7 @@ Network and streaming tunables live in `common/config.py`:
 | `TICK_RATE` | — | `60` | simulation ticks per second |
 | `X_STREAM_EVERY` | `FYP_X_STREAM_EVERY` | `1` | X renders every Nth tick (1 → 60 fps). **Z must match** |
 | `Y_STREAM_EVERY` | `FYP_Y_STREAM_EVERY` | `2` | Y renders every Nth tick (30 fps). **Z must match** |
-| `WIN_W`, `WIN_H` | `FYP_WIN_SIZE` | `1280x720` | window size on Z |
+| `WIN_MODE`, `WIN_W`, `WIN_H` | `FYP_WIN_SIZE` | `auto` | window policy on Z: `auto` follows the stream (no client-side scaling), `fit` clamps to Z's desktop, `WxH` fixes the window and scales every frame |
 | `X_SIZE` | `FYP_X_SIZE` | `1280x720` | Cloud X capture size |
 | `X_QUALITY` | `FYP_X_QUALITY` | `80` | Cloud X JPEG quality |
 | `X_CODEC`, `X_ENCODER` | `FYP_X_CODEC`, `FYP_X_ENCODER` | `h264`, `libx264` | stream codec and encoder |
@@ -1152,7 +1171,8 @@ Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config c
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
 placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
-settings (`stream_every`, size/fps blocks, dashboard command) (217 tests).
+settings (`stream_every`, size/fps blocks, dashboard command), the client window policy
+(`auto`/`fit`/`fixed`) and the WAN-free exemption of the `rtt 0` gate (264 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.
@@ -1197,6 +1217,7 @@ entirely (max frame ~20–50 KB).
 | Intra-refresh: Z freezes after a gap | Z is not started with `FYP_X_INTRA_REFRESH=1` | Restart Z with the same value as X |
 | Many X↔Y switches with a ~30 ms baseline | Default 80/50 thresholds are too tight for a WAN | Calibrate `FYP_HIGH_MS` ≈ p50 + 35, `FYP_LOW_MS` ≈ p50 + 15, raise `FYP_BAD_COUNT` |
 | `test_start` replies “no End Z is connected” | Z not in test mode / not connected | Start Z with `FYP_TEST=1`; check Y’s `Z connected` |
+| Z’s `z_fps` collapses and `e2e` jumps to ~1 s after a resolution change | Z’s window is fixed at another size, so every frame is software-scaled on the client | `FYP_WIN_SIZE=auto` (the default) or press **Apply Z** with `auto`; `fit` for a small screen |
 | Test pauses immediately / no frames | Duplicate Y/Z processes or a paused runner | Kill duplicates; check `state["test"]["state"]`; resume from the panel |
 | Report has no X encode | WS2.3 X `stats` not implemented yet | Expected in WS2.1/2.2; use `logs/log_x.csv` |
 | Report `duration_s` > plan duration | Wall time includes warm-up and pauses | Compare `plan.duration_s` with sample `t` |
@@ -1212,6 +1233,14 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 - **TCP transport.** All traffic is WebSocket over TCP. The simulator models *constant* one-way
   delay only — there is no packet loss, reordering or jitter, and a stalled TCP segment stalls
   every later frame (head-of-line blocking). A production cloud-gaming stack would use UDP/WebRTC.
+- **Control shares the frame socket.** A test's `start`/`stop` and the client's input messages travel
+  on the same WebSocket as the video, so a saturated client delays *test control* as well as frames
+  (that is why the start handshake holds the stream and re-sends once). Out-of-band signalling is
+  future work.
+- **The client's own scaling is part of the pipeline.** A window smaller than the stream is a real
+  cost (Z spends ~8–10 ms per 1080p frame scaling to 720p), so `FYP_WIN_SIZE=auto` is the default
+  and the applied window is recorded in `environment.z_display`; a fixed window is kept only for
+  deliberate "limited client" experiments.
 - **Measured RTT includes X's own processing.** The `ping` is answered from the same loop that
   renders frames, so a busy X inflates `rtt_ms`. This is realistic “cloud lag”, but it is not
   network-only. (Until 2026-11-30 nothing answered it at all — X replied `pong` only to a `pong`

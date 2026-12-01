@@ -35,6 +35,25 @@ def _pair(name, default):
     return int(w), int(h)
 
 
+def _window(name, default="auto"):
+    """Pygame window policy on Z: ``auto`` | ``fit`` | a fixed ``WxH``.
+
+    ``auto`` follows the stream size (no per-frame scaling, the clean
+    measurement), ``fit`` clamps the window to the desktop and scales (a small
+    real client), ``WxH`` is a fixed window that scales every frame (the old
+    behaviour, useful to measure a limited client).  ``FYP_WIN_SIZE`` keeps
+    accepting ``1280x720`` so nothing else has to change.
+    """
+    raw = str(os.environ.get(name, default)).strip().lower()
+    if raw in ("auto", "fit"):
+        return raw, (1280, 720)
+    try:
+        w, h = raw.split("x")
+        return "fixed", (int(w), int(h))
+    except ValueError:
+        return "auto", (1280, 720)
+
+
 TICK_RATE = 60          # game ticks per second (each tick = 4 original 240 FPS frames)
 # 720p leaves enough budget for the full 60 fps render + encode path on the
 # reference X. Set FYP_X_STREAM_EVERY=2 to fall back to 30 fps if a machine
@@ -69,7 +88,8 @@ X_GOP = int(os.environ.get("FYP_X_GOP", "120"))
 # through a gap instead of waiting for a keyframe.
 X_INTRA_REFRESH = os.environ.get("FYP_X_INTRA_REFRESH", "0") == "1"
 
-WIN_W, WIN_H = _pair("FYP_WIN_SIZE", "1280x720")      # window on Z
+WIN_MODE, WIN_SIZE = _window("FYP_WIN_SIZE")          # window policy on Z
+WIN_W, WIN_H = WIN_SIZE
 X_SIZE = _pair("FYP_X_SIZE", "1280x720")              # cloud X capture size
 Y_SIZE = _pair("FYP_Y_SIZE", "960x540")                # edge Y capture size
 X_QUALITY = int(os.environ.get("FYP_X_QUALITY", "80"))

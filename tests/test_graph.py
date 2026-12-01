@@ -126,5 +126,93 @@ class PngTests(unittest.TestCase):
             self.assertTrue(path.is_file())
 
 
+class BarsTests(unittest.TestCase):
+    """Aggregate chart geometry: bar = median, whisker = run min/max."""
+
+    def _rows(self):
+        return [
+            {"placement": "all_cloud", "plan": "cloud", "n": 3, "e2e_p50": 188.1,
+             "e2e_min": 186.3, "e2e_max": 199.8, "rtt_p50": 164.8,
+             "mode_final": "X"},
+            {"placement": "all_edge", "plan": "edge", "n": 3, "e2e_p50": 30.2,
+             "e2e_min": 27.2, "e2e_max": 30.9, "rtt_p50": 135.1,
+             "mode_final": "Y"},
+        ]
+
+    def test_bars_are_ordered_and_scaled(self):
+        geometry = graph.bars(self._rows(), 800, 400)
+        self.assertFalse(geometry["empty"])
+        self.assertEqual(len(geometry["panels"]), 2)
+        bars = geometry["panels"][0]["bars"]
+        self.assertEqual([bar["label"] for bar in bars], ["all_cloud", "all_edge"])
+        self.assertLess(bars[0]["centre"], bars[1]["centre"])
+        # bigger e2e -> higher up the panel (smaller y)
+        self.assertLess(bars[0]["y"], bars[1]["y"])
+        self.assertGreaterEqual(geometry["panels"][0]["y_max"], 199.8)
+
+    def test_whiskers_straddle_the_bar(self):
+        cloud = graph.bars(self._rows(), 800, 400)["panels"][0]["bars"][0]
+        self.assertLessEqual(cloud["high"], cloud["y"])      # max >= median
+        self.assertGreaterEqual(cloud["low"], cloud["y"])    # min <= median
+
+    def test_second_panel_is_the_pipeline_share(self):
+        panel = graph.bars(self._rows(), 800, 400)["panels"][1]["bars"]
+        self.assertAlmostEqual(panel[0]["value"], 188.1 - 164.8, places=2)
+        self.assertIsNone(panel[1]["value"])       # All Edge pays no X<->Y leg
+
+    def test_empty_and_missing_values(self):
+        self.assertTrue(graph.bars([], 400, 200)["empty"])
+        rows = [{"placement": "local", "e2e_p50": None}]
+        bar = graph.bars(rows, 400, 200)["panels"][0]["bars"][0]
+        self.assertIsNone(bar["value"])
+
+    def test_client_render_row_is_priced_with_the_z_y_probe(self):
+        # WS5: a render-on-Z row crosses Y<->Z, so its share must be priced with
+        # rtt_zy.  Using the X<->Y probe (33.2 here) made it negative, and the
+        # PNG renderer crashed on the inverted rectangle.
+        rows = [
+            {"placement": "all_edge", "plan": "edge", "n": 2, "e2e_p50": 19.55,
+             "e2e_min": 19.0, "e2e_max": 20.1, "rtt_p50": 33.2,
+             "rtt_zy_p50": 13.45, "mode_final": "Y", "crossings": 0,
+             "chain": "—"},
+            {"placement": "client_render", "plan": "client", "n": 2,
+             "e2e_p50": 11.05, "e2e_min": 10.8, "e2e_max": 11.3,
+             "rtt_p50": 33.2, "rtt_zy_p50": 3.5, "crossings": 1,
+             "chain": "A,B,C→Y · D,E→Z", "render_tier": "Z"},
+        ]
+        panel = graph.bars(rows, 800, 400)["panels"][1]["bars"]
+        self.assertIsNone(panel[0]["value"])            # All Edge pays no leg
+        self.assertAlmostEqual(panel[1]["value"], 11.05 - 3.5, places=2)
+        # every bar stays inside its panel
+        for block in graph.bars(rows, 800, 400)["panels"]:
+            for bar in block["bars"]:
+                if bar.get("y") is not None:
+                    self.assertLessEqual(block["top"], bar["y"])
+                    self.assertLessEqual(bar["y"], block["bottom"])
+
+    def test_a_negative_share_is_skipped_not_drawn(self):
+        # An inflated probe (X<->Y much larger than e2e) must not produce a bar:
+        # the old code computed a negative value and Pillow raised y1 < y0.
+        rows = [{"placement": "client_render", "n": 1, "e2e_p50": 11.0,
+                 "rtt_p50": 33.2, "rtt_zy_p50": None, "crossings": 1,
+                 "chain": "A,B,C→Y · D,E→Z", "render_tier": "Z"}]
+        bar = graph.bars(rows, 800, 400)["panels"][1]["bars"][0]
+        self.assertIsNone(bar["value"])
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = graph.bars_png(rows, Path(tmp) / "ok.png")
+            self.assertTrue(path.exists())
+
+    def test_png_written(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = graph.bars_png(self._rows(), Path(tmp) / "aggregate.png",
+                                  heading="test")
+            self.assertTrue(path.exists())
+            self.assertGreater(path.stat().st_size, 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

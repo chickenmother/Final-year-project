@@ -300,6 +300,24 @@ class PanelApp:
                        command=lambda t=tier: self.on_apply_video_tier(t)
                        ).grid(row=index, column=5, sticky="e", padx=(8, 0))
 
+        # WS5: Z's window policy. "auto" follows the stream, so the client never
+        # scales a frame (a 720p window showing 1080p was costing ~40% of Z's
+        # loop); "fit" clamps to Z's desktop; "fixed" keeps one size and scales.
+        display_mode = tk.StringVar(value="auto")
+        display_size = tk.StringVar(value="1280x720")
+        self.display_vars = {"mode": display_mode, "size": display_size}
+        ttk.Label(video, text="Z").grid(row=2, column=0, sticky="w")
+        ttk.Combobox(video, textvariable=display_mode,
+                     values=list(pm.DISPLAY_MODES), width=9,
+                     state="readonly").grid(row=2, column=1, sticky="w",
+                                            padx=(4, 6))
+        ttk.Combobox(video, textvariable=display_size, values=sizes, width=4,
+                     state="readonly").grid(row=2, column=2, sticky="w",
+                                            padx=(0, 4))
+        ttk.Label(video, text="window").grid(row=2, column=3, sticky="w")
+        ttk.Button(video, text="Apply Z", command=self.on_apply_display).grid(
+            row=2, column=5, sticky="e", padx=(8, 0))
+
         buttons = ttk.Frame(frame)
         buttons.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(4, 0))
         for column in range(3):
@@ -506,6 +524,8 @@ class PanelApp:
         titles = (("mode", "active tier"), ("linked", "X linked"),
                   ("paused", "paused"), ("rtt", "RTT X<->Y ms"),
                   ("delay", "injected ms"), ("e2e", "input->display ms"),
+                  ("e2e_raw", "input->display raw ms"),
+                  ("z", "Z"), ("z_display", "Z window"),
                   ("rtt_zy", "RTT Z<->Y ms"), ("x_fps", "X fps"),
                   ("y_fps", "Y fps"), ("z_fps", "Z fps"),
                   ("x_encode", "X encode p50 ms"), ("x_encode_p95", "p95 ms"),
@@ -514,7 +534,8 @@ class PanelApp:
                   ("task_sim", "sim p50 X / Y"), ("task_hit", "hit p50 X / Y"),
                   ("task_render", "render p50 X / Y"),
                   ("task_encode", "encode p50 X / Y"),
-                  ("offload", "offload (A/B state)"), ("z_decode", "Z decode ms"))
+                  ("offload", "offload (A/B state)"), ("z_decode", "Z decode ms"),
+                  ("z_render", "Z render ms"))
         for index, (key, title) in enumerate(titles):
             row, column = divmod(index, 2)
             ttk.Label(frame, text=title).grid(row=row, column=column * 2,
@@ -777,6 +798,17 @@ class PanelApp:
         except PlanError as exc:
             return self._plan_error(exc)
         self._send(payload, f"video {tier.upper()} {size} @ {fps} fps")
+
+    def on_apply_display(self):
+        """Apply Z's window policy without restarting the client (WS5)."""
+        mode = self.display_vars["mode"].get()
+        size = self.display_vars["size"].get()
+        try:
+            payload = pm.display_command(mode,
+                                         size if mode == "fixed" else None)
+        except PlanError as exc:
+            return self._plan_error(exc)
+        self._send(payload, f"Z window {mode}")
 
     def on_apply_placement(self):
         """Switch Y's router placement without starting a run (WS3.1/WS3.5)."""
