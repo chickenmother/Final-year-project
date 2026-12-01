@@ -25,8 +25,10 @@ from common.placement import (
 from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
                              parse_size as _parse_size,
                              stream_every as _stream_every)
+from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
 from common.win import hires_timer
 hires_timer()
+Y_RESOURCES = ResourceSampler()
 quiet_handshake_errors()
 from game.simulation import Game
 from game.settings import SAFE_TEST_CONFIG      # WS3.4.1 overlay, shared with the bench
@@ -453,12 +455,16 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
 async def tick_loop():
     global y_encoder, paused, y_force_key, edge_over_sent
     nxt = time.monotonic()
+    next_res = 0.0
     while True:
         nxt += TICK
         if not state["playing"] or paused:
             await asyncio.sleep(TICK)
             nxt = time.monotonic()
             continue
+        if time.monotonic() >= next_res:            # WS5 G: panel view of Y's CPU
+            next_res = time.monotonic() + 1.0
+            state["cpu_y"] = Y_RESOURCES.sample().get("cpu_avg")
         keys = inp["keys"]
         if inp["latch"] and " " not in keys:
             keys += " "                # a short tap between two ticks is not lost
@@ -1286,10 +1292,35 @@ class TestRunner:
                 self.resume()
         self.hold_actions = remaining
 
+    def resource_summary(self):
+        """WS5 G: per-tier CPU/memory at the end of the run ("who pays").
+
+        Y measures itself; X reports in its 1 Hz stats, Z in every input message.
+        ``cpu_avg`` is cores used over the run (0.35 = 35 % of one core) and
+        ``cpu_peak`` the largest 200 ms window the sampler saw. Compare a tier
+        across patterns, never the three machines with each other.
+        """
+        x_stats = state.get("x_stats") or {}
+        z_stats = state.get("z_stats") or {}
+        mine = Y_RESOURCES.summary()
+        return {
+            "y": {**mine, "role": "edge (Y)"},
+            "x": {"cpu_avg": x_stats.get("cpu_avg"),
+                  "cpu_peak": x_stats.get("cpu_peak"),
+                  "rss_peak": x_stats.get("rss_peak"),
+                  "encoder": x_stats.get("encoder"), "role": "cloud (X)"},
+            "z": {"cpu_avg": z_stats.get("cpu"),
+                  "rss": z_stats.get("rss"),
+                  "present_ms": z_stats.get("present"),
+                  "decoder": state.get("z_decoder"),
+                  "role": "client (Z)"},
+        }
+
     def sample(self, elapsed):
         z_stats = state.get("z_stats") or {}
         x_stats = state.get("x_stats") or {}
         game_state = state.get("game") or {}
+        y_res = Y_RESOURCES.sample()             # WS5 G: Y's own cost, 5 Hz
         return {
             "t": round(elapsed, 2),
             "wall": round(time.time(), 3),
@@ -1309,6 +1340,16 @@ class TestRunner:
             "x_kf": x_stats.get("keyframes_s"),
             "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
             "z_render": round(float(z_stats.get("render", 0.0)), 1),
+            # WS5 G: who pays. cpu_* are cores used (0.35 = 35 % of one core),
+            # rss_* MB, present = Z's blit+flip (ms). Meaningful per tier across
+            # patterns; the three machines are not comparable with each other.
+            "cpu_x": x_stats.get("cpu_avg"),
+            "cpu_y": y_res.get("cpu_avg"),
+            "cpu_z": z_stats.get("cpu"),
+            "rss_x": x_stats.get("rss_mb"),
+            "rss_y": y_res.get("rss_mb"),
+            "rss_z": z_stats.get("rss"),
+            "present": z_stats.get("present"),
             "tick": int(game_state.get("tick", 0)),
             "score": int(game_state.get("score", 0)),
             "hp": int(game_state.get("hp", 0)),
@@ -1410,6 +1451,7 @@ class TestRunner:
             "video_requested": self.video_requested,
             "video_applied_y": self.video_applied_y,
             "z_display": state.get("z_display") or {},
+            "resources": self.resource_summary(),
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1566,10 +1608,17 @@ async def z_handler(ws):
             # WS4.2: the true per-frame latency behind the EMA (see z_client.py).
             state["e2e_raw"] = m.get("e2e_raw", state["e2e"])
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
+            if m.get("decoder"):
+                state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
             if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
                                     "decode": float(m.get("decode", 0.0)),
-                                    "render": float(m.get("render", 0.0))}
+                                    "render": float(m.get("render", 0.0)),
+                                    # WS5 G: the client's own cost, reported by
+                                    # the client (present is blit + flip).
+                                    "present": m.get("present"),
+                                    "cpu": m.get("cpu"),
+                                    "rss": m.get("rss")}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback

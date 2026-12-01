@@ -17,6 +17,7 @@ except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
 from common.win import hires_timer
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
+from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
@@ -116,6 +117,18 @@ async def main():
     z_game = None                            # WS5 client_render: local renderer
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
+    resources = ResourceSampler()
+    res_at = [0.0, {"cpu": 0.0, "rss": None}]   # [last sample time, last values]
+
+    def resource_sample():
+        """This process's CPU/RSS, refreshed at most 4x/s (it is on the hot path)."""
+        now = time.monotonic()
+        if now - res_at[0] >= 0.25:
+            view = resources.sample()
+            res_at[0] = now
+            res_at[1] = {"cpu": view.get("cpu_avg") or 0.0,
+                         "rss": view.get("rss_mb")}
+        return res_at[1]
 
     def pump_events():
         """Returns False once the window was closed."""
@@ -185,16 +198,22 @@ async def main():
             seq += 1
             sent[seq] = time.monotonic()
             sent.pop(seq - C.Z_INPUT_HZ * 10, None)   # keep ~10 s of history
+            res = resource_sample()
             msg = {"keys": keys, "n": seq, "e2e": st["e2e"],
                    "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
                    "rzy": round(st["rzy"], 1),
                    "fps": round(st.get("fps", 0.0), 1),
                    "decode": round(st.get("decode", 0.0), 1),
                    "render": round(st.get("render", 0.0), 1),
+                   "present": round(st.get("present", 0.0), 1),
+                   "cpu": round(res["cpu"], 3),
+                   "rss": res["rss"],
                    "display": {"mode": display["mode"],
                                "size": list(display["size"] or display["fixed"])}}
             if st.pop("want_idr", False):        # the decoder lost its reference
                 msg["want_idr"] = True
+            if st.pop("decoder_changed", False):  # report the codec once, not 120x/s
+                msg["decoder"] = st.get("decoder")
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
                 msg["pts"] = time.monotonic()
             await ws.send(json.dumps(msg))
@@ -249,6 +268,7 @@ async def main():
             nonlocal last_frame, nframes, last_src, last_codec
             nonlocal overlay, shadow, fps_count, fps_t0, fps_value
             col = (80, 255, 120) if src == "X" else (255, 170, 50)
+            t_present = time.perf_counter()
             last_frame = img
             screen.blit(img, (0, 0))
             t0 = sent.get(s)
@@ -301,6 +321,10 @@ async def main():
             screen.blit(fps_shadow, (fps_x + 1, 11))
             screen.blit(fps_text, (fps_x, 10))
             pygame.display.flip()
+            # WS5 G: what the client actually pays to put the frame on screen
+            # (software blit + SDL present + the overlay text). This is the
+            # number that made 1080p60 impossible, previously only inferred.
+            st["present"] = (time.perf_counter() - t_present) * 1000
 
         async for msg in ws:
             if isinstance(msg, str):
@@ -420,7 +444,10 @@ async def main():
                 tick, s = struct.unpack("!II", msg[2:10])
                 payload = msg[10:]
                 if decoder is None or dec_src != src:
-                    decoder, dec_src, need_key = H264Decoder(), src, True
+                    decoder, dec_src, need_key = H264Decoder(C.Z_DECODER), src, True
+                    st["decoder"], st["decoder_changed"] = decoder.name, True
+                    print(f"[{time.strftime('%X')}] H.264 decoder: {decoder.name}"
+                          f"{'' if decoder.software else ' (hardware)'}")
                     last_tick = None
                 # The sender may stream every Nth tick (Y: 2, X: 1), and a
                 # stage chain declares 0 = irregular. Only a jump larger than

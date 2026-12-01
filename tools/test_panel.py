@@ -535,7 +535,8 @@ class PanelApp:
                   ("task_render", "render p50 X / Y"),
                   ("task_encode", "encode p50 X / Y"),
                   ("offload", "offload (A/B state)"), ("z_decode", "Z decode ms"),
-                  ("z_render", "Z render ms"))
+                  ("z_render", "Z render ms"), ("z_present", "Z present ms"),
+                  ("cpu", "CPU % X/Y/Z"))
         for index, (key, title) in enumerate(titles):
             row, column = divmod(index, 2)
             ttk.Label(frame, text=title).grid(row=row, column=column * 2,

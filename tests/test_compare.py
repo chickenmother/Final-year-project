@@ -340,9 +340,21 @@ class ValidityTests(unittest.TestCase):
         rows = cmp.compare([report])
         cells = [cell.strip() for cell in
                  cmp.markdown(rows).splitlines()[2].split("|")][1:-1]
-        self.assertEqual(cells[-2], "1.80 ms")         # rtt_zy p50
+        self.assertEqual(cells[-3], "1.80 ms")         # rtt_zy p50
+        # WS5 G: the CPU column sits between rtt_zy and the verdict; a report
+        # without resource samples must show dashes, not a misleading zero.
+        self.assertEqual(cells[-2], "— / — / —")
         self.assertTrue(cells[-1].startswith("✗"))     # verdict
         self.assertIn("stalls", cells[-1])
+
+    def test_cpu_column_reports_all_three_tiers(self):
+        report = _report("20260101-000002", "all_cloud", ticks=60.0)
+        for key, value in (("cpu_x", 0.35), ("cpu_y", 0.08), ("cpu_z", 0.61)):
+            report["summary"][key] = {"n": 50, "p50": value}
+        rows = cmp.compare([report])
+        cells = [cell.strip() for cell in
+                 cmp.markdown(rows).splitlines()[2].split("|")][1:-1]
+        self.assertEqual(cells[-2], "35 / 8 / 61")
 
 
     def test_local_floor_has_no_rtt_but_is_still_valid(self):

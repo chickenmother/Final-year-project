@@ -11,11 +11,13 @@ from common.placement import (
     edge_pipeline,
     validate as validate_placement,
 )
+from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
 from common.pipeline import Chain, ChannelStats
 from common.win import hires_timer
 from common.testplan import stream_every as _stream_every
 from common.xstats import FrameStats
 hires_timer()
+X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
 quiet_handshake_errors()
 from game.simulation import Game
 try:
@@ -158,7 +160,8 @@ async def handler(ws):
         while True:
             await asyncio.sleep(1.0)
             if stats_on and stats.mature():
-                payload = {"t": "x_stats", **stats.snapshot()}
+                payload = {"t": "x_stats", **stats.snapshot(),
+                           **X_RESOURCES.sample()}            # WS5 G
                 if chain is not None:
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
                 await send(json.dumps(payload))
@@ -166,7 +169,8 @@ async def handler(ws):
                 # A chain whose E lives on Y never streams from here, so the
                 # encoder stats are idle; the crossing counters still matter.
                 await send(json.dumps({"t": "x_stats",
-                                       "chain": chain_stats.snapshot()}))
+                                       "chain": chain_stats.snapshot(),
+                                       **X_RESOURCES.sample()}))
 
     async def run_chain(stage, keys, seq, snapshot):
         """WS3.5: run X's slice of the custom chain; forwards at a crossing."""

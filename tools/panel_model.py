@@ -292,7 +292,24 @@ def metrics(state):
         "offload": offload_line(state.get("offload")),
         "z_decode": fmt(z_stats.get("decode"), 1),
         "z_render": fmt(z_stats.get("render"), 1),
+        "z_present": fmt(z_stats.get("present"), 1),
+        "cpu": cpu_cell(state),
     }
+
+
+def cpu_cell(state):
+    """``35 / 8 / 61 %`` of one core per tier (WS5 G), ``-`` when not reported.
+
+    Y measures itself; X reports in its 1 Hz stats and Z in every input message.
+    The three machines differ, so read a tier across patterns, not X vs Z.
+    """
+    state = state or {}
+    x_stats = state.get("x_stats") or {}
+    z_stats = state.get("z_stats") or {}
+    parts = []
+    for value in (x_stats.get("cpu_avg"), state.get("cpu_y"), z_stats.get("cpu")):
+        parts.append("-" if value is None else f"{float(value) * 100:.0f}")
+    return " / ".join(parts) + " %"
 
 
 def offload_line(info):

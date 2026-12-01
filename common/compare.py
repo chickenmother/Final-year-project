@@ -26,6 +26,7 @@ FIELDS = (
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
     "render_tier",
+    "cpu_x", "cpu_y", "cpu_z", "rss_x", "rss_y", "rss_z", "present",
     "e2e_source", "e2e_ema_p50", "rtt_zy_p50", "stalls", "valid", "invalid_reason",
 )
 
@@ -118,6 +119,12 @@ def summarise(report):
         "net_z": task("net", "Z"),
         "offload_kb_s": offload.get("kb_s"),
         "offload_total": offload.get("total"),
+        # WS5 G: who pays. cpu_* are cores used (0.35 = 35 % of one core),
+        # rss_* MB, present = Z's blit+flip ms. Read them per tier across
+        # patterns; the three machines are not comparable with each other.
+        "cpu_x": metric("cpu_x"), "cpu_y": metric("cpu_y"), "cpu_z": metric("cpu_z"),
+        "rss_x": metric("rss_x"), "rss_y": metric("rss_y"), "rss_z": metric("rss_z"),
+        "present": metric("present"),
         # WS3.5/F3: a chain only exists in placement_tasks, and a chain's tick
         # rate is 1/(round trip), so both travel with the row.  The flow-control
         # counters live in environment (they are per run, not per sample).
@@ -329,6 +336,15 @@ def _tier(x_value, y_value):
     return " / ".join(parts) or "—"
 
 
+def _cpu_cell(row):
+    """``35 / 8 / 61`` = % of one core used by X / Y / Z, ``—`` when absent."""
+    parts = []
+    for key in ("cpu_x", "cpu_y", "cpu_z"):
+        value = row.get(key)
+        parts.append("—" if value is None else f"{float(value) * 100:.0f}")
+    return " / ".join(parts)
+
+
 def _legs(row):
     """Network legs the frame path pays: one per chain crossing, else 0/1."""
     if str(row.get("render_tier") or "").strip().upper() == "Z":
@@ -377,8 +393,8 @@ def aggregate_markdown(rows):
     """One line per configuration: n, median e2e, min–max, spread, verdict."""
     lines = [
         "| Pattern | Plan | n | e2e p50 (median) | min–max | spread | Δ vs baseline "
-        "| e2e − n·rtt | p90 | ticks/s | valid | reports |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| e2e − n·rtt | p90 | ticks/s | CPU % X/Y/Z | valid | reports |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         e2e = row.get("e2e_p50")
@@ -399,7 +415,8 @@ def aggregate_markdown(rows):
             f"| {n_text} | {_fmt(e2e, 2, ' ms')} | {span} "
             f"| {_fmt(row.get('e2e_spread'), 1, ' %')} | {_delta_text(row)} "
             f"| {_fmt(beyond, 2, ' ms')} | {_fmt(row.get('e2e_p90'), 2, ' ms')} "
-            f"| {_fmt(row.get('ticks_per_s'), 1)} | {_verdict(row)} "
+            f"| {_fmt(row.get('ticks_per_s'), 1)} | {_cpu_cell(row)} "
+            f"| {_verdict(row)} "
             f"| {', '.join(str(name) for name in reports)} |")
     return "\n".join(lines)
 
@@ -421,8 +438,8 @@ def markdown(rows):
     lines = [
         "| Pattern | Report | chain | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs baseline | p90 "
         "| X / Y / Z fps | ticks/s · back · timeouts | render p50 | encode p50 | upload "
-        "| rtt_zy p50 | valid |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| rtt_zy p50 | CPU % X/Y/Z | valid |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         upload = ("—" if not row.get("offload_kb_s")
@@ -453,6 +470,7 @@ def markdown(rows):
             f"| {_tier(row.get('encode_x'), row.get('encode_y'))} "
             f"| {upload} "
             f"| {_fmt(row.get('rtt_zy_p50'), 2, ' ms')} "
+            f"| {_cpu_cell(row)} "
             f"| {verdict} |")
     return "\n".join(lines)
 
