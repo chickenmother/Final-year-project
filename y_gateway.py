@@ -209,6 +209,26 @@ def set_stream_hold(hold):
               f"{'held (start handshake)' if hold else 'resumed'}")
 
 
+def stream_allowed():
+    """Whether Y may broadcast frames right now (WS5).
+
+    Two holds: an outstanding start handshake (``stream_hold``), and "a test
+    session is loaded but no test is running".  The second one matters because
+    between runs Y would otherwise stream 1080p at 60 fps to a client that
+    decodes it at ~21 ms, so the backlog grows while idle and the next
+    ``cmd: start`` never gets through ("End Z did not start the match").
+    """
+    if stream_hold:
+        return False
+    runner = test_runner
+    # "idle" = no test has run yet, so ordinary play streams normally.  Between
+    # runs (finished/error/paused/starting) the client has nothing to show.
+    if runner is not None and runner.phase in ("starting", "paused",
+                                               "finished", "error"):
+        return False
+    return True
+
+
 def send_x_control(payload):
     """Send one control message to Cloud X; False when the link is down (WS2.3)."""
     if up is None or up.fn is None:
@@ -485,7 +505,7 @@ async def tick_loop():
         else:
             up.put(json.dumps({"t": "in", "tick": game.tick, "keys": keys,
                                "seq": seq}))
-        if (state["mode"] == "Y" and not stream_hold
+        if (state["mode"] == "Y" and stream_allowed()
                 and game.tick % y_video["stream_every"] == 0):
             if y_encoder is not None and all_h264():
                 try:
@@ -730,8 +750,8 @@ def stream_frame(seq, frame, pixels=None):
     """
     global y_force_key, y_encoder
     every = max(1, int(y_video.get("stream_every") or 1))
-    if stream_hold:
-        return                           # start handshake outstanding: no backlog
+    if not stream_allowed():
+        return                           # handshake outstanding / between tests
     if every > 1 and game.tick % every:
         return                           # stride: this tick is not displayed
     tick = game.tick

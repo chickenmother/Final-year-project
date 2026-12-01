@@ -1699,5 +1699,20 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     confirm both runs complete. After that, 1080p still needs W4 (Z window must match the stream size
     - the 1.78 s is the downscale, not the network).
 
+[2026-12-01 | from Y / home PC — WS5 fix #3: between tests Y rebuilt the backlog]
+  - With Z on the new code, the 2x repro still failed on run 2 (20.2 s, reason=error) while run 1
+    improved (e2e 1781 -> 953 ms, z_fps 47 -> 53.6). Reason: after a test finishes Y returns to normal
+    edge play and streams 1080p at 60 fps, so during the 3 s gap ~180 frames arrive at a client that
+    decodes/downscales at ~21 ms - the backlog GROWS while idle, so the next `cmd: start` never gets
+    through (and a longer --gap would make it worse, not better).
+  - Fix (y_gateway.py): new stream_allowed() gates both Y frame sites. It holds when the start
+    handshake is outstanding (stream_hold) OR when the test runner is in starting/paused/finished/error;
+    "idle" (no test has run yet) still streams normally, so ordinary play and the dashboard are
+    unaffected. Z keeps the last frame between tests, which is also what an operator wants.
+  - Still to do for 1080p: W4 (Z window must match the stream size). Even with the handshake fixed, a
+    1080p stream into a 720p window costs ~21 ms/frame on the client and cannot hold 60 fps - that is
+    why the row stays invalid (z_fps 53.6 < 57) and why e2e is ~1 s.
+  - Tests: 252 green, py_compile clean. Needs one more Y restart to take effect (Z already updated).
+
 END OF SYNC
 
