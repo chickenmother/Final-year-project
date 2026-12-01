@@ -232,7 +232,14 @@ async def main():
                         st["test_state"] = "finished"
                         st["return_to_menu"] = True
                         print(f"[{time.strftime('%X')}] test stopped")
-                        return
+                        if not st["test_mode"]:
+                            return          # interactive: back to the menu
+                        # WS5: in test mode stay on this socket. Dropping the
+                        # session made Z reconnect a second or two later, and the
+                        # next `cmd: start` could be written into the dying socket
+                        # - which is how the second run of a session timed out with
+                        # "End Z did not start the match".
+                        continue
                 continue
             src = chr(msg[0])
             if st["test_mode"] and st["test_state"] in ("ready", "finished"):

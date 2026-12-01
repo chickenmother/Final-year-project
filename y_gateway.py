@@ -910,6 +910,10 @@ class TestRunner:
         self.video_requested = None      # WS2.3: presets sent to Cloud X
         self.video_applied = None        # ... and what X confirmed
         self.video_applied_y = None      # WS2.3 extension: Y's own settings
+        # WS5: start handshake bookkeeping (payload + re-send guard)
+        self.start_payload = None
+        self.start_sent = None
+        self.start_retries = 0
 
     def _mode_override(self):
         """Render tier: the placement's D tier when it is not legacy (WS3.1).
@@ -1114,6 +1118,9 @@ class TestRunner:
         # 1080p backlog on Z's socket (that is how "End Z did not start the
         # match" happened at 12:31:24 and 12:32:31 on the real stack).
         set_stream_hold(True)
+        self.start_payload = payload          # WS5: kept so it can be re-sent
+        self.start_sent = time.monotonic()
+        self.start_retries = 0
         if not send_to_z(json.dumps(payload)):
             self.phase = "error"
             self.error = "End Z is not reachable"
@@ -1149,6 +1156,17 @@ class TestRunner:
         now = time.monotonic() if now is None else now
         self.apply_holds(now)
         if self.phase == "starting":
+            # WS5: a start written into a socket that is closing is silently
+            # lost, so re-send once before giving up (the client may also still
+            # be draining a backlog).
+            if (self.start_payload is not None and self.start_sent is not None
+                    and self.start_retries < 1
+                    and now - self.start_sent > 3.0):
+                self.start_retries += 1
+                self.start_sent = now
+                if send_to_z(json.dumps(self.start_payload)):
+                    print(f"[{time.strftime('%X')}] test: re-sent start "
+                          f"(no ack yet)")
             # 20 s, not 8: the ack shares Z's socket with the frame stream, so a
             # saturated client can take seconds to reach it even with the stream
             # held (see WS5 in sync.txt).
