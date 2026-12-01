@@ -1,0 +1,14 @@
+{
+  "name": "WS5 stress - All Edge (heavy, 720p60)",
+  "warmup_s": 5,
+  "duration_s": 20,
+  "seed": 12345,
+  "workload": "heavy",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_edge",
+  "input_pattern": "strafe",
+  "x_video": {"size": "1280x720", "fps": 60, "bitrate": 4000000, "gop": 120},
+  "y_video": {"size": "1280x720", "fps": 60, "bitrate": 4000000, "gop": 30},
+  "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]
+}

@@ -1633,5 +1633,28 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Next: W3 stress set (heavy + 1080p60, 6-8 Mbps): capacity gate at 1080p, local floor, All Edge,
     All Cloud, 1-2 repeats; expect some rows to fail a gate and that is reported as a finding.
 
+[2026-12-01 | from Y / home PC — WS5 W3 (stress set): 1080p60 hits the cliff, heavy+720p60 is the usable point]
+  - Ran the stress set on the live three-machine stack (Y up, Z attached, X lab linked at 34 ms rtt).
+    First attempt: heavy + 1080p60 @ 8 Mbps - NOT measurable:
+      * capacity gate (medium, All Edge, 1080p60): e2e p50 1408 ms, z_fps 47, and e2e is already
+        818 ms at t=0.38 s -> a per-frame cost, not a backlog. Cause: Z's window is still 1280x720, so
+        every 1080p frame is software-downscaled by pygame.transform.scale. 1080p needs W4 (Z display
+        size) before it can be measured at all.
+      * All Cloud (heavy, 1080p60): e2e p50 4964 ms, x/y/z 4 fps, x_encode 20.3 ms, rtt p50 3806 ms -
+        X cannot encode 1080p60 in real time while stepping the heavy sim (20.3 ms/frame ~ 49 fps
+        ceiling), the socket drowns and the ping queues behind frames.
+      * All Edge (heavy, 1080p60): aborted at 8.1 s with reason=error and 0 samples - a real defect
+        under overload, NOT published as data. Needs Y's console to diagnose before W7.
+  - Second attempt: heavy + 720p60 (4 Mbps, same 100 ms injected) - usable, both rows valid:
+      all_cloud  199.40 ms (185.40-213.40, spread 14.0%), pipeline share e2e-rtt 33.60 ms, p90 884.62
+      all_edge    27.57 ms (27.20-27.95, spread 2.7%), p90 30.73
+    Versus the medium campaign (188.10 with share 23.30; 30.20): heavy load grows the PIPELINE SHARE
+    by 10.3 ms (+44%) while the legs are unchanged - compute becomes visible under load and is still
+    ~1/6 of one crossing, so the placement conclusion holds. All Edge flat within noise.
+  - Archived docs/reports/stress_set/ (README with both attempts and the finding, tables + figures +
+    the eight report folders). Plan updated: W3 done (partial), with the 1080p caveat pointing at W4.
+  - run_matrix gained --aggregate/--png so a campaign writes the aggregated table and the figure in
+    one command (used for both attempts). Plans 35/35 validated; 251 tests still green.
+
 END OF SYNC
 

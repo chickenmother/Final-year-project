@@ -50,10 +50,10 @@ campaign reproduces today's numbers with n=3 and a min/max range.
 **Acceptance:** one PNG a reader can interpret without the repo.
 
 ### W3 — Stress set (30 min + ~10 min runs)
-- [ ] Plans: heavy workload, **1080p60**, **6–8 Mbps** (4 Mbps is too low for 1080p60).
-- [ ] Runs: capacity gate at 1080p60, local floor, All Edge, All Cloud (1–2 repeats).
-- [ ] Questions: does `e2e − n·rtt` grow with load? does the laptop hold 1080p60? does X's encoder?
-- [ ] Any row failing a gate is reported as a finding (owner: "yes it is just a result, so it's ok").
+- [x] Plans: heavy workload, **1080p60**, **6–8 Mbps** (4 Mbps is too low for 1080p60).
+- [x] Runs: capacity gate at 1080p60, local floor, All Edge, All Cloud (1–2 repeats).
+- [x] Questions: does `e2e − n·rtt` grow with load? does the laptop hold 1080p60? does X's encoder?
+- [x] Any row failing a gate is reported as a finding (owner: "yes it is just a result, so it's ok").
 
 **Acceptance:** main (medium/720p) vs stress (heavy/1080p) side by side, invalid rows shown not hidden.
 
@@ -100,7 +100,7 @@ contrast.
 |---|---|---|---|
 | W1 | aggregation | **done 2026-12-01** | `--aggregate` reproduces the campaign: 188.10 / 162.00 / 30.20 ms with n=3, spread 7.2 / 0.5 / 12.3 %, all `ok`; 5 tests; archived as `docs/reports/campaign_3machine/comparison_campaign_aggregate.md` |
 | W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
-| W3 | stress set | todo | |
+| W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needs W4 (Z display) before 1080p is measurable. Archived: `docs/reports/stress_set/` |
 | W4 | panel Z + fixes | todo | |
 | W5 | client_render (D on Z) | todo | |
 | W6 | plans + matrix | todo | |
