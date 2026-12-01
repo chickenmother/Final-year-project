@@ -1,0 +1,15 @@
+{
+  "name": "WS5 placement gap - A,B,C on X / D,E on Y (offload C: cloud sim, edge render+encode)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "placement_tasks": {"A": "X", "B": "X", "C": "X", "D": "Y", "E": "Y", "L": "X"},
+  "input_pattern": "strafe",
+  "x_video": {"size": "1280x720", "fps": 60},
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": []
+}

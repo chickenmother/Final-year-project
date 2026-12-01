@@ -80,7 +80,10 @@ class ResourceSampler:
     ``cpu_avg`` is cores used since the sampler was created (0.35 = 35 % of one
     core). ``cpu_peak`` is the largest value seen over the caller's sample
     windows, so it depends on how often ``sample()`` is called — every tier uses
-    5 Hz or slower, which is stated with the numbers.
+    5 Hz or slower, which is stated with the numbers. Peak is **per core and can
+    exceed 100 %**: libx264's thread pool spreads one encode across every core,
+    so a burst reads ~1000 % on a 12-core machine. Quote ``cpu_avg`` as the load
+    and ``cpu_peak`` only as "it bursts".
     """
 
     def __init__(self, clock=time.monotonic):

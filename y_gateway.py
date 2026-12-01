@@ -1307,7 +1307,8 @@ class TestRunner:
             "y": {**mine, "role": "edge (Y)"},
             "x": {"cpu_avg": x_stats.get("cpu_avg"),
                   "cpu_peak": x_stats.get("cpu_peak"),
-                  "rss_peak": x_stats.get("rss_peak"),
+                  # X sends a per-sample view (rss_mb); peak only if it sent one
+                  "rss_peak": x_stats.get("rss_peak") or x_stats.get("rss_mb"),
                   "encoder": x_stats.get("encoder"), "role": "cloud (X)"},
             "z": {"cpu_avg": z_stats.get("cpu"),
                   "rss": z_stats.get("rss"),

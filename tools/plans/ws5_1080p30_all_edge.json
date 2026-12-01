@@ -1,0 +1,13 @@
+{
+  "name": "WS5 weak client - All Edge at 1080p30 (30 Hz presentation budget)",
+  "warmup_s": 5,
+  "duration_s": 40,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_edge",
+  "input_pattern": "strafe",
+  "y_video": {"size": "1920x1080", "fps": 30},
+  "events": []
+}

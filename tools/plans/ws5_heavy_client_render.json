@@ -1,0 +1,13 @@
+{
+  "name": "WS5 heavy + client_render (720p60) - does the bigger snapshot hurt?",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "heavy",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "client_render",
+  "input_pattern": "strafe",
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": []
+}
