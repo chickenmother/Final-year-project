@@ -1,0 +1,16 @@
+{
+  "name": "WS5 client_render - A/B/C on edge, D/E on End Z (no encoder)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "client_render",
+  "input_pattern": "strafe",
+  "y_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "events": []
+}

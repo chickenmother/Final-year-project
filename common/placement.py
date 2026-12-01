@@ -21,6 +21,12 @@ TASKS = ("A", "B", "C", "D", "E", "L")
 TIERS = ("X", "Y")
 PINNED = {"L": "X"}                 # leaderboard store never moves
 LOCAL_TASK = "U"                    # menu/overlay/leaderboard view lives on Z
+# WS5: End Z may own render (D) and, because there is nothing left to encode,
+# the present step (E) as well.  That is the ``client_render`` pattern: the
+# client receives the game state and draws it locally, so the only thing on the
+# wire is JSON state instead of encoded pixels.
+CLIENT_TIER = "Z"
+CLIENT_STAGES = ("D", "E")
 # A-C run inside Game.step(), so the router measures them together as "sim"
 # until profiling justifies a split (README: split only for a hotspot).
 METRIC_TASKS = ("sim", "hit", "render", "encode", "net")
@@ -30,6 +36,10 @@ PATTERNS = {
     "all_cloud": {"A": "X", "B": "X", "C": "X", "D": "X", "E": "X", "L": "X"},
     "offload_ab": {"A": "Y", "B": "Y", "C": "X", "D": "X", "E": "X", "L": "X"},
     "all_edge": {"A": "Y", "B": "Y", "C": "Y", "D": "Y", "E": "Y", "L": "X"},
+    # WS5: A-C on the edge, render + present on the client.  No encoder runs at
+    # all, so the comparison point is "state over the wire" against "pixels over
+    # the wire" for the same tick rate.
+    "client_render": {"A": "Y", "B": "Y", "C": "Y", "D": "Z", "E": "Z", "L": "X"},
 }
 PATTERN_NAMES = tuple(PATTERNS)
 
@@ -64,11 +74,21 @@ def validate(tasks, require_all=False):
             raise PlacementError("U is local to End Z and cannot be placed")
         if name not in TASKS:
             raise PlacementError(f"unknown task {task!r}; use {', '.join(TASKS)}")
+        if where == CLIENT_TIER:
+            # WS5 client_render: Z can draw (D) and present (E) but never steps
+            # the simulation or keeps the leaderboard.
+            if name not in CLIENT_STAGES:
+                raise PlacementError(f"task {name} cannot run on End Z")
+            clean[name] = where
+            continue
         if where not in TIERS:
-            raise PlacementError(f"task {name} must run on X or Y")
+            raise PlacementError(f"task {name} must run on X, Y or Z")
         if name in PINNED and where != PINNED[name]:
             raise PlacementError(f"task {name} is pinned to {PINNED[name]}")
         clean[name] = where
+    if clean.get("E") == CLIENT_TIER and clean.get("D") != CLIENT_TIER:
+        raise PlacementError("E on End Z only makes sense when D (render) "
+                             "also runs on Z")
     if require_all:
         missing = [task for task in TASKS if task not in clean]
         if missing:
@@ -161,20 +181,34 @@ def resolve_chain(tasks):
     }
 
 
+def client_render(tasks):
+    """True when End Z renders (WS5 ``client_render``).
+
+    Then nothing is encoded or streamed: Y ships the game state and Z draws it,
+    so the wire carries JSON state instead of pixels.
+    """
+    return bool(tasks) and str(tasks.get("D") or "").strip().upper() == CLIENT_TIER
+
+
 def describe_chain(tasks):
     """Panel-friendly sentence for a chain, including the crossing count."""
     chain = resolve_chain(tasks)
     stages = chain["stages"]
     groups = []
-    for tier in ("X", "Y"):
+    for tier in ("X", "Y", CLIENT_TIER):
         names = [stage for stage in STAGES if stages[stage] == tier]
         if names:
-            groups.append(f"{'/'.join(names)} on {tier}")
-    text = ", ".join(groups) + ", U on Z"
+            suffix = "/U" if tier == CLIENT_TIER else ""
+            groups.append(f"{'/'.join(names)}{suffix} on {tier}")
+    text = ", ".join(groups)
+    if not any(stages[stage] == CLIENT_TIER for stage in STAGES):
+        text += ", U on Z"          # Z draws nothing here, but U still runs on it
     if chain["crossings"]:
         kinds = "/".join(sorted({item["kind"] for item in chain["crossings"]}))
         text += (f" — {len(chain['crossings'])} crossing(s) ({kinds}), "
                  f"stream from {chain['stream_tier']}")
+    if client_render(stages):
+        text += " (no encoder: Z draws the state)"
     return text
 
 

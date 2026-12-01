@@ -12,6 +12,8 @@ from common.pipeline import Chain, ChannelStats
 from common.placement import (
     PlacementError,
     TaskStats,
+    CLIENT_TIER,
+    client_render as placement_client_render,
     describe as describe_placement,
     edge_pipeline,
     merge_metrics,
@@ -34,6 +36,7 @@ except ImportError:                      # PyAV not installed: JPEG fallback
     H264Encoder = None
 
 TICK = 1 / C.TICK_RATE
+CLIENT_RENDER_PATTERN = "client_render"    # WS5: D/E on End Z, no encoder
 game = Game()
 state = {"mode": "X", "rtt": 0.0, "rtt_zy": 0.0, "lag": 0, "delay_ms": 0,
          "e2e": 0.0, "tick": 0, "linked": False, "playing": False,
@@ -220,6 +223,8 @@ def stream_allowed():
     """
     if stream_hold:
         return False
+    if chain is not None and chain.owner("D") == CLIENT_TIER:
+        return False        # WS5 client_render: Z draws the state, not frames
     runner = test_runner
     # "idle" = no test has run yet, so ordinary play streams normally.  Between
     # runs (finished/error/paused/starting) the client has nothing to show.
@@ -345,6 +350,8 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
             key = True
         else:
             return                      # unknown marker: ignore rather than mis-parse
+        if chain is not None and chain.owner("D") == CLIENT_TIER:
+            return                      # WS5 client_render: Z draws state, not pixels
         state["lag"] = game.tick - tick
         x_frame_times.append(time.monotonic())
         if state["mode"] == "X" and tick > last_fwd:
@@ -698,7 +705,19 @@ def apply_stage(name, keys, seq, frame, pixels=None):
 
 
 def forward_chain(forward, keys, seq, frame):
-    """Ship the tick to the other tier: pixels for D->E, JSON state otherwise."""
+    """Ship the tick onward: client state, pixels for D->E, or JSON state."""
+    if chain.owner(forward) == CLIENT_TIER:
+        # WS5 client_render: D (and therefore E) run on Z, so this is the end of
+        # the chain.  The client restores the snapshot and draws it at the size
+        # the plan asks for, so nothing is encoded and nothing comes back - the
+        # flow gate is released here rather than by a returning tier.
+        payload = P.client_state_message(game.tick, seq, _y_size(),
+                                        game.snapshot())
+        chain_stats.crossing(P.STATE, len(payload))
+        if not send_to_z(payload):
+            chain_stats.stall(game.tick)
+        chain_gate.done()
+        return
     if forward == "E":
         data, fmt, size = offload_pixels(frame)
         payload = P.pixels_message(game.tick, seq, fmt, size,
@@ -1068,7 +1087,9 @@ class TestRunner:
         # pipeline on Y (All Edge) X is idle, so there is nothing to upload.
         state["remote_ab"] = placement_remote_ab(table) and not state["edge_only"]
         # WS3.5: a custom table runs through the stage chain, not the presets.
-        custom = plan.placement == "custom" and table is not None
+        # WS5: client_render is a stage chain too - its D/E live on Z, which the
+        # preset paths do not model at all.
+        custom = plan.placement in ("custom", CLIENT_RENDER_PATTERN) and table is not None
         chain = Chain(table) if custom else None
         chain_stats = ChannelStats()
         if custom:
@@ -1077,8 +1098,9 @@ class TestRunner:
             state["chain"] = chain.pattern
             state["chain_crossings"] = len(chain.crossings)
             state["chain_desc"] = chain.describe()
-            print(f"[{time.strftime('%X')}] test: custom chain "
-                  f"{chain.describe()}")
+            print(f"[{time.strftime('%X')}] test: "
+                  f"{'client_render' if placement_client_render(table) else 'custom'} "
+                  f"chain {chain.describe()}")
         else:
             state["chain"] = {}
             state["chain_crossings"] = 0
@@ -1091,7 +1113,16 @@ class TestRunner:
             print(f"[{time.strftime('%X')}] test: placement legacy "
                   f"(whole-pipeline)")
         elif state.get("linked"):
-            control = {"t": "placement", "tasks": dict(table)}
+            tasks = dict(table)
+            if placement_client_render(table):
+                # A Cloud X on an older build cannot parse a "Z" owner, and the
+                # only thing X needs to know is that A-E are not its own: with
+                # every stage on Y it stops encoding and idles (which is what
+                # client_render means for X).  The real table stays in Y's state
+                # and in the report.
+                tasks = {stage: ("X" if stage == "L" else "Y")
+                         for stage in ("A", "B", "C", "D", "E", "L")}
+            control = {"t": "placement", "tasks": tasks}
             if custom:
                 control["custom"] = True
             send_x_control(control)
@@ -1277,6 +1308,7 @@ class TestRunner:
             "x_encode_p95": x_stats.get("encode_p95"),
             "x_kf": x_stats.get("keyframes_s"),
             "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
+            "z_render": round(float(z_stats.get("render", 0.0)), 1),
             "tick": int(game_state.get("tick", 0)),
             "score": int(game_state.get("score", 0)),
             "hp": int(game_state.get("hp", 0)),
@@ -1534,9 +1566,10 @@ async def z_handler(ws):
             # WS4.2: the true per-frame latency behind the EMA (see z_client.py).
             state["e2e_raw"] = m.get("e2e_raw", state["e2e"])
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
-            if "fps" in m or "decode" in m:
+            if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
-                                    "decode": float(m.get("decode", 0.0))}
+                                    "decode": float(m.get("decode", 0.0)),
+                                    "render": float(m.get("render", 0.0))}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback
@@ -1625,6 +1658,24 @@ async def dash_handler(ws):
                     state["edge_only"] = edge_pipeline(table)
                     state["remote_ab"] = (placement_remote_ab(table)
                                           and not state["edge_only"])
+                    # WS5: switching to/from client_render must rebuild the
+                    # chain, otherwise Y keeps running the preset path (or the
+                    # old chain) with D/E still on the client.
+                    global chain
+                    if table is not None and (placement_client_render(table)
+                                              or state["placement_pattern"] == "custom"):
+                        chain = Chain(table)
+                        state["chain"] = chain.pattern
+                        state["chain_crossings"] = len(chain.crossings)
+                        state["chain_desc"] = chain.describe()
+                        chain_gate.reset()
+                        print(f"[{time.strftime('%X')}] placement: chain "
+                              f"{chain.describe()}")
+                    elif chain is not None:
+                        chain = None
+                        state["chain"] = {}
+                        state["chain_crossings"] = 0
+                        state["chain_desc"] = ""
                     if table is None:
                         print(f"[{time.strftime('%X')}] placement: legacy "
                               f"whole-pipeline")

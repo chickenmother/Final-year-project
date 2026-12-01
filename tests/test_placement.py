@@ -2,9 +2,12 @@
 import unittest
 
 from common.placement import (
+    CLIENT_TIER,
+    PATTERN_NAMES,
     TASKS,
     PlacementError,
     TaskStats,
+    client_render,
     describe,
     describe_chain,
     edge_pipeline,
@@ -37,6 +40,39 @@ class PatternTests(unittest.TestCase):
         self.assertEqual(table["B"], "Y")
         self.assertEqual(table["C"], "X")
         self.assertEqual(table["L"], "X")
+
+    def test_client_render_puts_render_on_z(self):
+        # WS5: D and E on End Z, A-C on the edge, L stays on X.
+        table = pattern_table("client_render")
+        self.assertEqual(table, {"A": "Y", "B": "Y", "C": "Y", "D": "Z",
+                                 "E": "Z", "L": "X"})
+        self.assertIn("client_render", PATTERN_NAMES)
+        self.assertTrue(client_render(table))
+        self.assertFalse(client_render(pattern_table("all_edge")))
+        self.assertEqual(render_tier(table), CLIENT_TIER)
+        chain = resolve_chain(table)
+        # Exactly one crossing, and it carries state (C on Y -> D on Z): the
+        # D->E hop is on the same tier, so nothing is encoded at all.
+        self.assertEqual(len(chain["crossings"]), 1)
+        self.assertEqual(chain["crossings"][0]["kind"], "state")
+        self.assertEqual(chain["crossings"][0]["src"], "Y")
+        self.assertEqual(chain["crossings"][0]["dst"], "Z")
+        self.assertFalse(chain["pixel_channel"])
+        self.assertEqual(chain["stream_tier"], "Z")
+        self.assertIn("D/E/U on Z", describe_chain(table))
+        self.assertIn("no encoder", describe_chain(table))
+
+    def test_z_may_only_own_render_and_present(self):
+        validate({"A": "Y", "D": "Z", "E": "Z"})          # fine
+        with self.assertRaises(PlacementError):
+            validate({"A": "Z"})
+        with self.assertRaises(PlacementError):
+            validate({"L": "Z"})
+        with self.assertRaises(PlacementError):
+            # E on Z without D on Z is meaningless (nothing to present)
+            validate({"D": "Y", "E": "Z"})
+        with self.assertRaises(PlacementError):
+            validate({"D": "W"})
 
     def test_legacy_has_no_table(self):
         self.assertIsNone(pattern_table("legacy"))

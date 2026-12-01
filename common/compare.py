@@ -25,6 +25,7 @@ FIELDS = (
     "sim_x", "sim_y", "hit_x", "hit_y", "render_x", "render_y",
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
+    "render_tier",
     "e2e_source", "e2e_ema_p50", "rtt_zy_p50", "stalls", "valid", "invalid_reason",
 )
 
@@ -121,6 +122,7 @@ def summarise(report):
         # rate is 1/(round trip), so both travel with the row.  The flow-control
         # counters live in environment (they are per run, not per sample).
         "chain": chain_label(plan.get("placement_tasks")),
+        "render_tier": env.get("render_tier"),
         "ticks_per_s": env.get("ticks_per_s"),
         "tick_backwards": env.get("tick_backwards"),
         "chain_timeouts": env.get("chain_timeouts"),
@@ -263,10 +265,12 @@ def validity(row, min_z_fps=MIN_Z_FPS):
     # Rows whose chain never crosses the WAN (edge-only, WAN-free) are equally
     # legitimately rtt-free: the gate is there to prove the link was exercised.
     # A row with no chain information is NOT exempt — it could be anything.
+    # WS5: a client_render row is priced with the Z<->Y probe, not X<->Y, so the
+    # gate checks whichever RTT that row's only leg actually uses.
     chain = str(row.get("chain") or "—")
     wan_free = chain != "—" and int(row.get("crossings") or 0) == 0
-    if (not row.get("rtt_p50") and row.get("placement") != "local"
-            and not wan_free):
+    leg_rtt = _leg_rtt(row, row.get("rtt_p50"))
+    if not leg_rtt and row.get("placement") != "local" and not wan_free:
         problems.append("rtt 0")
     backwards = int(row.get("tick_backwards") or 0)
     if backwards:
@@ -332,6 +336,25 @@ def _legs(row):
     return 1 if str(row.get("mode_final") or "").upper() == "X" else 0
 
 
+def _leg_rtt(row, rtt=None):
+    """RTT that prices one crossing for this row (WS5).
+
+    A chain whose render runs on End Z (``client_render``: D on Z) crosses
+    Y<->Z, not X<->Y, so its leg is priced with the Z<->Y probe.  Everything
+    else keeps using the X<->Y RTT the row already carries.
+
+    ``render_tier`` comes straight from the report; older reports only have the
+    chain label (``A,B,C→Y · D,E→Z``), so the label is the fallback.
+    """
+    tier = str(row.get("render_tier") or "").strip().upper()
+    if not tier:
+        label = str(row.get("chain") or "")
+        tier = "Z" if "→Z" in label else ""
+    if tier == "Z":
+        return row.get("rtt_zy_p50")
+    return rtt if rtt is not None else row.get("rtt_p50")
+
+
 def _delta_text(row):
     delta = row.get("e2e_p50_delta")
     pct = row.get("e2e_pct")
@@ -356,8 +379,9 @@ def aggregate_markdown(rows):
         e2e = row.get("e2e_p50")
         rtt = row.get("rtt_p50")
         legs = _legs(row)
-        beyond = (round(float(e2e) - legs * float(rtt), 2)
-                  if legs and e2e is not None and rtt is not None else None)
+        leg_rtt = _leg_rtt(row, rtt)
+        beyond = (round(float(e2e) - legs * float(leg_rtt), 2)
+                  if legs and e2e is not None and leg_rtt is not None else None)
         span = (f"{_fmt(row.get('e2e_min'), 2)}–{_fmt(row.get('e2e_max'), 2)}"
                 if row.get("e2e_min") is not None else "—")
         reports = row.get("reports") or [row.get("id")]
@@ -401,8 +425,9 @@ def markdown(rows):
         e2e = row.get("e2e_p50")
         rtt = row.get("rtt_p50")
         legs = _legs(row)
-        beyond = (round(float(e2e) - legs * float(rtt), 2)
-                  if legs and e2e is not None and rtt is not None else None)
+        leg_rtt = _leg_rtt(row, rtt)
+        beyond = (round(float(e2e) - legs * float(leg_rtt), 2)
+                  if legs and e2e is not None and leg_rtt is not None else None)
         # Chain health in one cell: tick rate, backwards steps, gate expiries.
         ticks = row.get("ticks_per_s")
         health = (f"{_fmt(ticks, 1)} · {_fmt(row.get('tick_backwards'), 0)}"

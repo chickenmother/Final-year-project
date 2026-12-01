@@ -76,16 +76,24 @@ campaign reproduces today's numbers with n=3 and a min/max range.
 measurable on the client side (X's encode is the remaining half of the cliff).
 
 ### W5 — `client_render` pattern: D on Z (1 day)
-- [ ] Pattern `placement: client_render`: A,B,C on Y (or X), **D on Z**, E skipped; Y→Z **state**
-      channel (~7–8 KB/tick) with its own bytes/stalls counters.
-- [ ] Z gains a `Game` + `restore()` + `render_surface()` (same repo, pygame already present).
-- [ ] Report: `pattern=client_render`, state-channel bytes, Z render p50, `rtt_zy`; validity aware
-      that there is no encode.
-- [ ] Panel: pattern selectable, task rows explain it.
-- [ ] Tests: state apply on Z, channel accounting, plan validation, report fields.
+- [x] Pattern `placement: client_render`: A,B,C on Y, **D on Z**, E on Z (`E` = present the rendered
+      surface, so **no encoder exists**); L stays on X. `common.placement.CLIENT_TIER`/`CLIENT_STAGES`
+      and the validator let only D/E sit on Z, and only D-on-Z implies E-on-Z.
+- [x] Y→Z **state channel** (`{"t":"state","tick","seq","size","s"}`, `common.pipeline
+      .client_state_message`) with its own state/channel counters; Y's chain ends at Z, so the flow gate
+      is released when the state is sent (a 60 tick/s chain, no round trip).
+- [x] Z gains a `Game` + `restore()` + `render_surface()` (lazy import, only in this pattern) and a
+      shared `paint()` so state frames and video frames sample latency identically.
+- [x] Report: `render_tier: "Z"`, `stream_tier: "Z"`, `encode_skipped: true` (no pixel format, no
+      encode rate), state-channel bytes, `z_render` per sample; the compare tool prices `e2e − n·rtt`
+      with the **Z↔Y** probe and the `rtt 0` gate follows whichever RTT the row's leg uses.
+- [x] Panel: `client_render` selectable (placement combo + `Apply placement`), chain line says
+      "D/E/U on Z … (no encoder: Z draws the state)", metrics show **Z render ms**.
+- [x] Tests: placement/Z-tier rules, state message round trip, "no encoder" report shape, the Z↔Y leg
+      pricing, plan validation (270 total).
 
 **Acceptance:** fourth comparable point — render on X / Y / Z — plus the state-vs-pixels bandwidth
-contrast.
+contrast. Plan: `tools/plans/ws5_client_render.json`.
 
 ### W6 — Plan library + matrix definition (1 h + discussion)
 - [ ] Audit `tools/plans/` (30 files): one canonical plan per configuration worth testing; the rest
@@ -110,7 +118,7 @@ contrast.
 | W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
 | W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needs W4 (Z display) before 1080p is measurable. Archived: `docs/reports/stress_set/` |
 | W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
-| W5 | client_render (D on Z) | todo | |
+| W5 | client_render (D on Z) | **code done 2026-12-01**: state channel Y→Z, Z renders locally (no encoder anywhere), report/compare/panel aware (`render_tier`, `encode_skipped`, `z_render`, Z↔Y leg pricing). End-to-end run pending a Z restart | |
 | W6 | plans + matrix | todo | |
 | W7 | campaign v2 | blocked on W1–W6 | |
 

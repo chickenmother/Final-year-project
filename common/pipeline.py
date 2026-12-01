@@ -14,7 +14,7 @@ place with I/O, and the tests can drive the whole chain without a network.
 import json
 import struct
 
-from common.placement import STAGES, next_stage, resolve_chain
+from common.placement import CLIENT_TIER, STAGES, next_stage, resolve_chain
 
 STATE = "state"
 PIXELS = "pixels"
@@ -318,17 +318,26 @@ def report_fields(channels, x_channels, chain=None, pixels_fmt=None,
     """
     channels = dict(channels or {})
     x_channels = dict(x_channels or {})
+    stream_tier = chain.stream_tier if chain is not None else None
+    render_tier = chain.owner("D") if chain is not None else None
+    # WS5 client_render: D and E on Z means no encoder exists in the path, so
+    # the report must not claim a pixel format or an encode rate.
+    encode_skipped = bool(chain is not None and stream_tier == CLIENT_TIER)
     return {
         "chain": chain.pattern if chain is not None else {},
         "crossings": len(chain.crossings) if chain is not None else 0,
-        "stream_tier": chain.stream_tier if chain is not None else None,
-        "pixels_format": (channels.get("pixel_fmt")
-                          or (pixels_fmt if chain is not None else None)),
+        "stream_tier": stream_tier,
+        "render_tier": render_tier,
+        "encode_skipped": encode_skipped,
+        "pixels_format": (None if encode_skipped else
+                          (channels.get("pixel_fmt")
+                           or (pixels_fmt if chain is not None else None))),
         "channels": channels,
         "channels_x": x_channels,
         "stalls": (int(channels.get("stalls") or 0)
                    + int(x_channels.get("stalls") or 0)),
-        "encode_fps": encode_fps if chain is not None else None,
+        "encode_fps": (encode_fps if chain is not None and not encode_skipped
+                       else None),
         "stage_p50": channels.get("stage_p50") or {},
         "stage_p50_x": x_channels.get("stage_p50") or {},
         # WS3.5 flow control: a chain that pipelines wrongly shows up here.
@@ -396,6 +405,29 @@ def final_message(tick, seq, snapshot):
 def stride_message(src, n):
     """Tell End Z how many ticks the sender skips (0 = irregular, no IDR)."""
     return json.dumps({"t": "stride", "src": str(src), "n": int(n)})
+
+
+# WS5 client_render: the state channel.  D and E run on Z, so the only thing on
+# the wire is the snapshot (a few KB of JSON per tick) plus the render size the
+# client should draw at.  There is no encoder anywhere in this path.
+def client_state_message(tick, seq, size, snapshot):
+    """JSON the client renders: ``{"t":"state","tick","seq","size","s"}``."""
+    return json.dumps({"t": "state", "tick": int(tick), "seq": int(seq),
+                       "size": [int(size[0]), int(size[1])],
+                       "s": snapshot})
+
+
+def parse_client_state(m):
+    """``(tick, seq, (w, h), snapshot)`` from a client state message."""
+    try:
+        tick, seq = int(m.get("tick")), int(m.get("seq"))
+        size = m.get("size") or []
+        width, height = int(size[0]), int(size[1])
+    except (TypeError, ValueError, IndexError):
+        raise PipelineError(f"bad client state message {m!r}") from None
+    if not isinstance(m.get("s"), dict):
+        raise PipelineError("client state message without a snapshot")
+    return tick, seq, (width, height), m["s"]
 
 
 def pixels_message(tick, seq, fmt, size, snapshot, data):

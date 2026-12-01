@@ -23,6 +23,45 @@ def table(spec):
     return dict(zip(STAGES, spec), L="X")
 
 
+class ClientRenderChannelTests(unittest.TestCase):
+    """WS5: the state channel Y->Z and the report's "no encoder" shape."""
+
+    def test_state_message_round_trip(self):
+        snapshot = {"tick": 41, "score": 3, "workload": "medium"}
+        raw = pipeline.client_state_message(41, 900, (1280, 720), snapshot)
+        message = json.loads(raw)
+        self.assertEqual(message["t"], "state")
+        self.assertEqual(message["size"], [1280, 720])
+        tick, seq, size, back = pipeline.parse_client_state(message)
+        self.assertEqual((tick, seq, size), (41, 900, (1280, 720)))
+        self.assertEqual(back, snapshot)
+        self.assertLess(len(raw), 400, "state must stay far below a frame")
+
+    def test_parse_rejects_a_message_without_a_snapshot(self):
+        with self.assertRaises(PipelineError):
+            pipeline.parse_client_state({"tick": 1, "seq": 1, "size": [1, 1]})
+        with self.assertRaises(PipelineError):
+            pipeline.parse_client_state({"tick": "x", "seq": 1, "size": [1, 1],
+                                         "s": {}})
+
+    def test_report_fields_drop_the_encoder_keys(self):
+        chain = Chain(table("YYZZZ"))          # A,B,C on Y; D,E on Z
+        fields = pipeline.report_fields({}, {}, chain=chain,
+                                        pixels_fmt="jpeg85", encode_fps=60.0)
+        self.assertTrue(fields["encode_skipped"])
+        self.assertIsNone(fields["pixels_format"])
+        self.assertIsNone(fields["encode_fps"])
+        self.assertEqual(fields["stream_tier"], "Z")
+        self.assertEqual(fields["render_tier"], "Z")
+        self.assertEqual(fields["crossings"], 1)
+        # A normal chain keeps the old shape.
+        plain = pipeline.report_fields({}, {}, chain=Chain(table("YYYYY")),
+                                       pixels_fmt="jpeg85", encode_fps=60.0)
+        self.assertFalse(plain["encode_skipped"])
+        self.assertEqual(plain["pixels_format"], "jpeg85")
+        self.assertEqual(plain["encode_fps"], 60.0)
+
+
 class ChainTests(unittest.TestCase):
     def test_presets_route_like_their_names(self):
         cloud = Chain(table("XXXXX"))

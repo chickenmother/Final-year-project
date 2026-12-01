@@ -291,6 +291,7 @@ def metrics(state):
         "task_encode": task_line(state.get("task_stats"), "encode"),
         "offload": offload_line(state.get("offload")),
         "z_decode": fmt(z_stats.get("decode"), 1),
+        "z_render": fmt(z_stats.get("render"), 1),
     }
 
 

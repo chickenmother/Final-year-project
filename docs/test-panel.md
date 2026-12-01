@@ -61,7 +61,7 @@ A plan is plain JSON. The full example lives in
 |---|---|---|
 | `workload` | `light`, `medium`, `heavy` | game profile (bots/obstacles/bullets) |
 | `mode` (legacy) | `auto`, `cloud`, `edge` | Y whole-pipeline: RTT auto-switch, force X, force Y |
-| `placement` | `legacy`, `all_cloud`, `offload_ab`, `all_edge`, `custom` | WS3.1–WS3.3 task table; `custom` (WS3.5) places each stage on its own |
+| `placement` | `legacy`, `all_cloud`, `offload_ab`, `all_edge`, `client_render`, `custom` | WS3.1–WS3.3 task table; `client_render` (WS5) puts D+E on End Z (no encoder); `custom` (WS3.5) places each stage on its own |
 | `placement_tasks` | `{"A":"X",…,"L":"X"}` | only with `placement: "custom"`: A–E plus L (L must stay on X) |
 | `video_preset` | `current`, `A0`, `A1`, `A2`, `intra` | recorded in WS2.1; applied to X at runtime (WS2.3) |
 | `x_video` | `{size, fps, bitrate, gop, intra_refresh}` | WS2.3: explicit Cloud X stream settings applied at start (`size` `1920x1080`/`1280x720`/`960x540`/`640x360` or `"960x540"`; `fps` 60/30/20/15 = stream rate) |
@@ -124,7 +124,7 @@ Panel → Y:
 | `video` | `{target:"x"\|"y", size?, fps?}` | WS2.3 extension: explicit size/fps for one tier (Y rebuilds locally and answers `video_ok`; X answers through Y) |
 | `x_stats` | `{on}` | WS2.3: subscribe/unsubscribe X encoder stats |
 | `x_stop` | — | WS2.3: stop X stepping/streaming (process stays up) |
-| `placement` | `{pattern}` or `{tasks:{...}}` | WS3.1: switch the router table; forwards the X-owned tasks to X |
+| `placement` | `{pattern}` or `{tasks:{...}}` | WS3.1: switch the router table; forwards the X-owned tasks to X (`client_render` rebuilds Y's chain — WS5) |
 | `delay_ms` | number | legacy manual slider |
 
 Y → Z (inside the normal data socket, on a control queue ahead of frames):
@@ -328,7 +328,7 @@ Notes:
    preset apply an explicit *size* × *fps* to either tier (**Apply X** / **Apply Y**), which is
    how resolution and stream rate are varied without restarting a tier; the same values can be
    baked into a plan with `x_video`/`y_video`.
-8. **Apply placement** — `legacy`/`all_cloud`/`offload_ab`/`all_edge`/`custom`. A non-legacy run pins
+8. **Apply placement** — `legacy`/`all_cloud`/`offload_ab`/`all_edge`/`client_render`/`custom`. A non-legacy run pins
    streaming to the pattern's E tier (All Cloud and Offload on X, All Edge on Y); for `custom` it is
    E's own row. All Edge leaves X idle (L only) and makes the video preset inert. The *Task
    placement* rows are the selector: set `A`/`B`/`C`/`D`/`E` to `X` or `Y` directly (they grey out

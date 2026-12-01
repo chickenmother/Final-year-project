@@ -287,6 +287,23 @@ class ValidityTests(unittest.TestCase):
                             f"{override} -> {problems}")
             self.assertFalse(cmp.annotate([row])[0]["valid"])
 
+    def test_client_render_is_priced_with_the_z_y_leg(self):
+        # WS5: D on Z means the only crossing is Y<->Z, so e2e - n.rtt must use
+        # rtt_zy, not the X<->Y probe (which would be the wrong link).
+        report = _report("20261201-000001", "client_render", e2e=40.0,
+                         tasks={"A": "Y", "B": "Y", "C": "Y", "D": "Z",
+                                "E": "Z", "L": "X"},
+                         crossings=1)
+        report["environment"].update(render_tier="Z", z_display={})
+        report["summary"]["rtt_zy"] = {"n": 50, "p50": 10.0}
+        row = cmp.compare([report])[0]
+        self.assertEqual(row["chain"], "A,B,C→Y · D,E→Z")
+        self.assertTrue(row["valid"], row.get("invalid_reason"))
+        text = cmp.markdown([row])
+        # 40 - 1 * 10 (the Y<->Z leg), not 40 - 1 * 2 (the X<->Y probe)
+        self.assertIn("30.00 ms", text)
+        self.assertNotIn("38.00 ms", text)
+
     def test_wan_free_rows_are_exempt_from_the_rtt_gate(self):
         # WS5: a chain that never crosses the WAN has no X<->Y RTT to report;
         # the gate exists to prove the link was exercised, so it must not flag

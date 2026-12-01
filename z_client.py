@@ -5,6 +5,7 @@ import pygame
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
 from common import config as C
+from common import pipeline as P            # WS5: client_render state channel
 from game.settings import load_config, merge_config, normalize_config
 from ui.config_menu import ConfigMenu
 from ui.leaderboard import LeaderboardScreen
@@ -105,7 +106,8 @@ async def main():
                     "workload": "heavy", "pause_requested": False,
                     "return_to_menu": False, "test_mode": test_mode,
                     "test_state": "ready", "pattern": "strafe",
-                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0}
+                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0, "render": 0.0}
+    z_game = None                            # WS5 client_render: local renderer
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
 
@@ -172,6 +174,7 @@ async def main():
                    "rzy": round(st["rzy"], 1),
                    "fps": round(st.get("fps", 0.0), 1),
                    "decode": round(st.get("decode", 0.0), 1),
+                   "render": round(st.get("render", 0.0), 1),
                    "display": {"mode": display["mode"],
                                "size": list(display["size"] or display["fixed"])}}
             if st.pop("want_idr", False):        # the decoder lost its reference
@@ -221,6 +224,9 @@ async def main():
                     print(f"[{time.strftime('%X')}] display policy: {mode} "
                           f"(fixed {display['fixed'][0]}x"
                           f"{display['fixed'][1]})")
+                elif kind == "state":
+                    # WS5 client_render: Y ships the snapshot and Z draws it.
+                    await present_state(m)
                 elif kind == "game_over":
                     st["game_over"] = True
                     st["score"] = int(m.get("score", 0))
@@ -352,19 +358,69 @@ async def main():
             target = apply_display(img.get_size())
             if img.get_size() != target:
                 img = pygame.transform.scale(img, target)
+            paint(img, s, tick, codec, src, decode_ms, first)
+
+    async def receiver(ws):
+        nonlocal nframes, last_frame, seq, pending_space
+        overlay = shadow = None
+        last_src = last_codec = None
+        decoder = None
+        dec_src = None
+        need_key = True                          # wait for an IDR before decoding P-frames
+        last_tick = None
+        last_seq = None
+        strides = {}                             # WS3.5: declared stream stride
+        fps_count, fps_t0, fps_value = 0, None, None
+
+        async def present_state(m):
+            """WS5 client_render: draw the state Y sent (D and E are ours).
+
+            The snapshot is the one Y just stepped, so the picture is identical;
+            what travels is a few KB of JSON instead of encoded pixels, and the
+            only cost on this machine is restore + render.
+            """
+            nonlocal z_game, last_seq
+            try:
+                tick, s, size, snapshot = P.parse_client_state(m)
+            except P.PipelineError as exc:
+                print(f"[{time.strftime('%X')}] state: {exc}")
+                return
+            t0 = time.perf_counter()
+            if z_game is None:
+                from game.simulation import Game
+                # Same config file as Y; the safe-test overlay only changes hp
+                # and damage numbers, so the picture matches Y's tick.
+                z_game = Game(str(snapshot.get("workload") or "light"),
+                              config=game_config)
+                print(f"[{time.strftime('%X')}] client_render: drawing "
+                      f"{size[0]}x{size[1]} locally (no encoder)")
+            z_game.restore(snapshot, effects=False)
+            target = apply_display(size)
+            surface = z_game.render_surface(target, smooth=False)
+            render_ms = (time.perf_counter() - t0) * 1000
+            st["render"] = render_ms
+            first = 1 if s != last_seq else 0
+            last_seq = s
+            paint(surface, s, tick, "state", "Z", render_ms, first)
+
+        def paint(img, s, tick, codec, src, cost_ms, first):
+            """Blit one image/state, sample latency, refresh overlay, flip."""
+            nonlocal last_frame, nframes, last_src, last_codec
+            nonlocal overlay, shadow, fps_count, fps_t0, fps_value
+            col = (80, 255, 120) if src == "X" else (255, 170, 50)
             last_frame = img
             screen.blit(img, (0, 0))
             t0 = sent.get(s)
             if t0:
                 ms = (time.monotonic() - t0) * 1000
-                if first:       # only the first frame for an input is the real latency
-                    # EMA for the dashboard/panel (smooth enough to watch), raw
-                    # for the report: an EMA damps p90/p99 and smears every
-                    # delay step, so the samples carry both (WS4.2).
+                if first:    # only the first frame for an input is the real latency
+                    # EMA for the dashboard/panel, raw for the report: an EMA
+                    # damps p90/p99 and smears every delay step (WS4.2).
                     st["e2e"] = ms if not st["e2e"] else 0.9 * st["e2e"] + 0.1 * ms
                     st["e2e_raw"] = ms
                 log.writerow([round(time.time(), 3), src, codec, tick, first,
-                              round(ms, 1), round(decode_ms, 1), round(st["rzy"], 1)])
+                              round(ms, 1), round(cost_ms, 1),
+                              round(st["rzy"], 1)])
             nframes += 1
             fps_count += 1
             now = time.monotonic()
@@ -378,10 +434,15 @@ async def main():
                 log_f.flush()
             # the overlay only needs refreshing a few times per second
             if overlay is None or src != last_src or codec != last_codec or nframes % 12 == 0:
-                col = (80, 255, 120) if src == "X" else (255, 170, 50)
-                txt = (f"{'CLOUD X' if src == 'X' else 'EDGE Y'} "
-                       f"({'H.264' if codec == 'h264' else 'JPEG'})"
-                       f"   input->display {st['e2e']:.0f} ms   Y link {st['rzy']:.0f} ms")
+                if codec == "state":
+                    txt = (f"CLIENT RENDER (state)   input->display "
+                           f"{st['e2e']:.0f} ms   Y link {st['rzy']:.0f} ms"
+                           f"   render {cost_ms:.1f} ms")
+                else:
+                    txt = (f"{'CLOUD X' if src == 'X' else 'EDGE Y'} "
+                           f"({'H.264' if codec == 'h264' else 'JPEG'})"
+                           f"   input->display {st['e2e']:.0f} ms   "
+                           f"Y link {st['rzy']:.0f} ms")
                 if st["test_mode"]:
                     elapsed = (time.monotonic() - st["test_t0"]
                                if st["test_t0"] else 0.0)

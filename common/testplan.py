@@ -19,7 +19,8 @@ EVENT_KINDS = ("delay", "mode", "pause", "pattern")
 VIDEO_PRESETS = ("current", "A0", "A1", "A2", "intra")
 # WS3.1 task placement axis; "legacy" keeps the whole-pipeline RTT fallback.
 # WS3.5 adds "custom": an explicit per-stage table (placement_tasks).
-PLACEMENTS = ("legacy", "all_cloud", "offload_ab", "all_edge", "custom")
+PLACEMENTS = ("legacy", "all_cloud", "offload_ab", "all_edge", "client_render",
+              "custom")
 
 MAX_DELAY_MS = 400
 MAX_DURATION_S = 600.0
@@ -50,7 +51,8 @@ VIDEO_FPS = (60, 30, 20, 15)
 TICK_HZ = 60            # common.config.TICK_RATE; duplicated to avoid a cycle
 
 SUMMARY_KEYS = ("rtt", "delay", "e2e", "e2e_raw", "rtt_zy", "x_fps", "y_fps",
-                "z_fps", "x_encode", "x_encode_p95", "x_kf", "z_decode")
+                "z_fps", "x_encode", "x_encode_p95", "x_kf", "z_decode",
+                "z_render")
 
 _PRESET_NAMES = {preset.lower(): preset for preset in VIDEO_PRESETS}
 

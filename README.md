@@ -90,6 +90,7 @@ The whole-pipeline baseline stays available as the comparison mode (`placement: 
 | **All Edge** | L | A B C D E + router | U | **Implemented (WS3.3)** |
 | **Pinned L** | L (pinned) + the A–E pattern | router | U | Rule across patterns |
 | **Custom (WS3.5)** | any subset of A–E | any subset + router | U | **Implemented (WS3.5)** |
+| **Client render (WS5)** | L | A B C + router | **D E** + U | **Implemented (WS5)** |
 | **Legacy whole-pipeline** | A–E when healthy; idle in edge | A–E in `EDGE Y` | U | Implemented |
 
 Router / protocol (WS3.1/WS3.2 implemented):
@@ -100,12 +101,13 @@ Router / protocol (WS3.1/WS3.2 implemented):
 - Per-task timings (`sim` = A+B, `hit` = C, `render` = D, `encode` = E, `net` = hop) are collected on both tiers and merged into `state["task_stats"]` and the report; Offload A/B also records the upload rate/total in `environment.offload`.
 - **L** (leaderboard store) stays on X even in All Edge: Y submits `{"t":"task","id":"L","op":"submit",…}` when a match ends and X answers `task_result`; Z asks for the top rows with `{"t":"leaderboard_get","top":n}` and receives `{"t":"leaderboard","rows":[…]}`.
 - **Custom (WS3.5)**: each stage is placed on its own (`placement: "custom"` + `placement_tasks`); Y starts the tick at A's tier and both tiers forward at every tier change — JSON state, or pixels when D and E are split (`{"t":"stage"}`, `{"t":"final"}`, binary `p` frames). See the WS3.5 section below for the crossings, the pixel channel and the report fields.
+- **Client render (WS5)**: `placement: "client_render"` puts **D and E on Z** — Y steps A/B/C and ships the snapshot over a **state channel** (`{"t":"state","tick","seq","size","s"}`), and Z restores it into its own `Game` and draws it. **No encoder runs anywhere** (E is the local present step), so the comparison point is *state over the wire* instead of *pixels over the wire*: ~7–8 KB per tick of JSON against a 30–110 KB H.264 frame. Y drops X's pixels and tells X that A–E are not its own, so X idles with only L. The report records `render_tier: "Z"`, `stream_tier: "Z"`, `encode_skipped: true`, the state-channel bytes and Z's `z_render` per tick, and the comparison tool prices `e2e − n·rtt` with the **Z↔Y** probe (the only leg such a run pays).
 
 ### Pattern axes
 
 | Axis | Values | Current |
 |---|---|---|
-| **Placement pattern** | All Cloud / Offload A/B / All Edge / custom (+ legacy) | WS3.1 All Cloud; WS3.2/WS3.3 the rest; WS3.5 any A–E split |
+| **Placement pattern** | All Cloud / Offload A/B / All Edge / Client render / custom (+ legacy) | WS3.1 All Cloud; WS3.2/WS3.3 the rest; WS3.5 any A–E split; WS5 D+E on Z |
 | **Legacy mode** | `auto` / `cloud` / `edge` | Implemented (whole-pipeline fallback) |
 | **Video preset** | A0 / A1 / A2 / intra / current | Recorded + applied at runtime (WS2.3) |
 | Workload | light / medium / heavy | Implemented |
