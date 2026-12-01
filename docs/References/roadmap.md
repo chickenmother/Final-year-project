@@ -87,7 +87,7 @@ Adjust the sequence to the FYP deadline.
   0 ms → e2e p50 22.8 / p90 26.1 ms at 60 tick/s and **0 backwards**; 200 ms → p50 191.7 /
   p90 220.1 ms at 4.7 tick/s, i.e. 1/round trip. Before the gate the same run reported 207 of 882
   samples with the game tick going backwards and a fake 16.5 tick/s.
-- Validation gate: 231 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (29/29 plans).
+- Validation gate: 241 unit tests, selftest hash `30f043...`, `tools/check_plans.py` (30/30 plans).
 
 ## Current progress
 
@@ -121,6 +121,7 @@ Adjust the sequence to the FYP deadline.
 | WS4.1 Local/lab validation | Ongoing | repeatable runs; duplicate-process hygiene |
 | WS4.2 Comparison report | Done | `common/compare.py` + `tools/compare_reports.py` + `compare.cmd`; 23 tests; columns `chain`, `rtt p50`, `e2e − n·rtt`, `ticks/s · back · timeouts`, `rtt_zy p50`, `valid`; **matched-RTT preset matrix** `155244/155409/155543` (117.1 / 117.2 / 19.4 ms), **chain matrix** `160919/161015/161043/161111`, **real-WAN** presets + chains; tables archived under `docs/reports/` |
 | WS4.3 Three-machine campaign | Done | first official dataset: X lab (Tailscale, 32-38 ms connect) + Y home + Z laptop, 100 ms injected, 720p60, 3 repeats round-robin, 9/9 cells valid, no retries needed. Medians: All Cloud 188.1, Offload 162.0 (-13.9%), All Edge **30.2 ms (-83.9%)**; e2e-rtt 12.8-26.3 ms; Z held 60 fps. Reports + manifest in `docs/reports/campaign_3machine/` |
+| WS4.3 Local floor + legacy baseline | Done (tooling) | `tools/local_bench.py` (same Game/seed/pattern, safe overlay, step/render/present per tick) + `ws4_3_legacy_auto.json`; floor measured 0.94 ms windowed / 0.92 headless on the home PC (58.9 tick/s); three-point table local 0.94 -> All Edge 30.9 (+30.0) -> All Cloud 188.1 (+187.2); 4 plans/tests added, 30 plans |
 | WS4.3 Campaign runner | Done | `common/campaign.py` + `tools/run_matrix.py`: round-robin repeats, gap + retry for the Z-reconnect race, session manifest (commit/host/URIs/freeze/observed video/link probe/cells) and the comparison table; 14 tests |
 | WS4.2.1 Campaign hardening | Done | `e2e_raw` sampled next to the EMA (100 ms run: p99 121.1 EMA vs 127.3 raw), comparison prefers raw with `e2e_source`; validity gates (`rtt 0`, backwards, stalls, `z_fps < 57`) + `--require-valid`; `FYP_VIDEO_SIZE`/`FYP_VIDEO_FPS` freeze one video setting per matrix; **chain E-stage now honours the stride** (it encoded every tick while reporting 30 fps); `ws4_3_z_capacity.json` |
 | WS4.3 Docs/archive | Ongoing | this roadmap; README/AGENTS/sync |

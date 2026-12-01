@@ -205,6 +205,17 @@ class ChainLabelTests(unittest.TestCase):
         self.assertEqual(cloud["chain"], "—")
 
 
+    def test_no_percentage_against_a_sub_millisecond_floor(self):
+        rows = cmp.compare([_report("20260101-000001", "local", e2e=0.9),
+                            _report("20260102-000001", "all_edge", e2e=30.9)],
+                           baseline="local")
+        edge = [row for row in rows if row["placement"] == "all_edge"][0]
+        self.assertAlmostEqual(edge["e2e_p50_delta"], 30.0, places=2)
+        self.assertIsNone(edge["e2e_pct"])       # 3300% would be noise
+        text = cmp.markdown(rows)
+        self.assertIn("+30.00 ms", text)
+        self.assertNotIn("%", text.split("+30.00 ms")[1].split("|")[0])
+
     def test_chain_with_two_crossings_subtracts_two_legs(self):
         # e2e 15.0, rtt 2.0, 2 crossings -> 15.0 - 4.0 = 11.0 ms of pipeline
         rows = cmp.compare([_report("20260101-000001", "custom", e2e=15.0,
@@ -295,6 +306,18 @@ class ValidityTests(unittest.TestCase):
         self.assertTrue(cells[-1].startswith("✗"))     # verdict
         self.assertIn("stalls", cells[-1])
 
+
+    def test_local_floor_has_no_rtt_but_is_still_valid(self):
+        report = _report("20260101-000001", "local", ticks=60.0, crossings=0)
+        report["summary"]["rtt"] = {"n": 0}
+        report["environment"].pop("mode_final", None)
+        row = cmp.annotate([cmp.summarise(report)])[0]
+        self.assertEqual(row["placement"], "local")
+        self.assertTrue(row["valid"])       # rtt 0 is expected without a network
+        # ... but a local machine that cannot hold 60 fps is still flagged
+        report["summary"]["z_fps"] = {"n": 50, "p50": 41.0}
+        self.assertTrue(any("z_fps" in item
+                            for item in cmp.validity(cmp.summarise(report))))
 
     def test_chain_client_fps_is_judged_against_its_tick_rate(self):
         # A 4.6 tick/s chain streams 4.6 fps: that is the design, not a fault.

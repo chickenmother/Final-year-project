@@ -27,6 +27,7 @@ from common.win import hires_timer
 hires_timer()
 quiet_handshake_errors()
 from game.simulation import Game
+from game.settings import SAFE_TEST_CONFIG      # WS3.4.1 overlay, shared with the bench
 try:
     from common.video import H264Encoder
 except ImportError:                      # PyAV not installed: JPEG fallback
@@ -68,10 +69,8 @@ Y_BUILD = "ws3.5"                      # advertised by {"t":"version"}
 # Z's own config (FYP_TEST_SAFE=0 restores the raw match tuning).  Bot *bullets*
 # are the damage source during a normal match, so they are zeroed as well.
 SAFE_TESTS = os.environ.get("FYP_TEST_SAFE", "1") != "0"
-SAFE_TEST_CONFIG = {
-    "player": {"max_hp": 1000, "obstacle_damage": 0, "bot_damage": 0},
-    "bot": {"bullet_damage": 0},
-}
+# SAFE_TEST_CONFIG is imported from game.settings (WS3.4.1) at the top, so the
+# local bench and Y apply exactly the same overlay.
 # WS3.5: custom placements run as a stage chain.  Pixels cross D->E as JPEG
 # unless FYP_PIXELS_RAW=1 asks for RGBA bytes (2.8 MB per 720p frame).
 chain = None                             # common.pipeline.Chain or None

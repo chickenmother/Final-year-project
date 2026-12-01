@@ -15,27 +15,10 @@ try:
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
 from common.win import hires_timer
+from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
 KEYMAP = (("w", pygame.K_w), ("a", pygame.K_a), ("s", pygame.K_s), ("d", pygame.K_d), (" ", pygame.K_SPACE))
-
-
-def pattern_keys(name, elapsed):
-    """Deterministic input pattern for unattended test runs."""
-    if name == "idle":
-        return ""
-    if name == "strafe":
-        return "d" if int(elapsed / 2.0) % 2 == 0 else "a"
-    if name == "circle":
-        return ("d", "s", "a", "w")[int(elapsed / 2.0) % 4]
-    if name == "figure8":
-        return ("d", "dw", "w", "wa", "a", "as", "s", "sd")[int(elapsed / 1.5) % 8]
-    if name == "shoot":
-        keys = "d" if int(elapsed / 3.0) % 2 == 0 else "a"
-        if elapsed % 0.5 < 0.15:
-            keys += " "
-        return keys
-    return ""
 
 
 async def fetch_leaderboard(top=10, timeout=4.0):

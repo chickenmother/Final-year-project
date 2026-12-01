@@ -977,6 +977,23 @@ own laptop** — the topology the study is about, not the single-PC development 
   the viewer — and it is why the single-PC 19.4 ms row must not be quoted as "All Edge latency" in a
   three-machine deployment.
 
+#### The floor: your own machine (`tools/local_bench.py`, measured)
+
+The same game running entirely on **one machine, no network**, with the same seed, workload, input
+pattern and render size (and the same safe-player overlay as the tests). It is what every remote
+number is compared against:
+
+| point | what it pays | e2e p50 | vs local |
+|---|---|---|---|
+| **local (home PC, windowed)** | nothing — the floor | **0.94 ms** | — |
+| All Edge (three machines) | the Y→Z hop | 30.90 ms | **+29.96 ms** |
+| All Cloud (three machines) | the Y→Z hop + the X↔Y WAN leg | 188.10 ms | **+187.16 ms** |
+
+`step ≈0.09 ms + render ≈0.60 ms + present ≈0.20 ms` explains the floor: the game is cheap, so almost
+all of every remote number is network. The decomposition in one line: **0.94 ms local → +30 ms for
+the client hop → +157 ms more for the WAN leg.** Archived in `docs/reports/local_floor/`; the laptop's
+own floor is one command on that machine (`tools/local_bench.py --workload medium --duration 20`).
+
 ---
 
 ## Branching and releases
@@ -1152,7 +1169,7 @@ Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config c
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
 placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
-settings (`stream_every`, size/fps blocks, dashboard command) (217 tests).
+settings (`stream_every`, size/fps blocks, dashboard command) (241 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.

@@ -232,6 +232,16 @@ def _set(cfg, path, value):
     target[path[-1]] = value
 
 
+# WS3.4.1: a measurement must not end early, so tests overlay this safe player on
+# Z's own config (FYP_TEST_SAFE=0 restores the raw match tuning).  Bot *bullets*
+# are the damage source during a normal match, so they are zeroed as well.
+# Shared by Middle Y (test start) and tools/local_bench.py (local floor).
+SAFE_TEST_CONFIG = {
+    "player": {"max_hp": 1000, "obstacle_damage": 0, "bot_damage": 0},
+    "bot": {"bullet_damage": 0},
+}
+
+
 def merge_config(base, overlay):
     """Deep-merge ``overlay`` onto ``base`` and return a new dict.
 
@@ -449,6 +459,7 @@ def tuning_from_config(cfg):
 
 __all__ = [
     "CONFIG_PATH", "DEFAULT_CONFIG", "ConfigError", "FieldSpec", "GameTuning",
+    "SAFE_TEST_CONFIG",
     "adjust_value", "all_fields", "field_by_path", "format_value", "get_value",
     "load_config", "normalize_config", "profile_fields", "profile_from_config",
     "profiles_from_config", "save_config", "set_value", "tuning_from_config",

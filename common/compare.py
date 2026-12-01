@@ -14,7 +14,8 @@ import io
 import json
 from pathlib import Path
 
-PLACEMENT_ORDER = {"legacy": 0, "all_cloud": 1, "offload_ab": 2, "all_edge": 3}
+PLACEMENT_ORDER = {"legacy": 0, "all_cloud": 1, "offload_ab": 2, "all_edge": 3,
+                   "local": 4}
 CHAIN_STAGES = ("A", "B", "C", "D", "E")
 FIELDS = (
     "id", "placement", "placement_applied", "workload", "video_preset",
@@ -153,7 +154,10 @@ def add_deltas(rows, baseline="all_cloud"):
         base_p50 = (base or {}).get("e2e_p50")
         if base_p50 and row.get("e2e_p50") is not None:
             row["e2e_p50_delta"] = round(row["e2e_p50"] - base_p50, 2)
-            row["e2e_pct"] = round((row["e2e_p50"] / base_p50 - 1) * 100, 1)
+            # A percentage against a sub-millisecond floor is noise (+19910%);
+            # absolute milliseconds are the meaningful statement there.
+            row["e2e_pct"] = (round((row["e2e_p50"] / base_p50 - 1) * 100, 1)
+                              if float(base_p50) >= 1.0 else None)
         else:
             row["e2e_p50_delta"] = None
             row["e2e_pct"] = None
@@ -175,7 +179,8 @@ def validity(row, min_z_fps=MIN_Z_FPS):
     problems = []
     if not row.get("samples"):
         problems.append("no samples")
-    if not row.get("rtt_p50"):
+    # The local floor has no network by definition, so rtt 0 is expected there.
+    if not row.get("rtt_p50") and row.get("placement") != "local":
         problems.append("rtt 0")
     backwards = int(row.get("tick_backwards") or 0)
     if backwards:
@@ -249,7 +254,8 @@ def markdown(rows):
         delta = row.get("e2e_p50_delta")
         pct = row.get("e2e_pct")
         delta_text = ("—" if delta is None
-                      else f"{delta:+.2f} ms ({pct:+.1f}%)")
+                      else (f"{delta:+.2f} ms" if pct is None
+                            else f"{delta:+.2f} ms ({pct:+.1f}%)"))
         upload = ("—" if not row.get("offload_kb_s")
                   else _fmt(row["offload_kb_s"], 1, " KB/s"))
         e2e = row.get("e2e_p50")

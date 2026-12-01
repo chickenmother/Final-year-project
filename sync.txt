@@ -1566,5 +1566,34 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     which video setting to freeze.
   - Docs only; no code touched. 231 tests / check_plans 29/29 unchanged. dev only (no tag, no merge).
 
+[2026-12-01 | from Y / home PC — local floor built, legacy baseline queued]
+  - tools/local_bench.py + common/inputs.py: the local-on-Z floor. Same Game, seed, workload, input
+    pattern and render size as the networked runs, with the same WS3.4.1 safe overlay, stepping at
+    60 Hz and recording step/render/present plus input->display per tick; writes an ordinary report
+    folder with environment.placement = "local" so compare_reports prints it in the same table.
+  - Refactors made to avoid duplication (both small, behaviour unchanged): pattern_keys moved from
+    z_client.py to common/inputs.py (the bench must see byte-identical input), and SAFE_TEST_CONFIG
+    moved from y_gateway.py to game/settings.py (Y imports it) so the bench applies exactly the same
+    overlay. selftest hash unchanged (30f043...).
+  - Three bugs found by actually running it: (1) without hires_timer() the loop capped at ~48 tick/s
+    on Windows sleep granularity; (2) the first version had no safe overlay, so the player died at
+    ~3 s and the tick counter froze (fixed: game_over also ends the run cleanly); (3) fill_rates
+    divided the absolute tick by the window, reporting 72/s for a 60 Hz loop (fixed: use the first
+    and last sample).
+  - Measured (home PC): windowed 0.94 ms p50 / 1.21 p90 at 58.9 tick/s (report 20261201-112721);
+    headless 0.92 / 1.10 at 59.0 (20261201-112700). Frame = 0.09 step + 0.60 render + 0.20 present.
+    Three-point table (baseline local): local 0.94 -> All Edge 30.90 (+29.96) -> All Cloud 188.10
+    (+187.16). So +30 ms is the client hop and +157 ms more is the WAN leg. Archived under
+    docs/reports/local_floor/ (README + table + csv + both report folders).
+  - compare.py: placement "local" is exempt from the rtt-0 gate (no network by definition; the fps
+    gate still applies), local sorts last, and a percentage is suppressed when the baseline is below
+    1 ms (+19910% was noise - absolute ms only).
+  - Legacy baseline: tools/plans/ws4_3_legacy_auto.json (placement legacy, mode auto, 5+40 s, delay
+    0 -> 200 ms at t=10 s for 15 s, 720p60 both encoders) is validated (30/30 plans) and ready, but
+    the run needs End Z attached - Y is up here (ws://192.168.0.180:8000) and Z is currently not
+    connected, so the run is queued.
+  - Tests: 241 (tests/test_inputs.py 5, tests/test_localbench.py 3, compare local-validity and
+    sub-ms-percentage cases). Gate: py_compile, 241 tests, selftest hash unchanged, check_plans 30/30.
+
 END OF SYNC
 

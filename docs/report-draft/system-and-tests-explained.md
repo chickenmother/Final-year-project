@@ -184,30 +184,29 @@ even though its *latency* looks fine. Compute is cheap (render ≈2.6 ms, encode
 Note for the report: the chain evidence is single-PC at 100 ms plus one two-machine field run — a
 third-machine (Z on the laptop) chain matrix is *not* measured yet, unlike the preset campaign.
 
-## 12. The two baselines still missing (recommended next controls)
+## 12. The baselines: local floor measured, legacy run pending
 
 | point | what it measures | status |
 |---|---|---|
-| **local on Z** | whole game on the client, **zero network legs** — the floor | **missing** (proposed) |
+| **local on Z** | whole game on the client, **zero network legs** — the floor | **measured** on the home PC: **0.94 ms** windowed, 0.92 ms headless (58.9 tick/s); the laptop run is pending (one command, below) |
 | **All Edge** | whole game on Y + the Y→Z hop | measured: **30.2 ms** |
 | **All Cloud** | whole game on X + the X↔Y leg + the Y→Z hop | measured: **188.1 ms** |
-| **legacy auto** | switch the whole pipeline on RTT thresholds | **missing** (proposed, see §5) |
+| **legacy auto** | switch the whole pipeline on RTT thresholds | tool + plan ready (`ws4_3_legacy_auto.json`), run pending an attached Z |
 
-With the local floor, the report stops saying "All Edge is 30 ms" and starts saying **"All Edge costs
-+X ms over local play, and the cloud pattern costs +Y ms"** — a decomposition in which each network
-leg's price is visible. It also answers the obvious objection: *is 30 ms even good?* (only meaningful
-next to the local floor).
+The decomposition this gives: **local 0.94 → +30 ms for the client hop (All Edge) → +157 ms more for
+the WAN leg (All Cloud)**. That is the sentence the report needs; previously it could only say
+"All Edge is 30 ms" with no reference point.
 
-**Cost and caveats.** Z already has the repo, pygame and the game code; what is missing is a way to
-run the game *there* (Z currently only decodes and displays). Cleanest implementation: a small
-`tools/local_bench.py` that instantiates the same `Game` with the same seed/workload/input pattern,
-steps it at 60 Hz, renders and displays on the laptop, and writes a report-shaped JSON so the row
-sits next to the others (≈1–2 h with tests; it touches no production path).
+`tools/local_bench.py` measures it: same `Game`, seed, workload, input pattern (shared through
+`common.inputs.pattern_keys`) and render size as the networked runs, with the same WS3.4.1 safe
+overlay, stepping at 60 Hz and recording `step` / `render` / `present` / input→display per tick. On
+the home PC the frame is ≈0.09 + 0.60 + 0.20 ms, which is why windowed and headless agree to 0.02 ms
+and why the floor is so far below every networked number.
 
-Two honest cautions: (1) the laptop is the weakest node — if the medium workload at 720p60 cannot
-hold 60 tick/s there, the floor must be reported at the frame rate it achieves (itself a finding);
-(2) it is a **control**, not new science: the headline result does not change, it gains its reference
-point.
+To get the laptop's floor (the one to quote):
+`.\venv\Scripts\python.exe tools\local_bench.py --workload medium --duration 20`, then copy
+`logs/reports/<id>/` back.
+
 
 ## 13. Known limitations (be upfront)
 
@@ -235,8 +234,8 @@ point.
    limitations?
 5. **Video setting to freeze** for the final matrix: today's 720p60 (client capacity confirmed), or
    720p30 for a lighter, more typical mobile target?
-6. **Include the two missing baselines?** — legacy auto control run (1 min) and the local-on-Z floor
-   (≈1–2 h to build).
+6. **Baselines**: the local floor exists now (home PC 0.94 ms; laptop run pending) and the legacy
+   auto run is queued. Confirm both belong in the report body (recommended) rather than an appendix.
 7. **Scope check**: adaptive bitrate (congestion-responsive encoding) is explicitly out of scope —
    confirm that is acceptable.
 8. **Evidence format**: which archived tables/figures belong in the report body versus an appendix.
