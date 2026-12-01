@@ -1656,5 +1656,28 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - run_matrix gained --aggregate/--png so a campaign writes the aggregated table and the figure in
     one command (used for both attempts). Plans 35/35 validated; 251 tests still green.
 
+[2026-12-01 | from Y / home PC — WS5 fix: "End Z did not start the match" on saturated 1080p runs]
+  - User pasted Y's console from the stress session. The two aborted runs (12:31:24 and 12:32:31,
+    All Edge heavy 1080p60) both show the same shape:
+      test start -> "X video applied [1920,1080]" -> "X tasks: L" -> (no "game start (edge only)")
+      -> 8 s later "test error: End Z did not start the match"
+    Every heavy 720p60 run and the medium 1080p60 capacity runs started fine. So the trigger is a
+    1080p60 run whose client is already behind (z_fps 47, e2e ~1.4 s): Z's ack for `cmd: start` shares
+    its socket with the frame stream, so the control message sits behind the backlog and Y times out.
+    That is head-of-line blocking through the CONTROL channel, not just between frames.
+  - Fix (y_gateway.py):
+      * new `stream_hold` flag + `set_stream_hold()`; Y stops broadcasting its own frames while a
+        test-start handshake is outstanding (gated in both the preset Y path and stream_frame), so the
+        start command cannot be queued behind frames.
+      * released on Z's ack (on_game_start), on finish() and in fail(), so a failed start can never
+        leave the stream latched off.
+      * start timeout 8 s -> 20 s with a message that names the cause ("is the client still draining a
+        stream backlog?"), because a saturated client can legitimately need seconds.
+  - Verified: py_compile clean, 251 tests green. Live reproduction (re-run the failing plan on a fresh
+    Y and confirm "Y stream: held (start handshake)" then "game start (edge only)" and no error) is
+    pending a Y restart - the running Y (PID 16632) predates the fix.
+  - Lesson recorded for the write-up: the control channel is not out-of-band, so a saturated client
+    delays test control as well as frames. Worth a line in the limitations section.
+
 END OF SYNC
 

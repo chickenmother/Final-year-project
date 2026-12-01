@@ -74,6 +74,9 @@ SAFE_TESTS = os.environ.get("FYP_TEST_SAFE", "1") != "0"
 # WS3.5: custom placements run as a stage chain.  Pixels cross D->E as JPEG
 # unless FYP_PIXELS_RAW=1 asks for RGBA bytes (2.8 MB per 720p frame).
 chain = None                             # common.pipeline.Chain or None
+# True while a test-start handshake is outstanding: Y stops sending frames so
+# the control message cannot sit behind a stream backlog on Z's socket (WS5).
+stream_hold = False
 chain_stats = ChannelStats()             # crossings/stalls/stage timings
 # WS3.5 flow control: one chain tick in flight at a time, so the returning
 # snapshot can never roll back local progress (see common.pipeline.FlowGate).
@@ -194,6 +197,16 @@ def send_stream():
         up.put(json.dumps({"t": "stream", "on": on}))
         print(f"[{time.strftime('%X')}] X video: "
               f"{'streaming' if on else 'paused (EDGE Y)'}")
+
+
+def set_stream_hold(hold):
+    """Pause/resume Y's own frame stream (WS5 start-handshake guard)."""
+    global stream_hold
+    hold = bool(hold)
+    if hold != stream_hold:
+        stream_hold = hold
+        print(f"[{time.strftime('%X')}] Y stream: "
+              f"{'held (start handshake)' if hold else 'resumed'}")
 
 
 def send_x_control(payload):
@@ -472,7 +485,8 @@ async def tick_loop():
         else:
             up.put(json.dumps({"t": "in", "tick": game.tick, "keys": keys,
                                "seq": seq}))
-        if state["mode"] == "Y" and game.tick % y_video["stream_every"] == 0:
+        if (state["mode"] == "Y" and not stream_hold
+                and game.tick % y_video["stream_every"] == 0):
             if y_encoder is not None and all_h264():
                 try:
                     if y_force_key:
@@ -716,6 +730,8 @@ def stream_frame(seq, frame, pixels=None):
     """
     global y_force_key, y_encoder
     every = max(1, int(y_video.get("stream_every") or 1))
+    if stream_hold:
+        return                           # start handshake outstanding: no backlog
     if every > 1 and game.tick % every:
         return                           # stride: this tick is not displayed
     tick = game.tick
@@ -1074,6 +1090,10 @@ class TestRunner:
                    "plan": plan.name}
         if SAFE_TESTS:
             payload["safe"] = SAFE_TEST_CONFIG      # WS3.4.1: HP 1000, no damage
+        # WS5: stop sending frames first, so `cmd: start` is not queued behind a
+        # 1080p backlog on Z's socket (that is how "End Z did not start the
+        # match" happened at 12:31:24 and 12:32:31 on the real stack).
+        set_stream_hold(True)
         if not send_to_z(json.dumps(payload)):
             self.phase = "error"
             self.error = "End Z is not reachable"
@@ -1088,6 +1108,7 @@ class TestRunner:
     def on_game_start(self):
         if self.plan is None:
             return
+        set_stream_hold(False)          # WS5: Z acked; frames may flow again
         if self.phase not in ("starting", "warmup"):
             return
         if self.measure_start is not None:
@@ -1108,8 +1129,12 @@ class TestRunner:
         now = time.monotonic() if now is None else now
         self.apply_holds(now)
         if self.phase == "starting":
-            if self.started_mono is not None and now - self.started_mono > 8.0:
-                self.fail("End Z did not start the match")
+            # 20 s, not 8: the ack shares Z's socket with the frame stream, so a
+            # saturated client can take seconds to reach it even with the stream
+            # held (see WS5 in sync.txt).
+            if self.started_mono is not None and now - self.started_mono > 20.0:
+                self.fail("End Z did not start the match (no ack in 20 s; "
+                          "is the client still draining a stream backlog?)")
             state["test"] = self.snapshot()
             return
         if self.phase == "warmup":
@@ -1273,12 +1298,14 @@ class TestRunner:
         print(f"[{time.strftime('%X')}] test finished ({reason})")
 
     def finish(self):
+        set_stream_hold(False)          # WS5: a finished test never holds frames
         if self.phase == "running":
             self.finished_elapsed = max(0.0, time.monotonic() - self.measure_start)
         self.stop("duration")
 
     def fail(self, message):
         global paused
+        set_stream_hold(False)          # never leave the stream latched off
         self.error = str(message)
         self.phase = "error"
         self.finished_at = time.time()
