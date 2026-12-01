@@ -29,6 +29,13 @@ py -3.13 -m venv venv
 - Panel logic tests: `tests/test_panel_model.py`; Tk build/close: `tests/test_panel_smoke.py`.
 - Runtime X preset (WS2.3): panel **Apply video to X**, or the Y dashboard message
   `{"cmd":"x_video","preset":"A1"}` (`A0`/`A1`/`A2`/`intra`).
+- Client window policy on Z (WS5): `FYP_WIN_SIZE` takes a **policy**, not only a size —
+  `auto` (default) makes Z's window follow the stream so the client never scales a frame,
+  `fit` clamps it to Z's desktop (a small real client), and `1280x720` (or any `WxH`) keeps one
+  fixed window and scales every frame (the old behaviour, useful to measure a limited client).
+  Change it at runtime from the panel (**Z** row + **Apply Z**) or with
+  `{"cmd":"display","mode":"auto|fit|fixed","size":[1920,1080]}` on Y's dashboard socket; Z reports
+  the applied window in every input message and it is recorded as `environment.z_display`.
 - Task placement (WS3.1–WS3.3): panel **Apply placement**, or `{"cmd":"placement","pattern":"all_cloud"}`
   (`legacy`/`all_cloud`/`offload_ab`/`all_edge`). Bundled plans: `ws3_1_all_cloud.json`,
   `ws3_2_offload_ab.json`, `ws3_3_all_edge.json` in `tools/plans/`

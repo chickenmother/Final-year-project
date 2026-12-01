@@ -1034,7 +1034,7 @@ Network and streaming tunables live in `common/config.py`:
 | `TICK_RATE` | — | `60` | simulation ticks per second |
 | `X_STREAM_EVERY` | `FYP_X_STREAM_EVERY` | `1` | X renders every Nth tick (1 → 60 fps). **Z must match** |
 | `Y_STREAM_EVERY` | `FYP_Y_STREAM_EVERY` | `2` | Y renders every Nth tick (30 fps). **Z must match** |
-| `WIN_W`, `WIN_H` | `FYP_WIN_SIZE` | `1280x720` | window size on Z |
+| `WIN_MODE`, `WIN_W`, `WIN_H` | `FYP_WIN_SIZE` | `auto` | window policy on Z: `auto` follows the stream (no client-side scaling), `fit` clamps to Z's desktop, `WxH` fixes the window and scales every frame |
 | `X_SIZE` | `FYP_X_SIZE` | `1280x720` | Cloud X capture size |
 | `X_QUALITY` | `FYP_X_QUALITY` | `80` | Cloud X JPEG quality |
 | `X_CODEC`, `X_ENCODER` | `FYP_X_CODEC`, `FYP_X_ENCODER` | `h264`, `libx264` | stream codec and encoder |
@@ -1169,7 +1169,8 @@ Covers the game core (including the `step_a`/`step_b`/`step_c` splits), config c
 snapshot/restore determinism, test-plan validation/timeline (including delay-window overlap),
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
 placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
-settings (`stream_every`, size/fps blocks, dashboard command) (241 tests).
+settings (`stream_every`, size/fps blocks, dashboard command), the client window policy
+(`auto`/`fit`/`fixed`) and the WAN-free exemption of the `rtt 0` gate (264 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.
@@ -1214,6 +1215,7 @@ entirely (max frame ~20–50 KB).
 | Intra-refresh: Z freezes after a gap | Z is not started with `FYP_X_INTRA_REFRESH=1` | Restart Z with the same value as X |
 | Many X↔Y switches with a ~30 ms baseline | Default 80/50 thresholds are too tight for a WAN | Calibrate `FYP_HIGH_MS` ≈ p50 + 35, `FYP_LOW_MS` ≈ p50 + 15, raise `FYP_BAD_COUNT` |
 | `test_start` replies “no End Z is connected” | Z not in test mode / not connected | Start Z with `FYP_TEST=1`; check Y’s `Z connected` |
+| Z’s `z_fps` collapses and `e2e` jumps to ~1 s after a resolution change | Z’s window is fixed at another size, so every frame is software-scaled on the client | `FYP_WIN_SIZE=auto` (the default) or press **Apply Z** with `auto`; `fit` for a small screen |
 | Test pauses immediately / no frames | Duplicate Y/Z processes or a paused runner | Kill duplicates; check `state["test"]["state"]`; resume from the panel |
 | Report has no X encode | WS2.3 X `stats` not implemented yet | Expected in WS2.1/2.2; use `logs/log_x.csv` |
 | Report `duration_s` > plan duration | Wall time includes warm-up and pauses | Compare `plan.duration_s` with sample `t` |
@@ -1229,6 +1231,14 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 - **TCP transport.** All traffic is WebSocket over TCP. The simulator models *constant* one-way
   delay only — there is no packet loss, reordering or jitter, and a stalled TCP segment stalls
   every later frame (head-of-line blocking). A production cloud-gaming stack would use UDP/WebRTC.
+- **Control shares the frame socket.** A test's `start`/`stop` and the client's input messages travel
+  on the same WebSocket as the video, so a saturated client delays *test control* as well as frames
+  (that is why the start handshake holds the stream and re-sends once). Out-of-band signalling is
+  future work.
+- **The client's own scaling is part of the pipeline.** A window smaller than the stream is a real
+  cost (Z spends ~8–10 ms per 1080p frame scaling to 720p), so `FYP_WIN_SIZE=auto` is the default
+  and the applied window is recorded in `environment.z_display`; a fixed window is kept only for
+  deliberate "limited client" experiments.
 - **Measured RTT includes X's own processing.** The `ping` is answered from the same loop that
   renders frames, so a busy X inflates `rtt_ms`. This is realistic “cloud lag”, but it is not
   network-only. (Until 2026-11-30 nothing answered it at all — X replied `pong` only to a `pong`

@@ -15,6 +15,7 @@ try:
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
 from common.win import hires_timer
+from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
@@ -63,6 +64,28 @@ async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
+    # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
+    # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
+    # scales every frame (the old behaviour, useful to measure a limited client).
+    display = {"mode": C.WIN_MODE, "size": tuple(screen.get_size()),
+               "fixed": (C.WIN_W, C.WIN_H)}
+
+    def apply_display(stream_size):
+        """Resize the window for an incoming frame; returns the blit target."""
+        nonlocal screen
+        info = pygame.display.Info()
+        target = window_target(display["mode"], stream_size, display["fixed"],
+                               (info.current_w, info.current_h))
+        if target != display["size"]:
+            screen = pygame.display.set_mode(target)
+            display["size"] = target
+            pygame.display.set_caption(
+                f"Z - end node ({target[0]}x{target[1]}, {display['mode']})")
+            print(f"[{time.strftime('%X')}] display: {target[0]}x{target[1]} "
+                  f"({display['mode']}, stream "
+                  f"{int(stream_size[0])}x{int(stream_size[1])})")
+        return target
+
     font = pygame.font.SysFont("consolas", max(18, int(C.WIN_H / 36)))
     game_config = load_config()
     menu = Menu(screen, font, game_config)
@@ -148,7 +171,9 @@ async def main():
                    "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
                    "rzy": round(st["rzy"], 1),
                    "fps": round(st.get("fps", 0.0), 1),
-                   "decode": round(st.get("decode", 0.0), 1)}
+                   "decode": round(st.get("decode", 0.0), 1),
+                   "display": {"mode": display["mode"],
+                               "size": list(display["size"] or display["fixed"])}}
             if st.pop("want_idr", False):        # the decoder lost its reference
                 msg["want_idr"] = True
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
@@ -180,6 +205,22 @@ async def main():
                     # 0 = irregular cadence (stage chain): a tick gap is normal
                     # and must not trigger the IDR/freeze loop.
                     strides[m.get("src")] = int(m.get("n", 0))
+                elif kind == "display":
+                    # WS5: runtime window policy from the panel/Y.
+                    mode = str(m.get("mode") or display["mode"]).lower()
+                    if mode not in ("auto", "fit", "fixed"):
+                        mode = "auto"
+                    if mode == "fixed" and m.get("size"):
+                        try:
+                            display["fixed"] = (int(m["size"][0]),
+                                                int(m["size"][1]))
+                        except (TypeError, ValueError, IndexError):
+                            pass
+                    display["mode"] = mode
+                    display["size"] = None       # force a re-apply next frame
+                    print(f"[{time.strftime('%X')}] display policy: {mode} "
+                          f"(fixed {display['fixed'][0]}x"
+                          f"{display['fixed'][1]})")
                 elif kind == "game_over":
                     st["game_over"] = True
                     st["score"] = int(m.get("score", 0))
@@ -308,8 +349,9 @@ async def main():
             first = 1 if s != last_seq else 0
             last_seq = s
             st["decode"] = decode_ms
-            if img.get_size() != (C.WIN_W, C.WIN_H):
-                img = pygame.transform.scale(img, (C.WIN_W, C.WIN_H))
+            target = apply_display(img.get_size())
+            if img.get_size() != target:
+                img = pygame.transform.scale(img, target)
             last_frame = img
             screen.blit(img, (0, 0))
             t0 = sent.get(s)
@@ -469,7 +511,8 @@ async def main():
         pygame.quit()
 
 
-try:
-    asyncio.run(main())
-except KeyboardInterrupt:
-    pass
+if __name__ == "__main__":         # importable for tests (WS5 display policy)
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

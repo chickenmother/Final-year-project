@@ -33,6 +33,9 @@ class PanelSmokeTests(unittest.TestCase):
                 root.update()
             self.assertIn(app.plan.name, ("WS2.2 panel run",))
             self.assertEqual(len(app.form_vars), len(panel_model.PLAN_FIELDS))
+            # WS5: the Z row exists and starts on the safe default (auto)
+            self.assertEqual(app.display_vars["mode"].get(), "auto")
+            self.assertEqual(app.display_vars["size"].get(), "1280x720")
             # the controls follow the phase helper
             app._refresh_buttons("running")
             self.assertEqual(str(app.controls["start"]["state"]), "disabled")

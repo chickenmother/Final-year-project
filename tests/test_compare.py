@@ -287,6 +287,19 @@ class ValidityTests(unittest.TestCase):
                             f"{override} -> {problems}")
             self.assertFalse(cmp.annotate([row])[0]["valid"])
 
+    def test_wan_free_rows_are_exempt_from_the_rtt_gate(self):
+        # WS5: a chain that never crosses the WAN has no X<->Y RTT to report;
+        # the gate exists to prove the link was exercised, so it must not flag
+        # edge-only rows (they were being reported invalid for a missing link
+        # they never used).
+        edge_only = {"samples": 300, "rtt_p50": 0.0, "z_fps": 60.0,
+                     "tick_backwards": 0, "stalls": 0, "chain": "X>Y>Z",
+                     "crossings": 0, "mode_final": "Y"}
+        self.assertEqual(cmp.validity(edge_only), [])
+        self.assertTrue(cmp.annotate([edge_only])[0]["valid"])
+        over_wan = dict(edge_only, crossings=1)
+        self.assertIn("rtt 0", cmp.validity(over_wan))
+
     def test_min_z_fps_is_configurable(self):
         row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 55.0,
                "tick_backwards": 0, "stalls": 0}

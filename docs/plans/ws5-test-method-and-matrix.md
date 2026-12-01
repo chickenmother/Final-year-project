@@ -58,14 +58,22 @@ campaign reproduces today's numbers with n=3 and a min/max range.
 **Acceptance:** main (medium/720p) vs stress (heavy/1080p) side by side, invalid rows shown not hidden.
 
 ### W4 — Panel: Z display + small fixes (3 h)
-- [ ] **Z row** (window size × present rate) → `{"cmd":"display","target":"z"}` → Y relays → Z applies
-      at runtime (mutable `z_display`, no restart); recorded as `environment.z_display`.
-- [ ] Panel metrics show **`e2e_raw`** beside the EMA, plus a **Z attached/absent** indicator.
-- [ ] Quiet the `X link down` spam (print on state change only).
-- [ ] Exempt WAN-free rows (All Edge / all-on-Y) from the `rtt 0` gate.
-- [ ] Tests: panel model payload/metrics, Z applies display state, gate exemption.
+- [x] **Window policy instead of a fixed size** (superseded the original "window size × present
+      rate" idea): `FYP_WIN_SIZE` = `auto` (default, window follows the stream, no client-side
+      scaling) | `fit` (clamp to Z's desktop) | `WxH` (fixed, scales every frame). Runtime
+      `{"cmd":"display","mode":…,"size":[…]}` → Y relays → Z applies on its next frame, no restart;
+      recorded as `environment.z_display` (Z reports it in every input message).
+- [ ] **Present rate** on Z (the second half of the original row) — still open; needs a client-side
+      frame-skip counter in Z and a `rate` field in the display command.
+- [x] Panel metrics show **`e2e_raw`** beside the EMA, plus a **Z attached/absent** indicator and the
+      window Z is actually displaying.
+- [x] Quiet the `X link down` spam (print on state change only).
+- [x] Exempt WAN-free rows (All Edge / all-on-Y) from the `rtt 0` gate.
+- [x] Tests: window policies + config parsing (`tests/test_display.py`), panel command/label/metrics,
+      gate exemption (`+12`, 264 total).
 
-**Acceptance:** change Z's window/present rate from the panel mid-session; the report records it.
+**Acceptance:** change Z's window from the panel mid-session; the report records it; 1080p becomes
+measurable on the client side (X's encode is the remaining half of the cliff).
 
 ### W5 — `client_render` pattern: D on Z (1 day)
 - [ ] Pattern `placement: client_render`: A,B,C on Y (or X), **D on Z**, E skipped; Y→Z **state**
@@ -101,7 +109,7 @@ contrast.
 | W1 | aggregation | **done 2026-12-01** | `--aggregate` reproduces the campaign: 188.10 / 162.00 / 30.20 ms with n=3, spread 7.2 / 0.5 / 12.3 %, all `ok`; 5 tests; archived as `docs/reports/campaign_3machine/comparison_campaign_aggregate.md` |
 | W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
 | W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needs W4 (Z display) before 1080p is measurable. Archived: `docs/reports/stress_set/` |
-| W4 | panel Z + fixes | todo | |
+| W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
 | W5 | client_render (D on Z) | todo | |
 | W6 | plans + matrix | todo | |
 | W7 | campaign v2 | blocked on W1–W6 | |

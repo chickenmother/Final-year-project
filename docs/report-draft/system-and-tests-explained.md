@@ -222,6 +222,17 @@ To get the laptop's floor (the one to quote):
 - **The legacy fallback's granularity is its own limitation**: 0.6 s to react, 3 s to recover, and a
   stale cloud state on switch-back (visible rewind). It cannot do anything in between "all cloud"
   and "all edge".
+- **The client's own work is part of the measured latency, and it is configurable.** The first 1080p60
+  stress runs failed the `z_fps` gate for a reason that had nothing to do with placement: Z's window
+  was fixed at 720p, so every 1080p frame was re-scaled in Python on the client's main loop (~8–10 ms
+  on top of ~12 ms decode). The window now follows the stream by default (`FYP_WIN_SIZE=auto`, i.e.
+  1:1, no scaling) with `fit` (clamp to the client's desktop) and a fixed size kept only for
+  deliberate "limited client" experiments; the policy in force is recorded in every report
+  (`environment.z_display`). Any 1080p number must be read with that policy in mind, and the residual
+  1080p ceiling is the **cloud encoder** (~20.3 ms/frame under heavy load ⇒ ≈49 fps), not the network.
+- **Control is in-band.** A test's start/stop and the client's input share Z's video socket, so a
+  saturated client delays control messages too; the start handshake therefore holds the stream and
+  re-sends an unacknowledged start.
 
 ## 14. Decisions worth settling with the instructor
 

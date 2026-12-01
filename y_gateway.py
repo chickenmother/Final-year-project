@@ -1377,6 +1377,7 @@ class TestRunner:
             "video_applied": self.video_applied,
             "video_requested": self.video_requested,
             "video_applied_y": self.video_applied_y,
+            "z_display": state.get("z_display") or {},
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1443,6 +1444,7 @@ async def z_handler(ws):
     lock = asyncio.Lock()
     zs[ws] = slot
     sender = asyncio.create_task(z_sender(ws, slot, lock))
+    state["z_connected"] = True
     print("Z connected")
     send_caps()          # treat a new Z as JPEG-only until it sends its hello
     try:
@@ -1526,6 +1528,9 @@ async def z_handler(ws):
                 continue            # unknown control message: never kill the link
             inp["keys"], inp["seq"] = m["keys"], m["n"]
             state["e2e"] = m.get("e2e", 0.0)
+            # WS5: what the client is actually displaying (window policy + size)
+            if m.get("display"):
+                state["z_display"] = m["display"]
             # WS4.2: the true per-frame latency behind the EMA (see z_client.py).
             state["e2e_raw"] = m.get("e2e_raw", state["e2e"])
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
@@ -1545,6 +1550,7 @@ async def z_handler(ws):
     finally:
         sender.cancel()
         zs.pop(ws, None)
+        state["z_connected"] = bool(zs)      # panel: Z attached / absent
         waiter = lb_pending.pop(ws, None)
         if waiter is not None:
             waiter.cancel()
@@ -1636,6 +1642,16 @@ async def dash_handler(ws):
                                          f"{m.get('preset')!r}; use A0/A1/A2/intra")
                     if not send_x_control(payload):
                         raise RuntimeError("Cloud X is not linked")
+                elif cmd == "display":
+                    # WS5: client window policy (auto/fit/fixed) relayed to Z.
+                    mode = str(m.get("mode") or "auto").lower()
+                    if mode not in ("auto", "fit", "fixed"):
+                        raise ValueError(f"unknown display mode {mode!r}")
+                    payload = {"t": "display", "mode": mode}
+                    if m.get("size"):
+                        payload["size"] = list(m["size"])
+                    if not send_to_z(json.dumps(payload)):
+                        raise RuntimeError("no End Z is connected")
                 elif cmd == "video":
                     # WS2.3 extension: explicit per-tier size/fps.
                     target = str(m.get("target") or "x").strip().lower()
@@ -1740,7 +1756,12 @@ async def main():
                     await x_session()
                     print("X link closed")
                 except (OSError, ConnectionClosed) as e:
-                    print(f"X link down ({e!r})")
+                    # Retries are expected while the LAN/WAN link is down: report
+                    # the drop once, then stay quiet (the reconnect prints its
+                    # own "connected to X" line when the link returns).
+                    if state["linked"]:
+                        print(f"[{time.strftime('%X')}] X link down ({e!r}); "
+                              f"retrying quietly")
                 except Exception as e:                 # keep the tier alive whatever happens
                     print(f"X link error ({e!r})")
                 state["linked"] = False

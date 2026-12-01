@@ -1,8 +1,8 @@
 ﻿SYNC LOG — shared notes between Cloud X / Middle Y / End Z
 File created : 2026-11-03 12:32 +09:00   (from Y)
-Last updated : 2026-11-30 (from Y / home PC)
+Last updated : 2026-12-01 (from Y / home PC)
 Repo   : https://github.com/chickenmother/Final-year-project.git
-Branch : dev == main @ v0.5-ws3.5 (feature/ws3.5-free-placement fast-forwarded, then released)
+Branch : dev (WS5 test-method work; last tag v0.6-campaign)
 HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matrices, RTT probe,
          WS2.3.1 per-tier resolution/fps; preset + chain tables archived in docs/reports/
          (lab X at cda0f52 (WS1.2) until it pulls; it has the WS3.5/WS2.3.1 code pending a pull)
@@ -1713,6 +1713,45 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     1080p stream into a 720p window costs ~21 ms/frame on the client and cannot hold 60 fps - that is
     why the row stays invalid (z_fps 53.6 < 57) and why e2e is ~1 s.
   - Tests: 252 green, py_compile clean. Needs one more Y restart to take effect (Z already updated).
+
+[2026-12-01 | from Y / home PC — WS5 fix #4: why the second test of a session failed]
+  - With the error text recorded (environment.error), the 2x repro stopped being a guess: run 2 still
+    timed out at 20 s with "End Z did not start the match (no ack in 20 s)" while run 1 was fine.
+    Root cause: on `cmd: stop` Z RETURNED from its receiver, ended the session and reconnected a
+    second or two later, so Y's next `cmd: start` was written into that dying socket and silently lost.
+    The first run always worked because the socket was the session's original one.
+  - Fix (z_client.py): in test mode Z now STAYS on the socket after a stop (it marks itself finished
+    and drops frames while idle); interactive mode still returns to the menu. Fix (y_gateway.py): Y
+    re-sends start_payload once if no ack arrives within 3 s (`test: re-sent start`), so a genuinely
+    lost message costs 3 s instead of the full 20 s timeout.
+  - Also a finding for the report's limitations: the start ack shares Z's frame socket, so control
+    messages are head-of-line blocked behind video. Out-of-band control is future work.
+  - Tests: 252 green. Both Y and Z changed -> both need a restart.
+
+[2026-12-01 | from Y / home PC — WS5 W4a: the client window follows the stream (auto/fit/fixed)]
+  - The 1080p rows were invalid for a client-side reason, not a network one: Z's window was fixed at
+    720p, so EVERY 1080p frame was re-scaled in Python on the client's main loop (~8-10 ms on top of
+    ~12 ms decode). e2e ~1 s and z_fps 47-54 were the downscale, not the placement.
+  - Fix (common/display.py, new; z_client.py): FYP_WIN_SIZE now accepts a policy, not just a size.
+      auto  (default) = the window takes the stream's size, so nothing is ever scaled (1:1);
+      fit            = clamp to Z's desktop keeping the aspect (a small real client);
+      WxH or fixed   = one fixed window, frames scaled every frame (the old behaviour, kept because
+                       "a 720p client watching 1080p" is a legitimate capability experiment).
+    The policy is applied on the first frame of each new size (one set_mode, not per frame) and can be
+    changed at runtime: {"cmd":"display","mode":"auto|fit|fixed","size":[w,h]} -> Y relays to Z. Z
+    reports the applied window in every input message, so it lands in reports as environment.z_display.
+  - Panel (tools/test_panel.py): new Z row (mode + size + Apply Z) beside the X/Y video rows, plus
+    metrics for e2e RAW (beside the EMA), Z attached/absent, and the applied Z window.
+  - Also: WAN-free rows (a chain with 0 crossings, e.g. edge-only) are now exempt from the `rtt 0`
+    validity gate - they never cross the link they were being failed for. A row with unknown chain
+    info is still gated.
+  - Also: `X link down` now prints once per outage instead of once per reconnect attempt.
+  - Also: z_client.py is importable now (its asyncio.run is behind __name__ == "__main__"); the pure
+    window policy lives in common/display.py so it is testable without pygame.
+  - Tests: 264 green (+12: window policies, config parsing, display command/label, the rtt gate).
+  - Expect this to remove HALF of the 1080p cliff. The other half is X: heavy+1080p encodes at
+    ~20.3 ms/frame (X encode ceiling ~49 fps), so All Cloud 1080p may stay invalid for a genuine
+    cloud-compute reason - that is a result, not a harness bug.
 
 END OF SYNC
 

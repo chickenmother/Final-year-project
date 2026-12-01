@@ -263,8 +263,9 @@ The panel:
 - sends `test_start` / `test_pause` / `test_resume` / `test_stop`, shows a
   progress bar, elapsed/remaining and the next event;
 - shows live metrics from Y's state push (active tier, RTT both legs, injected
-  delay, input→display, X/Y/Z fps, X encode p50/p95, keyframes/s, frame KB,
-  placement table, per-task p50 for sim/render/encode, Z decode);
+  delay, input→display as a smoothed value *and* the raw sample, X/Y/Z fps, X encode
+  p50/p95, keyframes/s, frame KB, whether Z is attached, the window Z is actually
+  displaying, placement table, per-task p50 for sim/render/encode, Z decode);
 - lists reports from Y, opens one as JSON and exports its samples as CSV;
 - launches End Z in test mode (`FYP_TEST=1`, `FYP_Y_IP` from the panel's Y
   address) and focuses the pygame window by its caption;
@@ -279,6 +280,11 @@ Notes:
   it.
 - `video_preset` applies at `test_start` and via **Apply video to X** (WS2.3);
   `placement` applies at `test_start` and via **Apply placement** (WS3.1).
+- The **Z** row (WS5) sets the client's window policy without restarting it —
+  `auto` (follows the stream, so Z never scales a frame), `fit` (clamps to Z's
+  desktop) or `fixed` at the chosen size. It sends
+  `{"cmd":"display","mode":…,"size":[…]}`; Z applies it on its next frame and
+  reports the result back, which the *Z window* metric shows.
 
 ### Panel walkthrough (click by click)
 

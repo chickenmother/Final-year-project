@@ -260,7 +260,13 @@ def validity(row, min_z_fps=MIN_Z_FPS):
     if not row.get("samples"):
         problems.append("no samples")
     # The local floor has no network by definition, so rtt 0 is expected there.
-    if not row.get("rtt_p50") and row.get("placement") != "local":
+    # Rows whose chain never crosses the WAN (edge-only, WAN-free) are equally
+    # legitimately rtt-free: the gate is there to prove the link was exercised.
+    # A row with no chain information is NOT exempt — it could be anything.
+    chain = str(row.get("chain") or "—")
+    wan_free = chain != "—" and int(row.get("crossings") or 0) == 0
+    if (not row.get("rtt_p50") and row.get("placement") != "local"
+            and not wan_free):
         problems.append("rtt 0")
     backwards = int(row.get("tick_backwards") or 0)
     if backwards:

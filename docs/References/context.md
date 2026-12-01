@@ -121,3 +121,25 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   more repeats per cell if the link stays as noisy as it was (p90 684 ms/1.7 s on the X rows).
   WS1.4 adaptive bitrate stays out of scope.
   Roadmap/schedule: `docs/References/roadmap.md`.
+
+## WS5 test method (in progress, 2026-12-01)
+
+- **W1 aggregation** (`common/compare.aggregate`, `compare.cmd --aggregate`): repeated cells are
+  combined from the per-run p50s (n, median, min–max, spread) and a cell is valid only if every
+  repeat is valid; the campaign reproduces 188.10 / 162.00 / 30.20 ms at n=3.
+- **W2 figure** (`common/graph.bars`/`bars_png`, `compare.cmd --png`): the aggregate table as a PNG,
+  archived with the campaign.
+- **W3 stress set**: heavy + 720p60 is the usable stress point (All Cloud 199.40 ms, pipeline share
+  23.30 → 33.60 ms = +44 %, All Edge 27.57 ms). heavy + 1080p60 saturated the testbed.
+- **Z floor**: `tools/local_bench.py` (0.94 ms windowed on the home PC) gives the 3-point table
+  0.94 → All Edge 30.9 → All Cloud 188.1, i.e. the game itself is ~1 % of the measured latency.
+- **Client window policy** (W4a): the 1080p rows were invalid because Z's window was fixed at 720p and
+  re-scaled every frame in Python (~8–10 ms on top of ~12 ms decode). `FYP_WIN_SIZE` is now a policy:
+  `auto` (default; window follows the stream, no scaling) / `fit` (clamp to Z's desktop) / `WxH`
+  (fixed, scales every frame), changeable at runtime with `{"cmd":"display",…}` and recorded as
+  `environment.z_display`. The remaining half of that cliff is X (heavy+1080p encode ≈ 20.3 ms/frame).
+- **Session handshake** (stabilised): start/stop share Z's frame socket, so the report's second test
+  of a session used to fail — Z dropped its socket on `cmd: stop` and Y's next start was written into
+  the dying one. Z now stays connected in test mode; Y holds the stream during the handshake and
+  re-sends a start that is not acked in 3 s; the timeout is 20 s. In-band control is a documented
+  limitation.
