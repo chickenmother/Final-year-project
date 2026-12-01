@@ -1595,5 +1595,29 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Tests: 241 (tests/test_inputs.py 5, tests/test_localbench.py 3, compare local-validity and
     sub-ms-percentage cases). Gate: py_compile, 241 tests, selftest hash unchanged, check_plans 30/30.
 
+[2026-12-01 | from Y / home PC — WS5 plan + W1 (aggregation)]
+  - Wrote docs/plans/ws5-test-method-and-matrix.md: the agreed order (W1 aggregation -> W2 aggregate
+    figure -> W3 stress set -> W4 panel Z + fixes -> W5 client_render (D on Z) -> W6 plans/matrix ->
+    W7 campaign v2), with acceptance criteria, effort, a progress table and the risk answers the user
+    gave (1080p60 failing a gate is a result; client_render may slip to future work; the third Z
+    location will be a hotspot/another household; the matrix is discussed later).
+  - W1 DONE: common/compare.py grew aggregate() (group by plan+placement+chain, aggregate the PER-RUN
+    p50s - never pooled samples - into median/min/max/spread, plus n, report ids, a validity AND
+    across repeats so one rtt-0 run cannot be averaged away), aggregate_markdown() (one line per
+    configuration: n, median, min-max, spread, delta, e2e-n*rtt, p90, verdict) and
+    compare(aggregate_runs=True) which deliberately bypasses pick() (that keeps only the newest
+    report per placement, which would have collapsed the repeats before aggregation - the bug the
+    tests caught first).
+  - New: compare.cmd --aggregate. On the campaign's nine reports it reproduces the hand-computed
+    medians exactly: all_cloud 188.10 ms (186.30-199.80, 7.2%), offload_ab 162.00 (161.60-162.40,
+    0.5%), all_edge 30.20 (27.20-30.90, 12.3%), all rows ok, n=3 with the report ids listed.
+    Archived as docs/reports/campaign_3machine/comparison_campaign_aggregate.md (+ .csv); the campaign
+    README now leads with the aggregated table and keeps the per-run one for inspection.
+  - Tests: 246 (5 new in AggregateTests: median/min/max/spread, grouping by plan not just placement,
+    single-run degenerate case, validity AND across repeats, aggregate layout + delta of medians).
+    Gate: py_compile, 246 tests, selftest hash unchanged, check_plans 30/30.
+  - Next: W2 (aggregate figure: bar = median, whiskers = min/max, second panel for e2e-n*rtt,
+    Pillow via common/graph.py).
+
 END OF SYNC
 

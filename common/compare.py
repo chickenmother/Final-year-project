@@ -1,4 +1,4 @@
-"""WS4.2: compare test reports across placement patterns.
+﻿"""WS4.2: compare test reports across placement patterns.
 
 The research question is "where should each task run?", so the comparison has
 to line up the same workload/video preset under All Cloud, Offload A/B and All
@@ -82,6 +82,7 @@ def summarise(report):
 
     return {
         "id": report.get("id"),
+        "plan": (plan.get("name") or "").strip(),
         "placement": env.get("placement") or plan.get("placement") or "legacy",
         "placement_applied": bool(env.get("placement_applied")),
         "workload": plan.get("workload"),
@@ -166,6 +167,83 @@ def add_deltas(rows, baseline="all_cloud"):
 
 
 MIN_Z_FPS = 57.0        # below this the client, not the placement, is the limit
+AGG_METRICS = ("e2e_p50", "e2e_p90", "e2e_p99", "rtt_p50", "rtt_zy_p50",
+               "ticks_per_s", "offload_kb_s")
+
+
+def _config_key(row):
+    """Group repeats of the same configuration together."""
+    return (row.get("plan") or "", row.get("placement") or "",
+            row.get("chain") or "—")
+
+
+def _median(values):
+    """Median of the finite values, or ``None`` (compare stays dependency-free)."""
+    data = sorted(float(value) for value in values if value is not None)
+    if not data:
+        return None
+    middle = len(data) // 2
+    if len(data) % 2:
+        return round(data[middle], 2)
+    return round((data[middle - 1] + data[middle]) / 2, 2)
+
+
+def aggregate(rows, min_z_fps=MIN_Z_FPS):
+    """Collapse repeats into one row per configuration (n/median/min/max).
+
+    Aggregates the **per-run p50s**, not pooled samples: pooling would hide the
+    run-to-run variance that repeating is meant to expose.  ``e2e_p50`` becomes
+    the median of the runs' p50s, with ``e2e_min``/``e2e_max``/``e2e_spread``
+    beside it; the other metrics carry their median.
+
+    A configuration is valid only if every repeat is valid **and** the aggregate
+    passes the gates — a run with `rtt 0` cannot be averaged away.
+    """
+    groups, order = {}, []
+    for row in rows:
+        key = _config_key(row)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(row)
+
+    out = []
+    for key in order:
+        group = groups[key]
+        base = dict(group[0])
+        out.append(base)
+        count = len(group)
+
+        def numbers(metric):
+            return [float(row[metric]) for row in group
+                    if isinstance(row.get(metric), (int, float))]
+
+        e2e = numbers("e2e_p50")
+        base["e2e_p50"] = _median(e2e) if e2e else None
+        base["e2e_min"] = round(min(e2e), 2) if e2e else None
+        base["e2e_max"] = round(max(e2e), 2) if e2e else None
+        base["e2e_spread"] = (round((max(e2e) - min(e2e)) / _median(e2e) * 100, 1)
+                              if e2e and _median(e2e) else None)
+        for metric in AGG_METRICS:
+            if metric == "e2e_p50":
+                continue
+            values = numbers(metric)
+            base[metric] = _median(values) if values else None
+
+        base["n"] = count
+        base["reports"] = [row.get("id") for row in group]
+        base["id"] = base["reports"][0] + (f" +{count - 1}" if count > 1 else "")
+        problems = set()
+        for row in group:                 # a bad repeat cannot be averaged away
+            problems.update(validity(row, min_z_fps))
+        problems.update(validity(base, min_z_fps))
+        base["invalid_reason"] = "; ".join(sorted(problems))
+        base["valid"] = not problems
+        base["_aggregate"] = True
+
+    out.sort(key=lambda row: (PLACEMENT_ORDER.get(row.get("placement"), 99),
+                              row.get("plan") or ""))
+    return out
 
 
 def validity(row, min_z_fps=MIN_Z_FPS):
@@ -234,6 +312,52 @@ def _tier(x_value, y_value):
     return " / ".join(parts) or "—"
 
 
+def _legs(row):
+    """Network legs the frame path pays: one per chain crossing, else 0/1."""
+    if (row.get("chain") or "—") != "—":
+        return int(row.get("crossings") or 0)
+    return 1 if str(row.get("mode_final") or "").upper() == "X" else 0
+
+
+def _delta_text(row):
+    delta = row.get("e2e_p50_delta")
+    pct = row.get("e2e_pct")
+    if delta is None:
+        return "—"
+    return f"{delta:+.2f} ms" if pct is None else f"{delta:+.2f} ms ({pct:+.1f}%)"
+
+
+def _verdict(row):
+    return ("ok" if row.get("valid")
+            else f"✗ {row.get('invalid_reason') or 'invalid'}")
+
+
+def aggregate_markdown(rows):
+    """One line per configuration: n, median e2e, min–max, spread, verdict."""
+    lines = [
+        "| Pattern | Plan | n | e2e p50 (median) | min–max | spread | Δ vs baseline "
+        "| e2e − n·rtt | p90 | ticks/s | valid | reports |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        e2e = row.get("e2e_p50")
+        rtt = row.get("rtt_p50")
+        legs = _legs(row)
+        beyond = (round(float(e2e) - legs * float(rtt), 2)
+                  if legs and e2e is not None and rtt is not None else None)
+        span = (f"{_fmt(row.get('e2e_min'), 2)}–{_fmt(row.get('e2e_max'), 2)}"
+                if row.get("e2e_min") is not None else "—")
+        reports = row.get("reports") or [row.get("id")]
+        lines.append(
+            f"| {row.get('placement')} | {row.get('plan') or '—'} "
+            f"| {row.get('n') or 1} | {_fmt(e2e, 2, ' ms')} | {span} "
+            f"| {_fmt(row.get('e2e_spread'), 1, ' %')} | {_delta_text(row)} "
+            f"| {_fmt(beyond, 2, ' ms')} | {_fmt(row.get('e2e_p90'), 2, ' ms')} "
+            f"| {_fmt(row.get('ticks_per_s'), 1)} | {_verdict(row)} "
+            f"| {', '.join(str(name) for name in reports)} |")
+    return "\n".join(lines)
+
+
 def markdown(rows):
     """Comparison table (latency, network share, pipeline tier, per-task, upload).
 
@@ -243,7 +367,11 @@ def markdown(rows):
     0-crossing chain pay none, so the column stays blank instead of going
     negative.  With RTT ≈ 0 — every local run before the probe fix — it equals
     e2e, so only WAN rows are worth reading this way.
+
+    Aggregated rows (``aggregate()``) switch to the per-configuration layout.
     """
+    if rows and rows[0].get("_aggregate"):
+        return aggregate_markdown(rows)
     lines = [
         "| Pattern | Report | chain | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs baseline | p90 "
         "| X / Y / Z fps | ticks/s · back · timeouts | render p50 | encode p50 | upload "
@@ -251,23 +379,11 @@ def markdown(rows):
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
-        delta = row.get("e2e_p50_delta")
-        pct = row.get("e2e_pct")
-        delta_text = ("—" if delta is None
-                      else (f"{delta:+.2f} ms" if pct is None
-                            else f"{delta:+.2f} ms ({pct:+.1f}%)"))
         upload = ("—" if not row.get("offload_kb_s")
                   else _fmt(row["offload_kb_s"], 1, " KB/s"))
         e2e = row.get("e2e_p50")
         rtt = row.get("rtt_p50")
-        # Latency the pipeline owns = e2e minus the network legs it actually
-        # pays.  A chain pays one leg per crossing (the report counts them); a
-        # preset is not counted, so X-streaming rows pay one and All Edge none.
-        is_chain = (row.get("chain") or "—") != "—"
-        if is_chain:
-            legs = int(row.get("crossings") or 0)
-        else:
-            legs = 1 if str(row.get("mode_final") or "").upper() == "X" else 0
+        legs = _legs(row)
         beyond = (round(float(e2e) - legs * float(rtt), 2)
                   if legs and e2e is not None and rtt is not None else None)
         # Chain health in one cell: tick rate, backwards steps, gate expiries.
@@ -275,8 +391,8 @@ def markdown(rows):
         health = (f"{_fmt(ticks, 1)} · {_fmt(row.get('tick_backwards'), 0)}"
                   f" · {_fmt(row.get('chain_timeouts'), 0)}"
                   if ticks is not None else "—")
-        verdict = ("ok" if row.get("valid")
-                   else f"✗ {row.get('invalid_reason') or 'invalid'}")
+        delta_text = _delta_text(row)
+        verdict = _verdict(row)
         lines.append(
             f"| {row['placement']} | `{row['id']}` "
             f"| {row.get('chain') or '—'} "
@@ -306,10 +422,27 @@ def csv_text(rows):
 
 
 def compare(reports, baseline="all_cloud", placements=None, workload=None,
-            min_z_fps=MIN_Z_FPS):
-    """Rows with deltas and validity, ready for markdown()/csv_text()."""
-    return annotate(add_deltas(pick(reports, placements, workload), baseline=baseline),
-                    min_z_fps=min_z_fps)
+            min_z_fps=MIN_Z_FPS, aggregate_runs=False):
+    """Rows with deltas and validity, ready for markdown()/csv_text().
+
+    ``aggregate_runs`` collapses repeats into one row per configuration
+    (n/median/min/max) before the deltas, so the Δ is a difference of medians.
+    It deliberately bypasses ``pick()``, which keeps only the newest report per
+    placement — the repeats are the data here.
+    """
+    if aggregate_runs:
+        rows = []
+        for report in reports:
+            row = summarise(report) if "summary" in report else dict(report)
+            if workload and row.get("workload") != workload:
+                continue
+            if placements and (row.get("placement") or "legacy") not in placements:
+                continue
+            rows.append(row)
+        rows = aggregate(rows, min_z_fps=min_z_fps)
+    else:
+        rows = pick(reports, placements, workload)
+    return annotate(add_deltas(rows, baseline=baseline), min_z_fps=min_z_fps)
 
 
 def write_outputs(rows, markdown_path=None, csv_path=None):

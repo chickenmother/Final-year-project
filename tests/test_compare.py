@@ -1,4 +1,4 @@
-"""Tests for the WS4.2 report comparison."""
+﻿"""Tests for the WS4.2 report comparison."""
 import unittest
 
 from common import compare as cmp
@@ -328,6 +328,70 @@ class ValidityTests(unittest.TestCase):
         # ... but a chain whose client falls behind its own tick rate is flagged
         lagging = dict(chain, z_fps=2.0)
         self.assertTrue(any("z_fps" in item for item in cmp.validity(lagging)))
+
+
+class AggregateTests(unittest.TestCase):
+    def _runs(self, placement, e2e_values, **kw):
+        return [_report(f"2026010{index + 1}-00000{index}", placement, e2e=e2e, **kw)
+                for index, e2e in enumerate(e2e_values)]
+
+    def test_median_min_max_spread(self):
+        rows = cmp.aggregate(
+            [cmp.summarise(report) for report in
+             self._runs("all_cloud", [188.1, 186.3, 199.8])
+             + self._runs("all_edge", [30.9, 27.2, 30.2])])
+        cloud = [row for row in rows if row["placement"] == "all_cloud"][0]
+        self.assertEqual(cloud["n"], 3)
+        self.assertEqual(cloud["e2e_p50"], 188.1)     # median of the three p50s
+        self.assertEqual(cloud["e2e_min"], 186.3)
+        self.assertEqual(cloud["e2e_max"], 199.8)
+        self.assertAlmostEqual(cloud["e2e_spread"], 7.2, places=1)
+        self.assertTrue(cloud["_aggregate"])
+        self.assertEqual(len(cloud["reports"]), 3)
+
+    def test_groups_by_plan_not_only_placement(self):
+        # same placement, different plan names -> two configurations
+        first = _report("20260101-000001", "custom", e2e=118.8,
+                        tasks={"A": "X", "B": "B"}, ticks=8.6)
+        first["plan"]["name"] = "chain one crossing"
+        second = _report("20260102-000001", "custom", e2e=223.7,
+                         tasks={"A": "X", "B": "B"}, ticks=4.6)
+        second["plan"]["name"] = "chain two crossings"
+        rows = cmp.aggregate([cmp.summarise(first), cmp.summarise(second)])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({row["plan"] for row in rows},
+                         {"chain one crossing", "chain two crossings"})
+
+    def test_single_run_degrades_cleanly(self):
+        rows = cmp.aggregate(cmp.compare(
+            [_report("20260101-000001", "all_edge", e2e=30.9)]))
+        row = rows[0]
+        self.assertEqual(row["n"], 1)
+        self.assertEqual(row["e2e_min"], row["e2e_max"])
+        self.assertEqual(row["e2e_spread"], 0.0)
+
+    def test_validity_is_and_of_the_repeats(self):
+        good = _report("20260101-000001", "all_cloud", e2e=100.0)
+        bad = _report("20260102-000001", "all_cloud", e2e=120.0)
+        bad["summary"]["rtt"] = {"n": 0}                 # rtt 0 -> invalid
+        rows = cmp.aggregate([cmp.summarise(good), cmp.summarise(bad)])
+        self.assertFalse(rows[0]["valid"])
+        self.assertIn("rtt 0", rows[0]["invalid_reason"])
+
+    def test_aggregate_table_layout_and_delta_of_medians(self):
+        rows = cmp.compare(
+            self._runs("all_cloud", [188.1, 186.3, 199.8])
+            + self._runs("all_edge", [30.9, 27.2, 30.2]),
+            aggregate_runs=True)
+        text = cmp.markdown(rows)
+        header = text.splitlines()[0]
+        self.assertIn("n", header)
+        self.assertIn("min–max", header)
+        self.assertIn("spread", header)
+        edge = [row for row in rows if row["placement"] == "all_edge"][0]
+        self.assertAlmostEqual(edge["e2e_p50_delta"], round(30.2 - 188.1, 2),
+                               places=2)
+        self.assertIn("27.20–30.90", text)
 
 
 if __name__ == "__main__":

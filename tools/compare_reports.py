@@ -58,6 +58,9 @@ def main(argv=None):
                              "(default: %(default)s)")
     parser.add_argument("--require-valid", action="store_true",
                         help="exit 2 if any row is invalid (a campaign gate)")
+    parser.add_argument("--aggregate", action="store_true",
+                        help="one row per configuration (n/median/min/max) instead "
+                             "of one row per run")
     args = parser.parse_args(argv)
 
     directory = Path(args.reports)
@@ -65,14 +68,17 @@ def main(argv=None):
         reports = [report_mod.load(directory, name.strip())
                    for name in args.ids.split(",") if name.strip()]
         rows = cmp.annotate(cmp.add_deltas(
-            [cmp.summarise(report) for report in reports],
+            (cmp.aggregate([cmp.summarise(report) for report in reports])
+             if args.aggregate
+             else [cmp.summarise(report) for report in reports]),
             baseline=args.baseline), min_z_fps=args.min_z_fps)
     else:
         placements = (tuple(part.strip() for part in args.placement.split(","))
                       if args.placement else None)
         rows = cmp.compare(_load_dir(directory), baseline=args.baseline,
                            placements=placements, workload=args.workload,
-                           min_z_fps=args.min_z_fps)
+                           min_z_fps=args.min_z_fps,
+                           aggregate_runs=args.aggregate)
 
     if not rows:
         print("no reports matched")
