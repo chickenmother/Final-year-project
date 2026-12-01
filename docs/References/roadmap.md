@@ -1,7 +1,9 @@
 ﻿# Roadmap, schedule and workstreams
 
-Status: 2026-11-30, release **`v0.5-ws3.5`**. `dev` and `main` are the same tree at that tag (the
-WS2.x/WS3.x/WS4.2 line is released; the previous tag was `v0.4-ws2.2`). This file is the single
+Status: 2026-12-01, **`dev` at `v0.7.1-ws5`** (WS5 complete: campaign v2 20/20 valid, `client_render`
+measured at 720p and 1080p, legacy-fallback figure, local floor on both machines). `main` is still at
+`v0.6-campaign`; merge `dev` → `main` for the submission snapshot. Previous tags: `v0.7-ws5`
+(campaign v2), `v0.6-campaign`, `v0.5.2-ws4.2`, `v0.5.1-ws4.2`, `v0.5-ws3.5`, `v0.4-ws2.2`. This file is the single
 source of truth for workstreams, schedule and current progress; the dev/feature/release model is in
 `docs/References/branches.md`.
 
