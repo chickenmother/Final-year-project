@@ -9,7 +9,7 @@
 | **Institution** | Kyushu Sangyo University, Department of Information Science |
 | **Programme** | Final Year Project |
 | **Academic Year** | 2025/2026 |
-| **Status** | Working prototype — Python 3.13.9 on Windows; WS2.1 runner/CLI, WS2.2 Tk panel, WS2.3 X runtime video; WS3.1 All Cloud, WS3.2 Offload A/B, WS3.3 All Edge, WS3.4 L+U leaderboard; **WS4.2 comparison tooling shipped** (`tools/compare_reports.py`); remaining: WAN runs + final report |
+| **Status** | Working prototype — Python 3.13.9 on Windows; WS1–WS4.2 shipped (game core, runner/CLI, Tk panel, X runtime video, All Cloud / Offload A/B / All Edge, L+U leaderboard, comparison tooling, campaign runner); **WS5 measured** — campaign v2 (4 patterns × 5 repeats, 20/20 valid): All Cloud 178.65 · Offload A/B 156.80 · All Edge 19.70 · **Client render 9.30 ms**, local floor 0.84 ms, legacy-fallback figure; remaining: final report |
 
 A final year project modelling a **3-tier vertical cloud gaming architecture** — **End Node (Z) → Middle Edge Gateway (Y) → Cloud Server (X)** — under simulated network latency degradation.
 
@@ -957,44 +957,52 @@ reports, a TCP link probe to X (min/median connect time, the outside view of the
 with its attempts and report id, and whether the session was fully valid. Exit codes: `2` when a
 cell produced no report, `3` when `--require-valid` was set and a comparison row failed a gate.
 
-#### First three-machine campaign (measured, 2026-11-30)
+#### The official campaign — v2 (measured 2026-12-01)
 
-X on the lab PC (`100.110.89.20`, Tailscale direct, connect 32–38 ms), Y on the home PC, **Z on its
-own laptop** — the topology the study is about, not the single-PC development setup. Medium workload,
-720p60 both encoders, X↔Y delayed a fixed **100 ms**, 3 repeats round-robin, every row valid
-(reports in `docs/reports/campaign_3machine/`):
+X on the lab PC (`100.110.89.20`, Tailscale direct), Y on the home PC, **Z on its own laptop** — the
+topology the study is about, not the single-PC development setup. Medium workload, 720p60 both
+encoders, X↔Y delayed a fixed **100 ms**, **4 patterns × 5 repeats round-robin**, every row valid and
+**no retry across 20 consecutive runs** (reports in `docs/reports/campaign_v2/`):
 
-| pattern | rtt p50 | e2e p50 | e2e − rtt | Δ vs All Cloud | p90 | rtt_zy p50 | per-repeat e2e |
-|---|---|---|---|---|---|---|---|
-| all_cloud | 164.80 ms | **188.10 ms** | 24.70 ms | +0.00 ms (+0.0%) | 265.92 ms | 28.60 ms | 188.1 / 186.3 / 199.8 |
-| offload_ab | 143.20 ms | 162.00 ms | 19.20 ms | −26.10 ms (−13.9%) | 684.30 ms | 15.80 ms | 161.6 / 162.4 / 162.0 |
-| all_edge | 135.10 ms | **30.20 ms** | — | **−157.90 ms (−83.9%)** | 47.70 ms | 20.80 ms | 30.9 / 27.2 / 30.2 |
+| pattern | rtt p50 (X↔Y) | rtt_zy p50 | e2e p50 | min–max | e2e − n·rtt | Δ vs All Cloud | p90 | spread |
+|---|---|---|---|---|---|---|---|---|
+| all_cloud | 161.80 ms | 6.50 ms | **178.65 ms** | 174.70–180.55 | 16.85 ms | +0.00 ms (+0.0%) | 207.30 ms | 3.3 % |
+| offload_ab | 141.90 ms | 4.70 ms | 156.80 ms | 154.20–159.70 | 14.80 ms | −21.85 ms (−12.2%) | 162.84 ms | 3.5 % |
+| all_edge | (134.40, not paid) | 9.60 ms | **19.70 ms** | 18.20–22.40 | — | **−158.95 ms (−89.0%)** | 23.15 ms | 21.3 % |
+| client_render | (134.40, not paid) | 3.30 ms | **9.30 ms** | 7.90–11.30 | 6.00 ms | **−169.35 ms (−94.8%)** | 10.60 ms | 36.6 % |
 
-- **All Edge wins in every repeat** (−157.2 / −160.9 / −157.9 ms, ±1.2% spread) and keeps a 42–50 ms
-  p90 while the X-streaming rows' tails reach 684 ms and 1.7 s on that link.
-- `e2e − rtt` stays 12.8–26.3 ms across all nine rows: the pipeline share is small and stable, so
-  `e2e ≈ rtt + pipeline` holds on a real link, and placement buys or removes network legs only.
-- All Edge now measures **30 ms, not 19 ms**, because Z is a separate machine: the edge tier pays the
-  **Y→Z** hop (~20–30 ms, `rtt_zy`) instead of the WAN. That is the design — the edge sits next to
-  the viewer — and it is why the single-PC 19.4 ms row must not be quoted as "All Edge latency" in a
-  three-machine deployment.
+- **The ranking is unchanged and now has five repeats per row**: All Cloud ≫ Offload A/B > All Edge >
+  Client render. Both edge-side patterns win because the 100 ms injection is on the X↔Y leg they never
+  cross — it shows in their RTT probe (~134 ms) but not in their latency.
+- **`e2e − n·rtt` is flat at 15–17 ms on the cloud rows and 6.0 ms with no codec**: placement buys or
+  removes *network legs*; the per-tick pipeline work is what the row quotes separately.
+- **The spread grows as the median shrinks** (3.3 % → 36.6 %): at 9 ms a millisecond is 11 % of the
+  row, so quote min–median–max, never a single number.
+- Campaign **v1** (`docs/reports/campaign_3machine/`, 3 repeats, three patterns, 2026-11-30) measured
+  188.10 / 162.00 / 30.20 ms on the same topology. The shape is identical; the absolute edge-side
+  numbers track that session's LAN hop (`rtt_zy` was 20–30 ms then, 3–13 ms now), which is why every
+  row records it. **v2 supersedes it as the dataset to quote.**
 
-#### The floor: your own machine (`tools/local_bench.py`, measured)
+#### The ladder: from your own machine up to the cloud (`tools/local_bench.py`, measured)
 
 The same game running entirely on **one machine, no network**, with the same seed, workload, input
 pattern and render size (and the same safe-player overlay as the tests). It is what every remote
 number is compared against:
 
-| point | what it pays | e2e p50 | vs local |
+| point | what it pays | e2e p50 | over the floor |
 |---|---|---|---|
-| **local (home PC, windowed)** | nothing — the floor | **0.94 ms** | — |
-| All Edge (three machines) | the Y→Z hop | 30.90 ms | **+29.96 ms** |
-| All Cloud (three machines) | the Y→Z hop + the X↔Y WAN leg | 188.10 ms | **+187.16 ms** |
+| **local on the client laptop** | nothing — the floor | **0.84 ms** | — |
+| Client render (state Y→Z, no codec) | one LAN hop + a 0.7 ms render | 9.30 ms | **+8.46 ms** |
+| All Edge | the Y→Z hop + encode + decode | 19.70 ms | **+18.86 ms** |
+| All Cloud | the Y→Z hop + the X↔Y WAN leg + codec | 178.65 ms | **+177.81 ms** |
 
 `step ≈0.09 ms + render ≈0.60 ms + present ≈0.20 ms` explains the floor: the game is cheap, so almost
-all of every remote number is network. The decomposition in one line: **0.94 ms local → +30 ms for
-the client hop → +157 ms more for the WAN leg.** Archived in `docs/reports/local_floor/`; the laptop's
-own floor is one command on that machine (`tools/local_bench.py --workload medium --duration 20`).
+all of every remote number is network — **the game itself is 0.5 % of the All Cloud number**. The
+ladder in one line: **0.84 ms local → +8.5 ms with state over the LAN → +18.9 ms with encode + decode
+→ +177.8 ms with the WAN leg.** The client laptop (0.84 ms) is slightly faster than the home PC
+(0.94 ms windowed / 0.92 ms headless), so no networked number can be blamed on a slow client.
+Archived in `docs/reports/local_floor/`; run it anywhere with
+`tools/local_bench.py --workload medium --duration 20`.
 
 ---
 
