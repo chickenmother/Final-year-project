@@ -1,7 +1,9 @@
 ﻿# WS5 — Test method, stress set, client-render pattern, matrix
 
-Status: **active** (2026-12-01). Owner: Y / home PC. Related: `docs/reports/`, `docs/report-draft/`,
-`tools/run_matrix.py`, `common/compare.py`.
+Status: **active** (2026-12-01) — W1, W2, W3, W5 and W7 are done and archived; **W4's present-rate
+control** is still open; **W6 is deferred by decision** (the matrix document and plan index are not
+written). Owner: Y / home PC. Related: `docs/reports/`, `docs/report-draft/`, `tools/run_matrix.py`,
+`common/compare.py`.
 
 ## Context
 
@@ -106,6 +108,11 @@ decodes), so the pair is compared on `e2e` + per-tier costs. Archived:
 `docs/reports/client_render/`.
 
 ### W6 — Plan library + matrix definition (1 h + discussion)
+**Deferred 2026-12-01 by decision** — none of the three items below are done. What exists instead: the
+README now quotes campaign v2, every archived report names its plan file, and `docs/reports/README.md`
+is the report index. Still missing: the single matrix document (with `n` and expected runtime per cell),
+the 39-plan index, and any statement of **Z's location** as a dimension (every run had Z on the LAN,
+`rtt_zy` 3–13 ms).
 - [ ] Audit `tools/plans/` (30 files): one canonical plan per configuration worth testing; the rest
       under `tools/plans/archive/` (still validated, out of the way).
 - [ ] Matrix (to discuss): **placement** {all_cloud, offload_ab, all_edge, client_render, 2–3 chains
@@ -116,9 +123,16 @@ decodes), so the pair is compared on `e2e` + per-tier costs. Archived:
 **Acceptance:** a written matrix with `n` and expected runtime, and only its plans in `tools/plans/`.
 
 ### W7 — Official campaign v2 (1–2 h machine time)
-- [ ] 5 repeats per configuration, spread across the session, `--require-valid`.
-- [ ] Aggregated table + figure + manifest under `docs/reports/campaign_v2/`; supersedes the current
+- [x] 5 repeats per configuration, spread across the session, `--require-valid`.
+- [x] Aggregated table + figure + manifest under `docs/reports/campaign_v2/`; supersedes the current
       campaign table in the README.
+
+**Done 2026-12-01**: 4 patterns (All Cloud, Offload A/B, All Edge, client render) × 5 repeats
+round-robin on the three machines, every row `ok`, **no retry across 20 consecutive runs** in one
+session. All Cloud 178.65 · Offload A/B 156.80 (−12.2 %) · All Edge 19.70 (−89.0 %) · **Client render
+9.30 ms (−94.8 %)**; `e2e − n·rtt` 16.85 / 14.80 / — / 6.00 ms. Archived with table, CSV, aggregate
+figure and session manifest; the README results section and the ladder now quote v2 (campaign v1 kept
+as a one-line history note).
 
 ## Progress log
 
@@ -126,7 +140,7 @@ decodes), so the pair is compared on `e2e` + per-tier costs. Archived:
 |---|---|---|---|
 | W1 | aggregation | **done 2026-12-01** | `--aggregate` reproduces the campaign: 188.10 / 162.00 / 30.20 ms with n=3, spread 7.2 / 0.5 / 12.3 %, all `ok`; 5 tests; archived as `docs/reports/campaign_3machine/comparison_campaign_aggregate.md` |
 | W2 | aggregate figure | **done 2026-12-01** | `compare.cmd --png` -> `docs/reports/campaign_3machine/comparison_campaign_aggregate.png` (bar = median, whiskers = min/max, second panel = e2e - legs*rtt, All Edge `n/a`); 5 graph tests |
-| W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needs W4 (Z display) before 1080p is measurable. Archived: `docs/reports/stress_set/` |
+| W3 | stress set | **done 2026-12-01 (partial)** | heavy+720p60 (n=2, both `ok`): All Cloud 199.40 ms, pipeline share **23.30 -> 33.60 ms (+44 %)**, All Edge 27.57; heavy+1080p60 **saturated the testbed** (client downscale of 1080p into a 720p window, X encode 20.3 ms -> 4 fps, one run aborted `reason: error`) - needed W4 (Z display) before 1080p was measurable. **Resolved later the same day**: W4a removed the client downscale (`z_display` 1:1) and `client_render` at 1920x1080 holds 60 fps for 12.50 ms, so 1080p is measurable without a codec - see the 1080p addendum in `docs/reports/client_render/`. Archived: `docs/reports/stress_set/` |
 | W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
 | W5 | client_render (D on Z) | **done 2026-12-01** — matched vs All Edge (medium, 720p60, same link, n=2, both `ok`): **11.05 vs 19.55 ms (−8.50 ms, −43 %)**, 60.0 tick/s, 0 backwards/0 timeouts, state 9 KB/tick ≈ 537 KB/s, `z_render` 0.70 ms, no encode/decode at all. Archived: `docs/reports/client_render/` | |
 | W6 | plans + matrix | **deferred 2026-12-01 (decision)**: the matrix document, the 39-plan index and the cost table are not written; only the README campaign table was switched to v2. Recorded here so the gap is visible: the axis W6 wanted to document (Z's location — every run had Z on the LAN, `rtt_zy` 3–13 ms) is still unstated | |
