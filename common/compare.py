@@ -331,6 +331,11 @@ def _tier(x_value, y_value):
 
 def _legs(row):
     """Network legs the frame path pays: one per chain crossing, else 0/1."""
+    if str(row.get("render_tier") or "").strip().upper() == "Z":
+        # WS5 client_render: the render happens on the client, so the row always
+        # pays exactly one hop (Y<->Z) - even though no *stage* crossing is
+        # recorded (the placement is a preset, not a custom table).
+        return 1
     if (row.get("chain") or "—") != "—":
         return int(row.get("crossings") or 0)
     return 1 if str(row.get("mode_final") or "").upper() == "X" else 0

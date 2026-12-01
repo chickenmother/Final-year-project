@@ -1,0 +1,407 @@
+{
+  "started": "2026-12-01T14:33:55",
+  "finished": "2026-12-01T14:56:48",
+  "commit": "d35e581",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 5,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261201-143358",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261201-143507",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261201-143616",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_client_render",
+      "path": "tools\\plans\\ws4_2_wan_100ms_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261201-143724",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261201-143833",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261201-143942",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261201-144050",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_client_render",
+      "path": "tools\\plans\\ws4_2_wan_100ms_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261201-144159",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261201-144307",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261201-144416",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261201-144525",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_client_render",
+      "path": "tools\\plans\\ws4_2_wan_100ms_client_render.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261201-144633",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": "20261201-144742",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": "20261201-144851",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": "20261201-144959",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_client_render",
+      "path": "tools\\plans\\ws4_2_wan_100ms_client_render.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": "20261201-145108",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_cloud",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": "20261201-145217",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_offload_ab",
+      "path": "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": "20261201-145325",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": "20261201-145434",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_client_render",
+      "path": "tools\\plans\\ws4_2_wan_100ms_client_render.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": "20261201-145543",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261201-143358",
+    "20261201-143507",
+    "20261201-143616",
+    "20261201-143724",
+    "20261201-143833",
+    "20261201-143942",
+    "20261201-144050",
+    "20261201-144159",
+    "20261201-144307",
+    "20261201-144416",
+    "20261201-144525",
+    "20261201-144633",
+    "20261201-144742",
+    "20261201-144851",
+    "20261201-144959",
+    "20261201-145108",
+    "20261201-145217",
+    "20261201-145325",
+    "20261201-145434",
+    "20261201-145543"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\campaign_v2.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws4_2_wan_100ms_all_cloud.json",
+    "tools\\plans\\ws4_2_wan_100ms_offload_ab.json",
+    "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+    "tools\\plans\\ws4_2_wan_100ms_client_render.json"
+  ]
+}

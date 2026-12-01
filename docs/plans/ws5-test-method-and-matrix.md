@@ -130,7 +130,7 @@ decodes), so the pair is compared on `e2e` + per-tier costs. Archived:
 | W4 | panel Z + fixes | **partial 2026-12-01**: window policy `auto`/`fit`/`WxH` (client no longer scales a 1080p stream into a 720p window), runtime `display` command + `environment.z_display`, panel Z row / `e2e_raw` / Z-attached, quiet `X link down`, WAN-free `rtt 0` exemption. Open: Z present-rate control | |
 | W5 | client_render (D on Z) | **done 2026-12-01** — matched vs All Edge (medium, 720p60, same link, n=2, both `ok`): **11.05 vs 19.55 ms (−8.50 ms, −43 %)**, 60.0 tick/s, 0 backwards/0 timeouts, state 9 KB/tick ≈ 537 KB/s, `z_render` 0.70 ms, no encode/decode at all. Archived: `docs/reports/client_render/` | |
 | W6 | plans + matrix | todo | |
-| W7 | campaign v2 | blocked on W1–W6 | |
+| W7 | campaign v2 | **done 2026-12-01**: 20/20 runs valid, **0 retries**, one session. All Cloud **178.65** · Offload A/B **156.80** (−12.2 %) · All Edge **19.70** (−89.0 %) · Client render **9.30 ms** (−94.8 %); `e2e − n·rtt` 16.85 / 14.80 / — / 6.00 ms; spread 3.3 / 3.5 / 21.3 / 36.6 %. Archived: `docs/reports/campaign_v2/` | |
 
 ## Risks / open questions
 

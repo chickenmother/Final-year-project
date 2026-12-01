@@ -152,6 +152,8 @@ def _legs_of(row):
     legs = row.get("legs")
     if legs is not None:
         return int(legs)
+    if str(row.get("render_tier") or "").strip().upper() == "Z":
+        return 1            # WS5: a render-on-Z row always pays one hop
     chain = row.get("chain") or "—"
     if chain != "—":
         return int(row.get("crossings") or 0)

@@ -1820,5 +1820,28 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     ws5_client_render_all_edge.json.
   - Tests: 273 green, 37/37 plans.
 
+[2026-12-01 | from Y / home PC — CAMPAIGN v2: the official dataset (5 repeats, 4 patterns, 20/20 valid)]
+  - Three machines (X lab over Tailscale, Y home PC, Z laptop on the LAN), X<->Y delayed a fixed
+    100 ms, medium workload, 720p60, 5 s warm-up + 60 s window, 5 repeats per pattern round-robin,
+    --require-valid. 20/20 runs valid, ZERO retries, all 20 in ONE session (~22 min).
+      all_cloud      178.65 ms  (174.70-180.55, spread 3.3 %)  e2e-n.rtt 16.85  p90 207.30
+      offload_ab     156.80 ms  (154.20-159.70, spread 3.5 %)  e2e-n.rtt 14.80  p90 162.84  -12.2 %
+      all_edge        19.70 ms  ( 18.20- 22.40, spread 21.3%)  e2e-n.rtt   -    p90  23.15  -89.0 %
+      client_render    9.30 ms  (  7.90- 11.30, spread 36.6%)  e2e-n.rtt  6.00  p90  10.60  -94.8 %
+  - Reading: the ranking is unchanged, the pipeline share is flat at 15-17 ms on the cloud rows and
+    6.00 ms with no codec, the 100 ms injection never touches the two edge-side rows (their probe
+    still reads ~133 ms while rtt_zy is 3-13 ms), and the spread grows as the median shrinks
+    (3.3 % -> 36.6 %): at 9 ms one millisecond is 11 % of the row.
+  - vs campaign v1 (n=3): 188.10 / 162.00 / 30.20. Same shape; the absolute edge numbers track the
+    LAN hop of the day (v1 rtt_zy 20-30 ms, v2 3-13 ms). That is why rtt_zy is in every row.
+  - Bug fixed on the way: _legs() used the preset rule for a client_render report (no placement_tasks
+    => chain label "-", mode_final Y => 0 legs), which silently blanked e2e - n.rtt for the FASTEST
+    row. A render-on-Z row now always counts one hop (its rtt_zy); same fix in graph._legs_of.
+    The table and figure were regenerated from the archived reports (no re-run needed).
+  - Archived: docs/reports/campaign_v2/ (README with the analysis + the v1 comparison,
+    comparison_campaign_v2.md/.csv/.png, manifest.json, all 20 raw runs). This is now the official
+    dataset; campaign_3machine/ stays as v1.
+  - Tests: 273 green, 38/38 plans.
+
 END OF SYNC
 

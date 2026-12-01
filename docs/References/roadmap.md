@@ -29,6 +29,7 @@ source of truth for workstreams, schedule and current progress; the dev/feature/
 
 | Order | Item | Work | Exit criterion | Effort |
 |---|---|---|---|---|
+| **Done** | WS5 W7 | Campaign v2 | 4 patterns × 5 repeats on the three machines, `--require-valid`, aggregate table + figure | 20/20 valid, **All Cloud 178.65 · Offload 156.80 · All Edge 19.70 · Client render 9.30 ms**; archived `docs/reports/campaign_v2/` | 1 session |
 | **Done** | WS1.3 | Post-fix smoke on the pulled lab X; one Y/Z; `ws1_3_a1.json`; report + X log | report `20261123-153034`; p50 79.2 / p90 108.94 vs WS1.1-A1 62.4 / 85.8 | 1 session |
 | **Done** | WS2.2 | `tools/test_panel.py` Tk panel | start/pause/resume/terminate, timeline, live metrics, reports, Z window; E2E run `20261123-161423` | 2-3 sessions |
 | **Done** | WS2.3 | X `video` / `stats` / `stop` | panel switches presets without restarting X; E2E `20261123-164025` (live A1→A2, 60 fps) | 1-2 sessions |

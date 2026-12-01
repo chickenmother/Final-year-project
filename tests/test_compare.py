@@ -289,7 +289,9 @@ class ValidityTests(unittest.TestCase):
 
     def test_client_render_is_priced_with_the_z_y_leg(self):
         # WS5: D on Z means the only crossing is Y<->Z, so e2e - n.rtt must use
-        # rtt_zy, not the X<->Y probe (which would be the wrong link).
+        # rtt_zy, not the X<->Y probe (which would be the wrong link).  A preset
+        # placement has no placement_tasks, so the chain label is "—" and the
+        # legs must come from render_tier alone.
         report = _report("20261201-000001", "client_render", e2e=40.0,
                          tasks={"A": "Y", "B": "Y", "C": "Y", "D": "Z",
                                 "E": "Z", "L": "X"},
@@ -303,6 +305,12 @@ class ValidityTests(unittest.TestCase):
         # 40 - 1 * 10 (the Y<->Z leg), not 40 - 1 * 2 (the X<->Y probe)
         self.assertIn("30.00 ms", text)
         self.assertNotIn("38.00 ms", text)
+        # without placement_tasks (a preset report) the leg still counts
+        preset = _report("20261201-000002", "client_render", e2e=40.0)
+        preset["environment"]["render_tier"] = "Z"
+        preset["summary"]["rtt_zy"] = {"n": 50, "p50": 10.0}
+        self.assertEqual(cmp._legs({"render_tier": "Z", "mode_final": "Y"}), 1)
+        self.assertIn("30.00 ms", cmp.markdown(cmp.compare([preset])))
 
     def test_wan_free_rows_are_exempt_from_the_rtt_gate(self):
         # WS5: a chain that never crosses the WAN has no X<->Y RTT to report;

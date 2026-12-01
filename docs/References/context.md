@@ -149,6 +149,19 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   `11.65 ms decode + ≈8.2 ms present` ⇒ ~50 fps, Y produces 57–58 fps, X under heavy load needs
   `7.11 + 20.50 ms/frame` ⇒ ~36 fps before any network cost, and over the real WAN the All Cloud row
   collapses to 4 fps with a 3.7 s RTT probe (TCP backpressure). 720p60 remains the stress point.
+- **Campaign v2 measured** (2026-12-01, `docs/reports/campaign_v2/`) — the official dataset: three
+  machines, 100 ms injected, 720p60, **4 patterns × 5 repeats round-robin, 20/20 runs valid, 0 retries**
+  (all in one session — the WS5 handshake work paid off):
+  All Cloud **178.65 ms** · Offload A/B **156.80** (−12.2 %) · All Edge **19.70** (−89.0 %) ·
+  **Client render 9.30 ms (−94.8 %)**; `e2e − n·rtt` 16.85 / 14.80 / — / 6.00 ms; spread 3.3 / 3.5 /
+  21.3 / 36.6 % (the spread grows as the median shrinks). The 100 ms injection never touches the two
+  edge-side rows. Against campaign v1 the shape is identical; the absolute edge numbers track the LAN
+  hop of the day (v1's `rtt_zy` was 20–30 ms, v2's 3–13 ms), which is why every row records it.
+  Figure: `comparison_campaign_v2.png`; manifest with commit/hosts/link probe: `manifest.json`.
+- **Also fixed the leg count for preset client_render rows** (`common.compare._legs`,
+  `common.graph._legs_of`): a `client_render` report has no `placement_tasks`, so its chain label is
+  `—` and the preset rule said "0 legs" — which silently blanked `e2e − n·rtt` for the fastest row.
+  A render-on-Z row now always counts exactly one hop (its `rtt_zy`).
 - **W5 `client_render` shipped and measured** (2026-12-01): `placement: "client_render"` puts **D and E
   on End Z**, so no encoder exists in the path — Y ships `{"t":"state",…}` (~9 KB/tick) and Z restores
   the snapshot into its own `Game` and draws it. Model: only D/E may sit on Z and E-on-Z implies D-on-Z

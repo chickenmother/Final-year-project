@@ -15,9 +15,10 @@ where a WAN is involved, at commit `5a34642` (WS3.5 + WS2.3.1). Game workload **
 
 | file | what it measures | quote it for |
 |---|---|---|
-| **`campaign_3machine/`** | **the official dataset**: X lab + Y home + Z laptop, 100 ms injected, 720p60, **3 repeats each**, all rows valid | **the placement result** — All Edge −83.9% vs All Cloud, with run-to-run spread |
-| **`local_floor/`** | the same game on **one machine, no network** (`tools/local_bench.py`) | the **floor**: "All Edge costs +30 ms over local, All Cloud +187 ms" |
+| **`campaign_v2/`** | **the official dataset**: X lab + Y home + Z laptop, 100 ms injected, 720p60, **5 repeats each, four patterns**, 20/20 runs valid, 0 retries | **the placement result** — All Edge −89.0 %, Client render −94.8 % vs All Cloud, with min/median/max |
+| `campaign_3machine/` | campaign v1: same machines, 3 repeats, three patterns (no client render) | the v1 numbers; superseded by `campaign_v2/` |
 | **`client_render/`** | **render on the client** (D+E on Z, no encoder anywhere) against a matched All Edge: 19.55 → **11.05 ms**, 60 tick/s, 537 KB/s of state | the **fourth placement point** (render on X / Y / Z) and the state-vs-pixels bandwidth trade-off |
+| **`local_floor/`** | the same game on **one machine, no network** (`tools/local_bench.py`) | the **floor**: "All Edge costs +30 ms over local, All Cloud +187 ms" |
 | `comparison_wan_emulated.md` | three presets, one PC, X↔Y delayed a **fixed 100 ms**, 720p60 everywhere | **placement claims** (the Δ column is placement only) |
 | `comparison_chain_100ms.md` | four chains, one PC, same fixed 100 ms, 720p60 | **what a crossing costs** and the flow-control rate |
 | `comparison_chain_wan.md` | three chains on the real link, **no injected delay** (ICMP 31 ms) | the same finding holding on a real network |
