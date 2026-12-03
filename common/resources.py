@@ -119,6 +119,15 @@ class ResourceSampler:
             "rss_mb": None if rss is None else round(rss, 1),
         }
 
+    def reset(self):
+        """Re-base the counters (called at test start, so averages are per run)."""
+        self._cpu0 = time.process_time()
+        self._wall0 = self._clock()
+        self._last_cpu = self._cpu0
+        self._last_wall = self._wall0
+        self.cpu_peak = 0.0
+        self.rss_peak = 0.0
+
     def summary(self):
         """End-of-run view: adds the peaks the per-sample dicts cannot carry."""
         out = self.sample()

@@ -1151,6 +1151,13 @@ class TestRunner:
                    "plan": plan.name}
         if SAFE_TESTS:
             payload["safe"] = SAFE_TEST_CONFIG      # WS3.4.1: HP 1000, no damage
+        # WS5 G: per-tier CPU must average over the run, not the process
+        # lifetime (a long-lived Y diluted a 60 s run to 0.6 %), so every tier
+        # re-bases its sampler here, before the start is sent.
+        Y_RESOURCES.reset()
+        state["cpu_y"] = 0.0
+        send_to_z(json.dumps({"t": "reset_resources"}))
+        send_x_control({"t": "reset_resources"})
         # WS5: stop sending frames first, so `cmd: start` is not queued behind a
         # 1080p backlog on Z's socket (that is how "End Z did not start the
         # match" happened at 12:31:24 and 12:32:31 on the real stack).

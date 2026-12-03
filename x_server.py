@@ -347,6 +347,11 @@ async def handler(ws):
                 continue
             m = json.loads(raw)
             t = m["t"]
+            if t == "reset_resources":
+                # WS5 G: Y re-bases every tier at test start, so the CPU
+                # averages and peaks describe the run, not the process lifetime.
+                X_RESOURCES.reset()
+                continue
             if t == "stage" and chain is not None:
                 # WS3.5: Y started a tick whose stages live here.
                 if not playing:

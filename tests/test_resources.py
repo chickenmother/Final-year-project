@@ -38,6 +38,19 @@ class SamplerTests(unittest.TestCase):
         self.assertIn("rss_peak", out)
         self.assertGreaterEqual(out["cpu_peak"], out["cpu_avg"] if out["cpu_avg"] else 0.0)
 
+    def test_reset_rebases_the_average(self):
+        # The fix for a real bug: a long-lived tier diluted a 60 s run to 0.6 %,
+        # so every tier re-bases at test start and the average covers the run.
+        sampler = ResourceSampler()
+        sum(range(300000))                       # burn some CPU
+        before = sampler.sample()
+        self.assertGreater(before["cpu_s"], 0.0)
+        sampler.reset()
+        after = sampler.sample()
+        self.assertEqual(after["cpu_s"], 0.0)
+        self.assertEqual(after["cpu_avg"], 0.0)
+        self.assertEqual(after["cpu_peak"], 0.0)
+
     def test_zero_elapsed_does_not_divide_by_zero(self):
         stuck = [100.0]
 

@@ -339,6 +339,10 @@ async def main():
                     # 0 = irregular cadence (stage chain): a tick gap is normal
                     # and must not trigger the IDR/freeze loop.
                     strides[m.get("src")] = int(m.get("n", 0))
+                elif kind == "reset_resources":
+                    # WS5 G: averages must cover the run, not the process life
+                    resources.reset()
+                    res_at[0] = 0.0
                 elif kind == "display":
                     # WS5: runtime window policy from the panel/Y.
                     mode = str(m.get("mode") or display["mode"]).lower()
