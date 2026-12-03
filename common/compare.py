@@ -176,8 +176,14 @@ def add_deltas(rows, baseline="all_cloud"):
 
 
 MIN_Z_FPS = 57.0        # below this the client, not the placement, is the limit
+# Metrics that carry the *median of the repeats* in an aggregated row.  The
+# resource columns belong here for the same reason e2e does: a row that says
+# "5 repeats, median" must not show one run's CPU (it showed the first run's,
+# which read 93 % where the five runs were 93/85/85/84/83).
 AGG_METRICS = ("e2e_p50", "e2e_p90", "e2e_p99", "rtt_p50", "rtt_zy_p50",
-               "ticks_per_s", "offload_kb_s")
+               "ticks_per_s", "offload_kb_s",
+               "cpu_x", "cpu_y", "cpu_z", "rss_x", "rss_y", "rss_z",
+               "present", "copy", "z_decode_p50", "z_fps")
 
 
 def _config_key(row):

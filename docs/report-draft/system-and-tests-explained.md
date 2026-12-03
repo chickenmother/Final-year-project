@@ -251,12 +251,87 @@ client can read and modify the state it renders. It is the fastest placement mea
 clearest illustration that the codec (≈10 ms of the 15 ms pipeline) is worth more than a network leg
 when the leg is short.
 
+*(The numbers above are the matched pair from `docs/reports/client_render/`; campaign v3 re-measured the
+same cells at n=5 and quotes 16.80 vs 8.00 ms — the ranking and the mechanism are identical, the
+absolute values move with the LAN hop of the session.)*
+
 **And it is the only configuration that does 1080p60.** The stress set found 1080p60 impossible
 everywhere else — All Edge held 46–47 fps, All Cloud collapsed to 4 fps — both blocked by codec work
-(Z decode 12.6 ms, X encode 20.5 ms). With no codec in the path, going from 720p60 to **1080p60** cost
-**+1.45 ms** and **no frames at all** (11.05 → 12.50 ms, `z_fps` 60.0, 60.01 tick/s, `z_render`
-0.70 → 3.6 ms, the state channel unchanged at ~33–35 MB per run, window 1:1 at 1920×1080). Resolution
-is free exactly where the payload is state rather than pixels.
+(Z decode 12.6 ms, X encode 20.5 ms). With no codec in the path, **1080p60 runs at 60.0 fps with no
+frame loss**, and the price is now attributable rather than a single number: **+3.7 ms of client work**
+(`z_render` 0.8 → 3.4 ms, `present` 1.1 → 2.2 ms) with the state channel **unchanged** (8,958 →
+8,959 bytes per message). Campaign v3 measured 8.00 ms at 720p against 13.30 ms at 1080p; the part of
+that difference not accounted for by the client's own work is that run's LAN hop. Resolution is nearly
+free exactly where the payload is state rather than pixels.
+
+## 11b. Who pays: the resource side of the same question
+
+Latency says where the *frame* is; it does not say who does the *work*. Every tier therefore samples its
+own process — CPU as **cores of one process** (`0.70` = 70 % of a single core; Task Manager divides by
+logical CPUs, so multiply by `100 / logical_cpus` for the number a user sees), RSS in MB — sampled 4–5×
+per second and re-based at the start of every run so a long-lived process cannot dilute a 60 s window.
+Campaign v3 (same machines, same 100 ms, 5 repeats per cell):
+
+| cell | X | Y | Z | total cores | Z per frame (ms) | RSS X/Y/Z (MB) |
+|---|---|---|---|---|---|---|
+| All Cloud | **0.85** | 0.06 | **0.69** | 1.60 | decode 4.8 + copy 1.2 + present 1.4 | 87 / 86 / 111 |
+| Offload A/B | **0.93** | 0.08 | 0.68 | 1.69 | decode 4.6 + copy 1.2 + present 1.4 | 87 / 86 / 110 |
+| All Edge | 0.00 | **0.90** | 0.68 | 1.58 | decode 4.8 + copy 1.1 + present 1.4 | 87 / 96 / 110 |
+| client_render 720p | 0.00 | 0.06 | **0.19** | **0.25** | render 0.8 + present 1.1 | 87 / 87 / 108 |
+| client_render 1080p | 0.00 | 0.06 | **0.41** | 0.47 | render 3.4 + present 2.2 | 87 / 88 / 120 |
+| heavy + client_render | 0.00 | 0.11 | **0.25** | 0.36 | render 1.7 + present 0.9 | 87 / 86 / 108 |
+
+*Cores of one process; the machines are not comparable in absolute terms (X 12, Y 16, Z 8 logical
+CPUs), so read each column down the table, never across.*
+
+Three readings matter, and the first one is the one that changes the argument:
+
+1. **Placement is a transfer of cost, not a saving.** All Cloud → All Edge moves **169 ms** of latency
+   and **0.85 core** of work from the cloud to the edge, and leaves the client where it was
+   (0.69 → 0.68 cores, −1.4 %). A client that must decode pays for decoding whoever encoded.
+2. **Deleting the codec is the only change that helps the client.** `client_render` takes Z from 0.68 to
+   **0.19 cores** — a **3.6×** cut, because the decode (4.8 ms) and the PIL copy (1.2 ms) are simply
+   gone — while also being **23× faster** than All Cloud. Across all three tiers it uses **0.25 cores
+   against All Cloud's 1.60** (6.4×), and the producer side pays almost nothing (0.06 cores of sim +
+   serialisation).
+3. **The client's frame cost, decomposed.** On the decode path Z pays `decode 4.8 + copy 1.2 + present
+   1.4` = **7.4 ms** per frame at 720p; on the render path `render 0.8 + present 1.1` = **1.9 ms**. At
+   1080p the render path is `3.4 + 2.2` = **5.6 ms** against a software decode of **12.1 ms** (plus its
+   copy). That ratio — the renderer is **3.9× cheaper than decode+copy+present at 720p and 2.7× at
+   1080p** — is the whole reason a state-based client wins on this testbed, and it is also its boundary.
+
+**The boundary, stated as a condition.** `client_render` is cheaper **iff**
+
+> render\_per\_frame < decode + copy
+
+and the two sides scale differently. Render scales with *entity count* only weakly: fitted from the two
+profiles, **0.7 ms fixed + ~1.2 µs per entity**, so the `heavy` profile's 10× entities (5 → 50 bots, 40
+→ 500 obstacles, 20 → 200 bullets/s) bought **+0.9 ms** (0.8 → 1.7 ms) — reaching the 6.0 ms
+decode+copy of 720p would need **~4–6 k entities**, and the simulation (0.23 ms at 50 bots) would reach
+~20–30 ms/frame long before that. Resolution does not flip it either: both sides are pixel-bound, so
+720p → 1080p moves decode+copy from 6.0 to ~15 ms while render goes from 0.8 to 3.4 ms. What *does*
+flip it is **per-pixel work** (3D, lighting,
+post-processing — a heavier renderer rather than more objects) or a **hardware decoder** (QSV/NVDEC
+≈1–2 ms instead of 4.6–12.1 ms, which moves the line to roughly "equal today"). Those are the cells
+that would bound the claim empirically, and the reason it is written as a condition rather than as
+"client rendering always wins".
+
+**The bandwidth axis scales the other way.** The state channel is **O(entities), not O(pixels)**: measured
+**8,958 bytes per message at 720p and 8,959 bytes at 1080p** (3,902 vs 3,901 messages — byte-identical
+traffic), i.e. **537 KB/s** at 60 Hz and **1.31 MB/s** under the heavy workload (10× entities → 2.4×
+bytes). The codec's *achieved* rate in the same session was **120 KB/s** for All Edge (4.0 KB/frame at
+30 fps) and **414 KB/s** for All Cloud (6.9 KB/frame at 60 fps), so at 720p the state stream is
+**~4.5× more bytes** than the edge codec; it only wins as the resolution climbs, because the codec's
+cost is proportional to pixels and the state's is not. Cosmetic effects are the asymmetric case:
+particles never enter the snapshot, so they cost the state channel **zero bytes** and the codec both
+encode time and bits. Two axes, two answers — which is the honest shape of the result:
+
+| | favours client rendering | favours the codec |
+|---|---|---|
+| **CPU** | a light renderer (ours: 1.9 vs 7.4 ms per frame) | a heavy per-pixel renderer, or a hardware decoder |
+| **bandwidth** | high resolution (flat 537 KB/s at 720p *and* 1080p) | low resolution and a light scene (120 KB/s at 720p30) |
+
+Archive: `docs/reports/campaign_v3/` (table, CSV, figure, session manifest, 30 raw reports).
 
 ## 12. The baselines: local floor, and the ladder up from it
 

@@ -15,6 +15,8 @@ where a WAN is involved, at commit `5a34642` (WS3.5 + WS2.3.1). Game workload **
 
 | file | what it measures | quote it for |
 |---|---|---|
+| **`campaign_v3/`** | **the official dataset (current)**: same three machines and the same 100 ms, 720p60, **5 repeats × 4 core patterns + 2 client-render variants**, and the first campaign that reports **who pays** — per-tier CPU (cores of one process), RSS and the client's decode/copy/present/render split | **the placement result and the resource result** — All Edge −91.0 %, Client render −95.7 % vs All Cloud, plus `85/6/69` vs `0/90/68` vs `0/6/19` core % on X/Y/Z and 1080p60 at 60 fps once the codec is removed |
+| `campaign_v2/` | the previous official dataset: 4 patterns × 5 repeats, 20/20 valid, no resource columns | the same placement ranking **without** the resource data; use v3 unless a table without CPU columns is wanted |
 | **`campaign_v2/`** | **the official dataset**: X lab + Y home + Z laptop, 100 ms injected, 720p60, **5 repeats each, four patterns**, 20/20 runs valid, 0 retries | **the placement result** — All Edge −89.0 %, Client render −94.8 % vs All Cloud, with min/median/max |
 | `campaign_3machine/` | campaign v1: same machines, 3 repeats, three patterns (no client render) | the v1 numbers; superseded by `campaign_v2/` |
 | **`client_render/`** | **render on the client** (D+E on Z, no encoder anywhere) against a matched All Edge: 19.55 → **11.05 ms**, 60 tick/s, 537 KB/s of state | the **fourth placement point** (render on X / Y / Z) and the state-vs-pixels bandwidth trade-off |

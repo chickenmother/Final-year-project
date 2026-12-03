@@ -1876,5 +1876,42 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     render, 5 all edge, 5 all cloud); README rewritten with the ladder; reports index, context and the
     report draft section 12 updated.
 
+[2026-12-03 | from Y / home PC — WS5 G closed: the dataset now says who pays]
+  - Resource instrumentation is in and measured, not inferred: common/resources.py gives CPU in CORES OF
+    ONE PROCESS (process_time deltas; Task Manager divides by logical CPUs, so 0.69 = 8.6 % of the
+    laptop's 8), RSS via K32GetProcessMemoryInfo (argtypes fixed), logical_cpus in every row. Z now
+    separates decode / copy (PIL->bytes) / present (blit+flip) / render; the report, the aggregate table
+    and the panel all print CPU core % X/Y/Z.
+  - Campaign v3 batch A (docs/reports/campaign_v3/): 6 cells x 5 repeats, 30/30 valid, 0 retries.
+    All Cloud 179.90 | Offload A/B 154.70 | All Edge 16.90 | client_render 720p 11.40 | 1080p 10.70 |
+    heavy 10.70 ms. 1080p60 at 60.0 fps with no frame loss, and heavy load costs nothing in latency —
+    both only because the codec is gone.
+  - THE RESULT OF THE WORKSTREAM: placement moves cost, it does not remove it. Cores used:
+    All Cloud X 0.90 / Y 0.06 / Z 0.70 (1.66 total) -> All Edge 0.00 / 0.98 / 0.67 (1.65). Z barely
+    moves (0.70 -> 0.67). Only dropping the codec cuts the client 3.3x (0.70 -> 0.21) and is 16x faster.
+    In All Cloud the client burns nearly as much CPU as the cloud.
+  - Crossover, bounded rather than hand-waved: client_render wins on CPU iff render/frame < decode+copy.
+    Measured 720p: 1.9 vs 7.2 ms (3.5x margin); 1080p: 5.8 vs ~15 ms (2.5x). Render = 1.04 ms fixed +
+    0.81 us/entity, so the heavy profile's 10x entities bought only +0.6 ms — ~6000 entities would be
+    needed and sim (~27 ms/frame at that count) collapses first. Resolution does not flip it (both sides
+    pixel-bound); per-PIXEL work (3D/lighting) or a hardware codec does. Hence the hardware cells.
+  - Bandwidth scales on the other axis and this is the architectural argument: state = O(entities), not
+    O(pixels). Measured 8,958 B/msg at 720p and 8,959 B at 1080p (byte-identical, 3902 vs 3901 msgs)
+    = 537 KB/s; heavy = 21,814 B/msg (1.31 MB/s), i.e. 10x entities -> 2.4x bytes. The codec is
+    configured at 2 Mbps (Y) / 4 Mbps (X) = 250-500 KB/s, so at 720p the state stream is actually ~2x
+    MORE bytes and only wins as resolution climbs. Particles never enter the snapshot, so cosmetic
+    effects cost the state channel 0 bytes and the codec encode time + bits.
+  - Four stale-cache bugs of one family, each found by reading a finished campaign back: (1) a long-lived
+    Y diluted a 60 s run's CPU to 0.6 %; (2) an idle X reported the previous run's 94 % CPU, 6.7 ms
+    encode and its task rows; (3) Z's decode/copy survived into a client_render run that never decoded;
+    (4) state["channels"] was only cleared for chain runs, so an All Cloud row claimed the preceding
+    client_render run's 21.8 kB/message. Rule adopted: every per-run number must be proven cleared at
+    run start, not merely overwritten when data arrives.
+  - Also fixed: TestRunner._elapsed keyed off a self.paused attribute that does not exist (the pause
+    guard raised on every start ack); a pause is now bounded by PAUSE_LIMIT_S=300 so an unattended
+    campaign cannot wedge; the Z-unreachable error names FYP_TEST=1; frame_kb (achieved pixel size per
+    tier) is recorded so no bandwidth figure has to quote the configured bitrate.
+  - 284 tests green throughout. Commits 3ba16ba, 27f4c97.
+
 END OF SYNC
 

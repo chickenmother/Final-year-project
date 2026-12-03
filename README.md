@@ -9,7 +9,7 @@
 | **Institution** | Kyushu Sangyo University, Department of Information Science |
 | **Programme** | Final Year Project |
 | **Academic Year** | 2025/2026 |
-| **Status** | Working prototype — Python 3.13.9 on Windows; WS1–WS4.2 shipped (game core, runner/CLI, Tk panel, X runtime video, All Cloud / Offload A/B / All Edge, L+U leaderboard, comparison tooling, campaign runner); **WS5 measured** — campaign v2 (4 patterns × 5 repeats, 20/20 valid): All Cloud 178.65 · Offload A/B 156.80 · All Edge 19.70 · **Client render 9.30 ms**, local floor 0.84 ms, legacy-fallback figure; remaining: final report |
+| **Status** | Working prototype — Python 3.13.9 on Windows; WS1–WS4.2 shipped (game core, runner/CLI, Tk panel, X runtime video, All Cloud / Offload A/B / All Edge, L+U leaderboard, comparison tooling, campaign runner); **WS5 measured, with resource instrumentation** — campaign v3 (6 cells × 5 repeats, 30/30 valid): All Cloud 185.80 · Offload A/B 159.40 · All Edge 16.80 · **Client render 8.00 ms** (1080p 13.30, heavy 13.20), local floor 0.84 ms, legacy-fallback figure, and per-tier CPU/RSS answering *who pays* (X 0.85 / Y 0.06 / Z 0.69 cores for All Cloud vs 0.06 / 0.19 for client render); remaining: final report |
 
 A final year project modelling a **3-tier vertical cloud gaming architecture** — **End Node (Z) → Middle Edge Gateway (Y) → Cloud Server (X)** — under simulated network latency degradation.
 
@@ -957,7 +957,53 @@ reports, a TCP link probe to X (min/median connect time, the outside view of the
 with its attempts and report id, and whether the session was fully valid. Exit codes: `2` when a
 cell produced no report, `3` when `--require-valid` was set and a comparison row failed a gate.
 
-#### The official campaign — v2 (measured 2026-12-01)
+#### The official campaign — v3 (measured 2026-12-03)
+
+Same topology and the same injected 100 ms, **6 cells × 5 repeats round-robin, 30/30 valid, 0 retries
+in one session**. v3 adds the thing v2 could not say: **who pays**. Every tier samples its own process —
+CPU as *cores of one process* (`0.69` = 69 % of a single core; Task Manager divides by logical CPUs:
+X 12, Y 16, Z 8), RSS in MB — and Z's per-frame cost is split into decode / copy / present / render.
+Reports in `docs/reports/campaign_v3/`.
+
+| cell | e2e p50 | min–max | Δ vs All Cloud | e2e − n·rtt | Z fps | **CPU core % X / Y / Z** |
+|---|---|---|---|---|---|---|
+| all_cloud (medium 720p60) | **185.80 ms** | 179.40–190.20 | — | 16.50 ms | 59.8 | **85 / 6 / 69** |
+| offload_ab | 159.40 ms | 156.20–165.60 | **−26.40 ms (−14.2 %)** | 9.95 ms | 59.9 | 93 / 8 / 68 |
+| all_edge | **16.80 ms** | 16.40–21.95 | **−169.00 ms (−91.0 %)** | — | 60.0 | **0 / 90 / 68** |
+| client_render 720p | **8.00 ms** | 6.20–11.60 | **−177.80 ms (−95.7 %)** | 5.30 ms | 60.0 | **0 / 6 / 19** |
+| client_render 1080p | 13.30 ms | 9.80–14.80 | **−172.50 ms (−92.8 %)** | 7.80 ms | **60.0** | 0 / 6 / 41 |
+| heavy + client_render | 13.20 ms | 7.70–13.80 | **−172.60 ms (−92.9 %)** | 10.10 ms | **60.0** | 0 / 11 / 25 |
+
+| cell | total cores | Z per frame (ms) | RSS X / Y / Z (MB) |
+|---|---|---|---|
+| all_cloud | 1.60 | decode 4.8 + copy 1.2 + present 1.4 | 87 / 86 / 111 |
+| all_edge | 1.58 | decode 4.8 + copy 1.1 + present 1.4 | 87 / 96 / 110 |
+| client_render 720p | **0.25** | render 0.8 + present 1.1 | 87 / 87 / 108 |
+| client_render 1080p | 0.47 | render 3.4 + present 2.2 | 87 / 88 / 120 |
+
+- **Placement transfers cost, it does not remove it.** All Cloud → All Edge: **−169 ms** of latency and
+  **0.85 core** moved from X to Y, while the client goes 0.69 → 0.68 cores (**−1.4 %**). A client that
+  must decode pays for decoding whoever encoded.
+- **Deleting the codec is the only change that helps the client**: 0.68 → **0.19 cores (3.6×)** *and*
+  **23× faster**; across three tiers 1.60 → 0.25 cores (6.4×). In All Cloud the client burns nearly as
+  much CPU as the cloud (0.69 vs 0.85 cores = 8.6 % vs 7.1 % of those machines).
+- **The client's per-frame margin is the whole story, and it is now explicit**: 720p render path
+  **1.9 ms** (render 0.8 + present 1.1) against decode+copy+present **7.4 ms** (3.9×); at 1080p
+  **5.6 ms** against ~15 ms (2.7×). `client_render` is cheaper **iff** `render < decode + copy`; entity
+  count barely moves it (heavy's 10× entities bought +0.9 ms of render, and `sim` collapses first), but
+  a heavier **per-pixel** renderer or a **hardware decoder** would move it — hence the hardware cells.
+- **1080p60 and the heavy profile both run at 60.0 fps with no frame loss**, and their price is
+  attributable: 1080p **+3.7 ms of client work** (render 0.8 → 3.4, present 1.1 → 2.2), heavy
+  **+2.4 ms** plus a 2.4× bigger state message.
+- **Bandwidth scales along the other axis**: the state channel is **O(entities), not O(pixels)** —
+  8,958 B/message at 720p and **8,959 B at 1080p** (byte-identical, 537 KB/s), against 21,814 B
+  (1.31 MB/s) for heavy; the codec's achieved rate is **120 KB/s** (All Edge, 4.0 KB/frame at 30 fps)
+  and **414 KB/s** (All Cloud, 6.9 KB/frame at 60 fps). At 720p the state stream is **~4.5× more bytes**
+  and only wins as resolution climbs.
+- The edge-side rows' large spread (33–67 %) **is the LAN hop**: `rtt_zy` moved 2.6–10.1 ms across the
+  30 runs, while the pipeline share stayed at ~5 ms (client_render) and ~10–12 ms (All Edge).
+
+#### The official campaign — v2 (measured 2026-12-01, superseded by v3)
 
 X on the lab PC (`100.110.89.20`, Tailscale direct), Y on the home PC, **Z on its own laptop** — the
 topology the study is about, not the single-PC development setup. Medium workload, 720p60 both
@@ -981,7 +1027,8 @@ encoders, X↔Y delayed a fixed **100 ms**, **4 patterns × 5 repeats round-robi
 - Campaign **v1** (`docs/reports/campaign_3machine/`, 3 repeats, three patterns, 2026-11-30) measured
   188.10 / 162.00 / 30.20 ms on the same topology. The shape is identical; the absolute edge-side
   numbers track that session's LAN hop (`rtt_zy` was 20–30 ms then, 3–13 ms now), which is why every
-  row records it. **v2 supersedes it as the dataset to quote.**
+  row records it. **v3 supersedes this table** (same ranking, plus the resource columns and two more
+  cells); keep v2 only as the "before the resource instrumentation" reference.
 
 #### The ladder: from your own machine up to the cloud (`tools/local_bench.py`, measured)
 
@@ -992,15 +1039,17 @@ number is compared against:
 | point | what it pays | e2e p50 | over the floor |
 |---|---|---|---|
 | **local on the client laptop** | nothing — the floor | **0.84 ms** | — |
-| Client render (state Y→Z, no codec) | one LAN hop + a 0.7 ms render | 9.30 ms | **+8.46 ms** |
-| All Edge | the Y→Z hop + encode + decode | 19.70 ms | **+18.86 ms** |
-| All Cloud | the Y→Z hop + the X↔Y WAN leg + codec | 178.65 ms | **+177.81 ms** |
+| Client render (state Y→Z, no codec) | one LAN hop + a 0.8 ms render | 8.00 ms | **+7.16 ms** |
+| All Edge | the Y→Z hop + encode + decode | 16.80 ms | **+15.96 ms** |
+| All Cloud | the Y→Z hop + the X↔Y WAN leg + codec | 185.80 ms | **+184.96 ms** |
 
 `step ≈0.09 ms + render ≈0.60 ms + present ≈0.20 ms` explains the floor: the game is cheap, so almost
 all of every remote number is network — **the game itself is 0.5 % of the All Cloud number**. The
-ladder in one line: **0.84 ms local → +8.5 ms with state over the LAN → +18.9 ms with encode + decode
-→ +177.8 ms with the WAN leg.** The client laptop (0.84 ms) is slightly faster than the home PC
+ladder in one line: **0.84 ms local → +7.2 ms with state over the LAN → +16.0 ms with encode + decode
+→ +185.0 ms with the WAN leg.** The client laptop (0.84 ms) is slightly faster than the home PC
 (0.94 ms windowed / 0.92 ms headless), so no networked number can be blamed on a slow client.
+(The rungs are campaign v3 medians; the floor is its own single-machine run, so read the differences as
+±1 ms of LAN noise.)
 Archived in `docs/reports/local_floor/`; run it anywhere with
 `tools/local_bench.py --workload medium --duration 20`.
 
@@ -1180,7 +1229,8 @@ snapshot/restore determinism, test-plan validation/timeline (including delay-win
 report writing and per-run folders, the graph geometry, the panel model and the WS3.5
 placement/chain model with its flow-control gate, the X↔Y RTT probe and the per-tier video
 settings (`stream_every`, size/fps blocks, dashboard command), the client window policy
-(`auto`/`fit`/`fixed`) and the WAN-free exemption of the `rtt 0` gate (264 tests).
+(`auto`/`fit`/`fixed`), the WAN-free exemption of the `rtt 0` gate, the per-tier resource sampler and
+the "a run reports its own numbers" cache rules (285 tests).
 `tools/check_plans.py` loads and
 validates every bundled plan, so a plan-schema change cannot silently break
 `tools/plans/*.json`.

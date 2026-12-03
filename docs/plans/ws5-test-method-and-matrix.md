@@ -131,6 +131,28 @@ session. All Cloud 178.65 · Offload A/B 156.80 (−12.2 %) · All Edge 19.70 (�
 figure and session manifest; the README results section and the ladder now quote v2 (campaign v1 kept
 as a one-line history note).
 
+### W8 — Resource instrumentation + official campaign v3 (WS5 G, ~3 h machine time)
+- [x] `common/resources.py`: per-process CPU in **cores of one process** (`process_time` deltas, so a
+      0.69 means 69 % of *one* core — Task Manager divides by logical CPUs), RSS via
+      `K32GetProcessMemoryInfo` with argtypes fixed, `cpus`/`logical_cpus` so machine % is derivable.
+- [x] Samplers re-based at **run start** (`reset_resources` broadcast to X and Z, `Y_RESOURCES.reset()`),
+      because a long-lived Y diluted a 60 s run to 0.6 %.
+- [x] Z separates `present` (blit + flip) from `copy` (PIL→bytes) from `decode`; `client_render` records
+      `render`. X/Y record `sim`/`hit`/`render`/`encode`.
+- [x] Report carries `resources.{x,y,z}` (cpu_avg cores, cpu_peak per-core and *not* load, rss, logical
+      cpus, encoder/decoder) and the sample series carries `cpu_x/cpu_y/cpu_z`, `rss_*`, `present`,
+      `copy`; the aggregated table prints `CPU core % X/Y/Z` as a column.
+- [x] **Every per-run number is cleared at start**: `x_stats`, `z_stats`, `task_stats`, Z's per-frame
+      costs, and `state["channels"]` — four separate leaks of the previous run's values found by reading
+      the campaign back (see `context.md`).
+- [x] Achieved pixel-frame size recorded per tier (`environment.frame_kb{x,y}`, `sample.frame_kb`);
+      before this only the configured 2/4 Mbps reached the report.
+- [x] Campaign v3 batch A: 6 cells × 5 repeats, 30/30 valid, 0 retries; archived as
+      `docs/reports/campaign_v3/`.
+
+**Acceptance:** a table where each tier's cost is separately attributable, with the unit stated, and a
+documented crossover for when a state-based client stops being the cheaper one.
+
 ## Progress log
 
 | # | item | status | evidence |
@@ -142,6 +164,8 @@ as a one-line history note).
 | W5 | client_render (D on Z) | **done 2026-12-01** — matched vs All Edge (medium, 720p60, same link, n=2, both `ok`): **11.05 vs 19.55 ms (−8.50 ms, −43 %)**, 60.0 tick/s, 0 backwards/0 timeouts, state 9 KB/tick ≈ 537 KB/s, `z_render` 0.70 ms, no encode/decode at all. Archived: `docs/reports/client_render/` | |
 | W6 | plans + matrix | **deferred 2026-12-01 (decision)**: the matrix document, the 39-plan index and the cost table are not written; only the README campaign table was switched to v2. Recorded here so the gap is visible: the axis W6 wanted to document (Z's location — every run had Z on the LAN, `rtt_zy` 3–13 ms) is still unstated | |
 | W7 | campaign v2 | **done 2026-12-01**: 20/20 runs valid, **0 retries**, one session. All Cloud **178.65** · Offload A/B **156.80** (−12.2 %) · All Edge **19.70** (−89.0 %) · Client render **9.30 ms** (−94.8 %); `e2e − n·rtt` 16.85 / 14.80 / — / 6.00 ms; spread 3.3 / 3.5 / 21.3 / 36.6 %. Archived: `docs/reports/campaign_v2/` | |
+
+| W8 | resource instrumentation | **done 2026-12-03 (WS5 G)**: per-tier CPU/RSS in the report, table and panel; `CPU core % X/Y/Z` column; the client's cost split into decode/copy/present/render; four stale-cache leaks fixed (a quiet tier used to report the previous run's numbers); `frame_kb` records the *achieved* pixel size. Campaign v3 batch A: **6 cells × 5 repeats, 30/30 valid, 0 retries** — All Cloud **185.80** · Offload **159.40** · All Edge **16.80** · client_render 720p **8.00** · 1080p **13.30** · heavy **13.20 ms**, with `X/Y/Z` core % `85/6/69` · `93/8/68` · `0/90/68` · `0/6/19` · `0/6/41` · `0/11/25`. The aggregate's resource columns are medians of the repeats (they were the first run's until `AGG_METRICS` was fixed). Archived: `docs/reports/campaign_v3/` | |
 
 ## Risks / open questions
 

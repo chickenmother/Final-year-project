@@ -441,6 +441,22 @@ class AggregateTests(unittest.TestCase):
         self.assertIn("2 (1 valued)", cmp.markdown(rows))
         self.assertFalse(row["valid"])            # the aborted run still fails it
 
+    def test_resource_columns_are_medians_not_the_first_run(self):
+        # WS5 G: an aggregated row says "n repeats, median" - so its CPU/RSS
+        # columns must be the median of the repeats. They used to be the first
+        # run's values (93 % where the five runs were 93/85/85/84/83).
+        runs = self._runs("all_cloud", [179.4, 185.8, 190.2])
+        for report, cpu in zip(runs, (0.93, 0.84, 0.85)):
+            report["summary"]["cpu_x"] = {"n": 50, "p50": cpu}
+            report["summary"]["rss_z"] = {"n": 50, "p50": 100.0}
+        rows = cmp.aggregate([cmp.summarise(report) for report in runs])
+        row = rows[0]
+        self.assertAlmostEqual(row["cpu_x"], 0.85, places=2)
+        # column order in an aggregated row ends: ... | CPU | valid | reports
+        cells = [cell.strip() for cell in
+                 cmp.markdown(cmp.annotate(rows)).splitlines()[2].split("|")][1:-1]
+        self.assertTrue(cells[-3].startswith("85 /"), cells)
+
     def test_aggregate_table_layout_and_delta_of_medians(self):
         rows = cmp.compare(
             self._runs("all_cloud", [188.1, 186.3, 199.8])

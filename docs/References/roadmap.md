@@ -1,9 +1,10 @@
 ﻿# Roadmap, schedule and workstreams
 
-Status: 2026-12-01, **`dev` at `v0.7.1-ws5`** (WS5 complete: campaign v2 20/20 valid, `client_render`
-measured at 720p and 1080p, legacy-fallback figure, local floor on both machines). `main` is still at
-`v0.6-campaign`; merge `dev` → `main` for the submission snapshot. Previous tags: `v0.7-ws5`
-(campaign v2), `v0.6-campaign`, `v0.5.2-ws4.2`, `v0.5.1-ws4.2`, `v0.5-ws3.5`, `v0.4-ws2.2`. This file is the single
+Status: 2026-12-03, **`dev` at `27f4c97`** (WS5 complete *including* resource instrumentation: campaign
+v3 batch A 30/30 valid with per-tier CPU/RSS, `client_render` at 720p/1080p and heavy, legacy-fallback
+figure, local floor on both machines). `main` is still at `v0.6-campaign`; merge `dev` → `main` for the
+submission snapshot. Previous tags: `v0.7.4-ws5` (campaign v2 + docs), `v0.7-ws5` (campaign v2),
+`v0.6-campaign`, `v0.5.2-ws4.2`, `v0.5.1-ws4.2`, `v0.5-ws3.5`, `v0.4-ws2.2`. This file is the single
 source of truth for workstreams, schedule and current progress; the dev/feature/release model is in
 `docs/References/branches.md`.
 
@@ -32,6 +33,7 @@ source of truth for workstreams, schedule and current progress; the dev/feature/
 | Order | Item | Work | Exit criterion | Effort |
 |---|---|---|---|---|
 | **Done** | WS5 W7 | Campaign v2 | 4 patterns × 5 repeats on the three machines, `--require-valid`, aggregate table + figure | 20/20 valid, **All Cloud 178.65 · Offload 156.80 · All Edge 19.70 · Client render 9.30 ms**; archived `docs/reports/campaign_v2/` | 1 session |
+| **Done** | WS5 W8 | Resource instrumentation + campaign v3 | per-tier CPU (cores of one process) / RSS / decode-copy-present-render in the report, table and panel; every per-run number cleared at start; 6 cells × 5 repeats | 30/30 valid: **All Cloud 179.90 · Offload 154.70 · All Edge 16.90 · client_render 11.40 (1080p 10.70, heavy 10.70)**, `CPU core % X/Y/Z` `90/6/70` · `0/98/67` · `0/4/21`; archived `docs/reports/campaign_v3/` | 1 session |
 | **Done** | WS1.3 | Post-fix smoke on the pulled lab X; one Y/Z; `ws1_3_a1.json`; report + X log | report `20261123-153034`; p50 79.2 / p90 108.94 vs WS1.1-A1 62.4 / 85.8 | 1 session |
 | **Done** | WS2.2 | `tools/test_panel.py` Tk panel | start/pause/resume/terminate, timeline, live metrics, reports, Z window; E2E run `20261123-161423` | 2-3 sessions |
 | **Done** | WS2.3 | X `video` / `stats` / `stop` | panel switches presets without restarting X; E2E `20261123-164025` (live A1→A2, 60 fps) | 1-2 sessions |
@@ -129,6 +131,8 @@ Adjust the sequence to the FYP deadline.
 | WS4.3 Campaign runner | Done | `common/campaign.py` + `tools/run_matrix.py`: round-robin repeats, gap + retry for the Z-reconnect race, session manifest (commit/host/URIs/freeze/observed video/link probe/cells) and the comparison table; 14 tests |
 | WS4.2.1 Campaign hardening | Done | `e2e_raw` sampled next to the EMA (100 ms run: p99 121.1 EMA vs 127.3 raw), comparison prefers raw with `e2e_source`; validity gates (`rtt 0`, backwards, stalls, `z_fps < 57`) + `--require-valid`; `FYP_VIDEO_SIZE`/`FYP_VIDEO_FPS` freeze one video setting per matrix; **chain E-stage now honours the stride** (it encoded every tick while reporting 30 fps); `ws4_3_z_capacity.json` |
 | WS4.3 Docs/archive | Ongoing | this roadmap; README/AGENTS/sync |
+| WS5 Baselines | Done | `client_render` matched vs All Edge **11.05 vs 19.55 ms**; laptop floor **0.84 ms** → ladder +8.46 / +18.86 / +177.81 ms; legacy fallback switch t≈11.6 s, recovery t≈28.8 s, X at 0 fps; stress set corrected (1080p60 All Edge is *marginal*, not impossible) |
+| WS5 G Resources | Done | `common/resources.py` (cores of one process, RSS, `logical_cpus`); report `resources.{x,y,z}` + `cpu_*`/`rss_*`/`present`/`copy` per sample; `CPU core % X/Y/Z` column; four stale-cache leaks fixed; `frame_kb` (achieved) recorded. Findings: placement is a CPU **transfer** (Z 0.70 → 0.67 cores from All Cloud to All Edge) and only removing the codec cuts the client (0.70 → 0.21 cores, 16× faster); state channel is **O(entities) not O(pixels)** (8,958 B/msg at both 720p and 1080p) |
 
 Measured video axis (WS2.3.1, isolated loopback, light workload, 2+8 s):
 

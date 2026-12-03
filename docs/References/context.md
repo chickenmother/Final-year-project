@@ -180,6 +180,64 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   `common.graph._legs_of`): a `client_render` report has no `placement_tasks`, so its chain label is
   `—` and the preset rule said "0 legs" — which silently blanked `e2e − n·rtt` for the fastest row.
   A render-on-Z row now always counts exactly one hop (its `rtt_zy`).
+- **Campaign v3 measured (batch A, 2026-12-03, `docs/reports/campaign_v3/`)** — the first dataset with
+  **resource instrumentation** (WS5 G). Three machines, 100 ms injected, medium, 720p60 unless stated,
+  5 s + 60 s, **6 cells × 5 repeats, 30/30 valid, 0 retries**, one session:
+  All Cloud **185.80 ms** · Offload A/B **159.40** (−14.2 %) · All Edge **16.80** (−91.0 %) ·
+  client_render 720p **8.00** (−95.7 %) · client_render 1080p **13.30** (−92.8 %) · heavy + client_render
+  **13.20** (−92.9 %). 1080p60 and the heavy profile both run at **60.0 fps with no frame loss** — true
+  only because the codec is gone. They are not free, though, and the new instrumentation says what they
+  cost: 1080p adds **+3.7 ms of client work** (render 0.8 → 3.4, present 1.1 → 2.2), heavy adds
+  **+2.4 ms** (render 0.8 → 1.7) and a 2.4× bigger state message. An earlier n=2 pairing put 1080p at
+  +1.45 ms; at n=5 the honest figure is the component pair above, with the rest of the e2e difference
+  being that run's LAN hop (spread 37–67 % on the edge-side rows *is* the hop moving).
+- **Who pays, measured in cores of one process** (`cpu_avg` from `common/resources.py`; Task Manager
+  divides by logical CPUs, so multiply by 100/`logical_cpus` for machine %: X 12, Y 16, Z 8):
+  All Cloud `X 0.85 / Y 0.06 / Z 0.69` (1.60 cores total) · Offload `0.93 / 0.08 / 0.68` (1.69) ·
+  All Edge `0.00 / 0.90 / 0.68` (1.58) · client_render 720p `0 / 0.06 / 0.19` (**0.25**) ·
+  1080p `0 / 0.06 / 0.41` (0.47) · heavy `0 / 0.11 / 0.25` (0.36). Placement is a **CPU transfer**, not a
+  saving: All Cloud → All Edge moves 169 ms of latency and 0.85 core from X to Y while Z barely moves
+  (0.69 → 0.68, −1.4 %). Only removing the codec cuts the client (0.68 → 0.19, 3.6×) *and* is 23× faster;
+  across all three tiers it is 0.25 cores against 1.60 (6.4×). In All Cloud the client burns nearly as
+  much CPU as the cloud (0.69 vs 0.85 cores = 8.6 % vs 7.1 % of those two machines).
+- **The client's frame cost, decomposed** (`decode` / `copy` / `present` / `render`, now separate columns):
+  720p decode path `4.8 + 1.2 + 1.4` = **7.4 ms/frame**; 720p render path `0.8 + 1.1` = **1.9**;
+  1080p render path `3.4 + 2.2` = **5.6**; 1080p software decode **12.1** (+ copy ~3). So the renderer is
+  **3.9× cheaper than decode+copy+present at 720p and 2.7× at 1080p** — the client-side margin for a
+  state-based design, and it is the *only* reason 1080p60 fits.
+- **The crossover, stated with numbers instead of hand-waving**: client_render is cheaper **iff**
+  `render_per_frame < decode + copy`. Render scales with entity count only weakly — fitted from the two
+  profiles as **0.7 ms fixed + ~1.2 µs per entity** (medium ~71 objects → 0.8 ms, heavy ~810 → 1.7 ms),
+  so the `heavy` profile's 10× entities bought +0.9 ms. Reaching decode+copy (6.0 ms at 720p) would need
+  ~4–6 k entities, and `sim` (0.23 ms at 50 bots) would reach ~20–30 ms/frame first — **the entity knob
+  cannot flip it**. Resolution does not flip it either: both sides are pixel-bound, so 720p → 1080p
+  moves decode+copy 6.0 → ~15 ms and render 0.8 → 3.4 ms (ratio 3.9 → 2.7). What does flip it is
+  **per-pixel work** (3D/lighting, not object count) or a **hardware codec** (QSV/NVDEC ≈1–2 ms decode
+  instead of 4.6–12.1) — which is exactly the hardware cells still to run, and why the claim must be
+  stated as conditional rather than "client rendering always wins".
+- **Bandwidth scales along a different axis, and that is the architectural argument**: the state channel
+  is **O(entities), not O(pixels)** — measured **8,958 B/message at 720p and 8,959 B at 1080p** (3,902 vs
+  3,901 messages: byte-identical traffic) = **537 KB/s at 60 Hz**, while `heavy` costs **21,814 B/msg
+  (1.31 MB/s)**, i.e. 10× entities → 2.4× bytes. The codec's *achieved* rate that session was
+  **120 KB/s** for All Edge (4.0 KB/frame at 30 fps) and **414 KB/s** for All Cloud (6.9 KB/frame at
+  60 fps), so at 720p the state stream is **~4.5× more bytes** than the edge codec; it only wins as
+  resolution climbs, because its curve is flat while the codec's is proportional to pixels. Particles
+  are excluded from the snapshot by
+  design, so cosmetic effects cost the state channel **0 bytes** and the codec both encode time and bits.
+  `frame_kb` (achieved, per tier) is now recorded in each report; before this only the *configured*
+  bitrate reached it.
+- **Four stale-cache bugs of one family, all found by reading the campaign back** (each fixed and tested):
+  a long-lived Y diluted a 60 s run's CPU to 0.6 % (sampler re-based at start); an idle X reported the
+  *previous* run's 94 % CPU and 6.7 ms encode plus its task rows (caches cleared, X now reports idle
+  cost honestly); Z's `decode`/`copy`/`render`/`present` survived into a `client_render` run that never
+  decoded (zeroed at `cmd: start`, and Y records them as absent when D is on the client); and
+  `state["channels"]` was only cleared for chain runs, so an All Cloud row claimed the preceding
+  client_render run's 21.8 kB/message. Rule that came out of it: **any per-run number must be proven
+  cleared at run start**, not merely overwritten when data arrives.
+- **Pause guard regression fixed**: `TestRunner._elapsed` keyed off a `self.paused` attribute that does
+  not exist, so the pause fix raised on every start ack; it is now keyed off `phase` and a pause is
+  bounded by `PAUSE_LIMIT_S` (300 s) so an unattended campaign cannot wedge. Z's "not reachable" error
+  now names the fix (`FYP_TEST=1`).
 - **W5 `client_render` shipped and measured** (2026-12-01): `placement: "client_render"` puts **D and E
   on End Z**, so no encoder exists in the path — Y ships `{"t":"state",…}` (~9 KB/tick) and Z restores
   the snapshot into its own `Game` and draws it. Model: only D/E may sit on Z and E-on-Z implies D-on-Z
