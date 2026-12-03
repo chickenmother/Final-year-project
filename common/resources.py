@@ -19,6 +19,7 @@ Two caveats that must travel with any figure quoted from here:
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 import time
 from ctypes import wintypes
@@ -97,7 +98,12 @@ class ResourceSampler:
         self.rss_peak = 0.0
 
     def sample(self):
-        """``{"cpu_s", "cpu_avg", "cpu_peak", "rss_mb"}`` for the current process."""
+        """``{"cpu_s", "cpu_avg", "cpu_peak", "rss_mb", "cpus"}`` for this process.
+
+        ``cpu_avg`` is **cores**, not machine load: 0.69 means 69 % of *one* core.
+        Divide by ``cpus`` (the logical processor count) to get the figure Windows
+        Task Manager shows for the process.
+        """
         now = self._clock()
         cpu = time.process_time()
         step = now - self._last_wall
@@ -117,6 +123,7 @@ class ResourceSampler:
             "cpu_avg": round((cpu - self._cpu0) / wall, 3) if wall > 0 else 0.0,
             "cpu_peak": round(self.cpu_peak, 1),
             "rss_mb": None if rss is None else round(rss, 1),
+            "cpus": os.cpu_count() or 1,
         }
 
     def reset(self):

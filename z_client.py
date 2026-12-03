@@ -130,6 +130,8 @@ async def main():
     pending_space, last_frame = False, None
     resources = ResourceSampler()
     res_at = [0.0, {"cpu": 0.0, "rss": None}]   # [last sample time, last values]
+    st["cpus"] = resources.sample().get("cpus")  # WS5 G: sent once per session
+    st["decoder_changed"] = True                 # so the first message carries it
 
     def resource_sample():
         """This process's CPU/RSS, refreshed at most 4x/s (it is on the hot path)."""
@@ -226,6 +228,7 @@ async def main():
                 msg["want_idr"] = True
             if st.pop("decoder_changed", False):  # report the codec once, not 120x/s
                 msg["decoder"] = st.get("decoder")
+                msg["cpus"] = st.get("cpus")      # WS5 G: logical CPUs, once
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
                 msg["pts"] = time.monotonic()
             await ws.send(json.dumps(msg))

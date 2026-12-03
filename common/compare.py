@@ -337,7 +337,12 @@ def _tier(x_value, y_value):
 
 
 def _cpu_cell(row):
-    """``35 / 8 / 61`` = % of one core used by X / Y / Z, ``—`` when absent."""
+    """``35 / 8 / 61`` = % of **one core** used by X / Y / Z, ``—`` when absent.
+
+    This is not machine load: divide by that tier's logical CPU count (recorded
+    as ``logical_cpus`` in ``environment.resources``) to get the figure Task
+    Manager shows. 0.69 cores on an 8-CPU laptop is ~9 % of the machine.
+    """
     parts = []
     for key in ("cpu_x", "cpu_y", "cpu_z"):
         value = row.get(key)
@@ -393,7 +398,7 @@ def aggregate_markdown(rows):
     """One line per configuration: n, median e2e, min–max, spread, verdict."""
     lines = [
         "| Pattern | Plan | n | e2e p50 (median) | min–max | spread | Δ vs baseline "
-        "| e2e − n·rtt | p90 | ticks/s | CPU % X/Y/Z | valid | reports |",
+        "| e2e − n·rtt | p90 | ticks/s | CPU core % X/Y/Z | valid | reports |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
@@ -438,7 +443,7 @@ def markdown(rows):
     lines = [
         "| Pattern | Report | chain | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs baseline | p90 "
         "| X / Y / Z fps | ticks/s · back · timeouts | render p50 | encode p50 | upload "
-        "| rtt_zy p50 | CPU % X/Y/Z | valid |",
+        "| rtt_zy p50 | CPU core % X/Y/Z | valid |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:

@@ -1331,15 +1331,18 @@ class TestRunner:
         z_stats = state.get("z_stats") or {}
         mine = Y_RESOURCES.summary()
         return {
-            "y": {**mine, "role": "edge (Y)"},
+            "y": {**mine, "logical_cpus": mine.get("cpus"),
+                  "role": "edge (Y)"},
             "x": {"cpu_avg": x_stats.get("cpu_avg"),
                   "cpu_peak": x_stats.get("cpu_peak"),
                   # X sends a per-sample view (rss_mb); peak only if it sent one
                   "rss_peak": x_stats.get("rss_peak") or x_stats.get("rss_mb"),
+                  "logical_cpus": x_stats.get("cpus"),
                   "encoder": x_stats.get("encoder"), "role": "cloud (X)"},
             "z": {"cpu_avg": z_stats.get("cpu"),
                   "rss": z_stats.get("rss"),
                   "present_ms": z_stats.get("present"),
+                  "logical_cpus": state.get("z_cpus"),
                   "decoder": state.get("z_decoder"),
                   "role": "client (Z)"},
         }
@@ -1641,6 +1644,8 @@ async def z_handler(ws):
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
             if m.get("decoder"):
                 state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
+            if m.get("cpus"):
+                state["z_cpus"] = m["cpus"]           # WS5 G: Z's logical CPUs
             if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
                                     "decode": float(m.get("decode", 0.0)),
