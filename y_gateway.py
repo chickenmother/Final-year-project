@@ -67,6 +67,7 @@ last_stream = None     # last "X video on/off" advertised to X
 y_force_key = False    # force an IDR on the next EDGE Y frame
 x_frame_times = collections.deque()     # X frames received (for x_fps)
 y_frame_times = collections.deque()     # frames broadcast by Y (for y_fps)
+y_frame_sizes = collections.deque()     # (time, bytes) of Y's pixel frames
 test_runner = None
 task_stats = TaskStats()               # per-task timings measured on Y (WS3.1)
 offload = {"n": 0, "bytes": 0, "kb_s": 0.0, "total": 0}   # WS3.2 state upload
@@ -163,6 +164,10 @@ def broadcast(data, keyframe=True):
     """
     global y_force_key
     y_frame_times.append(time.monotonic())
+    if isinstance(data, (bytes, bytearray)) and data[:1] in (b"x", b"y", b"X", b"Y"):
+        # WS5: only pixel frames count towards the achieved bitrate; the state
+        # and control messages that share this queue are JSON.
+        y_frame_sizes.append((time.monotonic(), len(data)))
     dropped = False
     for slot in zs.values():
         q = slot["queue"]
@@ -565,6 +570,7 @@ async def ping_loop():
             up.put(json.dumps({"t": "ping", "ts": now}))
         state["x_fps"] = window_fps(x_frame_times, now)
         state["y_fps"] = window_fps(y_frame_times, now)
+        state["y_frame_kb"] = window_frame_kb(y_frame_sizes, now)
         refresh_task_stats()
         if test_runner is not None:
             test_runner.tick(now)
@@ -586,6 +592,20 @@ def window_fps(times, now):
     while times and times[0] < now - 1.0:
         times.popleft()
     return float(len(times))
+
+
+def window_frame_kb(sizes, now):
+    """Mean size of the pixel frames broadcast in the last second (KB).
+
+    WS5: the report used to quote only the *configured* bitrate (2 Mbps for Y),
+    while the bandwidth comparison needs what the encoder actually produced -
+    the number the panel has always shown.
+    """
+    while sizes and sizes[0][0] < now - 1.0:
+        sizes.popleft()
+    if not sizes:
+        return 0.0
+    return round(sum(n for _, n in sizes) / len(sizes) / 1024, 1)
 
 
 def refresh_task_stats():
@@ -968,10 +988,12 @@ class TestRunner:
             return 0.0
         if self.phase == "finished":
             return max(0.0, self.finished_elapsed)
-        if self.paused and self.pause_started is not None:
+        if self.phase == "paused" and self.pause_started is not None:
             # Frozen while paused. Without this the bar kept advancing during a
             # pause and then jumped *backwards* on resume, because resume() adds
             # the held time to measure_start (the panel read the growing value).
+            # Keyed off `phase`, not a `self.paused` attribute - that name does
+            # not exist and using it raised on every start ack (WS5 G bug).
             return max(0.0, self.pause_started - self.measure_start)
         return max(0.0, time.monotonic() - self.measure_start)
 
@@ -1175,6 +1197,8 @@ class TestRunner:
         state["z_stats"] = {}
         state["task_stats"] = {}
         state["x_fps"] = 0.0
+        state["y_frame_kb"] = 0.0
+        y_frame_sizes.clear()
         task_stats.reset()
         send_to_z(json.dumps({"t": "reset_resources"}))
         send_x_control({"t": "reset_resources"})
@@ -1187,7 +1211,8 @@ class TestRunner:
         self.start_retries = 0
         if not send_to_z(json.dumps(payload)):
             self.phase = "error"
-            self.error = "End Z is not reachable"
+            self.error = ("End Z is not reachable - start Z in test mode "
+                          "(FYP_TEST=1) and retry")
             state["test"] = self.snapshot()
             raise PlanError(self.error)
         state["test"] = self.snapshot()
@@ -1379,6 +1404,11 @@ class TestRunner:
             "x_encode": x_stats.get("encode_p50"),
             "x_encode_p95": x_stats.get("encode_p95"),
             "x_kf": x_stats.get("keyframes_s"),
+            # WS5: mean encoded frame size of whichever tier is streaming, so a
+            # bandwidth figure quotes what the encoder produced rather than the
+            # bitrate the plan asked for (kB/s = frame_kb x stream fps).
+            "frame_kb": (x_stats.get("frame_kb") if state.get("mode") == "X"
+                         else state.get("y_frame_kb")),
             "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
             "z_render": round(float(z_stats.get("render", 0.0)), 1),
             # WS5 G: the client's cost split three ways - decode (incl. the AV
@@ -1504,6 +1534,11 @@ class TestRunner:
             "paused_s": round(self.paused_total, 2),
             "game_config": getattr(game, "config", None),
             "mode_final": state.get("mode"),
+            # WS5: achieved pixel-frame size per tier (KB). The codec's cost in
+            # bytes is what the bandwidth argument needs, and until now only the
+            # *configured* bitrate reached the report.
+            "frame_kb": {"x": (state.get("x_stats") or {}).get("frame_kb"),
+                         "y": state.get("y_frame_kb")},
         }
         channels = state.get("channels") or {}
         x_channels = state.get("x_channels") or {}

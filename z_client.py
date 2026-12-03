@@ -411,9 +411,15 @@ async def main():
                         st["pattern"] = m.get("pattern", st["pattern"])
                         st["test_state"] = "running"
                         st["test_t0"] = time.monotonic()
+                        # WS5 G: these costs belong to THIS run. decode/copy/
+                        # render/present are written only when a frame (or a
+                        # state message) arrives, so without this a run that
+                        # never decodes - client_render - reported the decode and
+                        # copy of the last video frame from before the test.
                         st.update(e2e=0.0, e2e_raw=0.0, rzy=0.0, want_idr=False,
                                   game_over=False, score=0, deaths=0,
-                                  return_to_menu=False)
+                                  return_to_menu=False, decode=0.0, copy=0.0,
+                                  render=0.0, present=0.0)
                         sent.clear()
                         seq = 0
                         pending_space = False
