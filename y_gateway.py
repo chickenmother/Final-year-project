@@ -39,6 +39,10 @@ except ImportError:                      # PyAV not installed: JPEG fallback
 
 TICK = 1 / C.TICK_RATE
 CLIENT_RENDER_PATTERN = "client_render"    # WS5: D/E on End Z, no encoder
+# A run left paused cannot advance its elapsed time, so it can never finish on
+# its own; after this long it is finished anyway so an unattended campaign can
+# never wedge (observed: a forgotten pause stalled 26 of 30 cells).
+PAUSE_LIMIT_S = float(os.environ.get("FYP_PAUSE_LIMIT", "300"))
 game = Game()
 state = {"mode": "X", "rtt": 0.0, "rtt_zy": 0.0, "lag": 0, "delay_ms": 0,
          "e2e": 0.0, "tick": 0, "linked": False, "playing": False,
@@ -464,7 +468,8 @@ async def tick_loop():
             continue
         if time.monotonic() >= next_res:            # WS5 G: panel view of Y's CPU
             next_res = time.monotonic() + 1.0
-            state["cpu_y"] = Y_RESOURCES.sample().get("cpu_avg")
+            view = Y_RESOURCES.sample()
+            state["cpu_y"], state["rss_y"] = view.get("cpu_avg"), view.get("rss_mb")
         keys = inp["keys"]
         if inp["latch"] and " " not in keys:
             keys += " "                # a short tap between two ticks is not lost
@@ -963,6 +968,11 @@ class TestRunner:
             return 0.0
         if self.phase == "finished":
             return max(0.0, self.finished_elapsed)
+        if self.paused and self.pause_started is not None:
+            # Frozen while paused. Without this the bar kept advancing during a
+            # pause and then jumped *backwards* on resume, because resume() adds
+            # the held time to measure_start (the panel read the growing value).
+            return max(0.0, self.pause_started - self.measure_start)
         return max(0.0, time.monotonic() - self.measure_start)
 
     def snapshot(self):
@@ -1227,6 +1237,16 @@ class TestRunner:
             state["test"] = self.snapshot()
             return
         if self.phase == "paused":
+            # A paused run no longer advances (elapsed is frozen), so it can
+            # never reach duration - which wedged a whole campaign when a pause
+            # was left on. Give the operator a bounded window, then finish the
+            # run so an unattended session always moves on.
+            if (self.pause_started is not None
+                    and now - self.pause_started > PAUSE_LIMIT_S):
+                print(f"[{time.strftime('%X')}] test paused for more than "
+                      f"{PAUSE_LIMIT_S:g}s; finishing the run")
+                self.finish(reason="paused timeout")
+                return
             state["test"] = self.snapshot()
             return
         if self.phase != "running":

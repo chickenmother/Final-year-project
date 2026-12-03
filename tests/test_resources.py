@@ -41,8 +41,11 @@ class SamplerTests(unittest.TestCase):
     def test_reset_rebases_the_average(self):
         # The fix for a real bug: a long-lived tier diluted a 60 s run to 0.6 %,
         # so every tier re-bases at test start and the average covers the run.
+        import time as _time
         sampler = ResourceSampler()
-        sum(range(300000))                       # burn some CPU
+        deadline = _time.process_time() + 0.05      # burn a measurable amount
+        while _time.process_time() < deadline:
+            pass
         before = sampler.sample()
         self.assertGreater(before["cpu_s"], 0.0)
         sampler.reset()
@@ -104,6 +107,33 @@ class DecoderTests(unittest.TestCase):
                 frames.extend(decoder.decode(payload))
             # Either it decodes, or it demoted itself and still returns frames
             self.assertTrue(frames or decoder.software)
+
+
+class PanelCellsTests(unittest.TestCase):
+    """The panel's CPU/RSS cells and the progress bar (WS5 G)."""
+
+    def test_cpu_and_rss_cells_name_all_three_tiers(self):
+        from tools.panel_model import cpu_cell, rss_cell
+        state = {"x_stats": {"cpu_avg": 0.85, "rss_mb": 84.0},
+                 "cpu_y": 0.05, "rss_y": 67.0,
+                 "z_stats": {"cpu": 0.69, "rss": 81.0}}
+        self.assertEqual(cpu_cell(state), "85 / 5 / 69 %")
+        self.assertEqual(rss_cell(state), "84 / 67 / 81 MB")
+        self.assertEqual(cpu_cell({}), "- / - / - %")
+        self.assertEqual(rss_cell({}), "- / - / - MB")
+
+    def test_paused_run_keeps_its_elapsed_time(self):
+        from tools.panel_model import progress
+        running = {"test": {"state": "running", "duration_s": 60.0,
+                            "elapsed_s": 12.5, "remaining_s": 47.5,
+                            "progress": 0.208}}
+        paused = {"test": {"state": "paused", "duration_s": 60.0,
+                           "elapsed_s": 12.5, "remaining_s": 47.5,
+                           "progress": 0.208}}
+        a, b = progress(running), progress(paused)
+        self.assertEqual(a["progress"], b["progress"])
+        self.assertEqual(a["elapsed_s"], b["elapsed_s"])
+        self.assertIn("paused", b["label"])
 
 
 if __name__ == "__main__":

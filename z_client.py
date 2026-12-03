@@ -82,16 +82,27 @@ async def main():
         """Resize the window for an incoming frame; returns the blit target."""
         nonlocal screen
         info = pygame.display.Info()
+        desktop = (info.current_w, info.current_h)
         target = window_target(display["mode"], stream_size, display["fixed"],
-                               (info.current_w, info.current_h))
+                               desktop)
         if target != display["size"]:
-            screen = pygame.display.set_mode(target)
+            # A stream that needs the whole panel cannot live in a bordered
+            # window (the title bar pushes it off-screen and the bottom is cut
+            # away - that is what "cannot display well" meant at 1920x1080 on
+            # the 1920x1080 laptop).  Borderless keeps it 1:1 and fully visible;
+            # smaller streams keep a normal window so it can be moved.
+            oversized = (target[0] >= desktop[0] - 8
+                         or target[1] >= desktop[1] - 80)
+            flags = pygame.NOFRAME if oversized else 0
+            screen = pygame.display.set_mode(target, flags)
             display["size"] = target
             pygame.display.set_caption(
-                f"Z - end node ({target[0]}x{target[1]}, {display['mode']})")
+                f"Z - end node ({target[0]}x{target[1]}, {display['mode']}"
+                f"{', borderless' if oversized else ''})")
             print(f"[{time.strftime('%X')}] display: {target[0]}x{target[1]} "
                   f"({display['mode']}, stream "
-                  f"{int(stream_size[0])}x{int(stream_size[1])})")
+                  f"{int(stream_size[0])}x{int(stream_size[1])}"
+                  f"{', borderless' if oversized else ''})")
         return target
 
     font = pygame.font.SysFont("consolas", max(18, int(C.WIN_H / 36)))

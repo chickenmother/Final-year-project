@@ -294,6 +294,7 @@ def metrics(state):
         "z_render": fmt(z_stats.get("render"), 1),
         "z_present": fmt(z_stats.get("present"), 1),
         "cpu": cpu_cell(state),
+        "rss": rss_cell(state),
     }
 
 
@@ -310,6 +311,17 @@ def cpu_cell(state):
     for value in (x_stats.get("cpu_avg"), state.get("cpu_y"), z_stats.get("cpu")):
         parts.append("-" if value is None else f"{float(value) * 100:.0f}")
     return " / ".join(parts) + " %"
+
+
+def rss_cell(state):
+    """``85 / 70 / 82 MB`` resident memory per tier (WS5 G), ``-`` if unknown."""
+    state = state or {}
+    x_stats = state.get("x_stats") or {}
+    z_stats = state.get("z_stats") or {}
+    parts = []
+    for value in (x_stats.get("rss_mb"), state.get("rss_y"), z_stats.get("rss")):
+        parts.append("-" if value is None else f"{float(value):.0f}")
+    return " / ".join(parts) + " MB"
 
 
 def offload_line(info):
