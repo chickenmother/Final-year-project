@@ -159,9 +159,16 @@ async def handler(ws):
         """Push a 1 Hz encoder summary while Y has the subscription on."""
         while True:
             await asyncio.sleep(1.0)
-            if stats_on and stats.mature():
-                payload = {"t": "x_stats", **stats.snapshot(),
-                           **X_RESOURCES.sample()}            # WS5 G
+            if stats_on:
+                # WS5 G: always report this tier's resources, even with no
+                # frames - an idle X (All Edge) must show its own idle cost, not
+                # the previous run's stale value. Encoder fields only when there
+                # is something to say.
+                payload = {"t": "x_stats", **X_RESOURCES.sample()}
+                if stats.mature():
+                    payload.update(stats.snapshot())
+                else:
+                    payload["fps"] = 0.0
                 if chain is not None:
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
                 await send(json.dumps(payload))

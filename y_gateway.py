@@ -1166,6 +1166,16 @@ class TestRunner:
         # re-bases its sampler here, before the start is sent.
         Y_RESOURCES.reset()
         state["cpu_y"] = 0.0
+        # WS5 G: clear the per-run caches. A tier that reports nothing during a
+        # run (X in All Edge stops stepping *and* streaming) used to leave the
+        # PREVIOUS run's numbers in the report: an All Edge row claimed cpu_x
+        # 94 % and x_encode 6.7 ms, which were the All Cloud row's values, and
+        # task_stats kept stale hit/render/encode samples for the same reason.
+        state["x_stats"] = {}
+        state["z_stats"] = {}
+        state["task_stats"] = {}
+        state["x_fps"] = 0.0
+        task_stats.reset()
         send_to_z(json.dumps({"t": "reset_resources"}))
         send_x_control({"t": "reset_resources"})
         # WS5: stop sending frames first, so `cmd: start` is not queued behind a
