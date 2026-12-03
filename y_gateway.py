@@ -1130,6 +1130,15 @@ class TestRunner:
         custom = plan.placement in ("custom", CLIENT_RENDER_PATTERN) and table is not None
         chain = Chain(table) if custom else None
         chain_stats = ChannelStats()
+        # WS5 G: the channel counters are filled live only while a chain runs, so
+        # a preset run after one reported the leftover bytes/stalls of the chain
+        # that ran before it (an All Cloud row claimed 21.8 kB per state message it
+        # never sent). Clear them for every run.
+        state["channels"] = {}
+        state["x_channels"] = {}
+        state["stalls"] = 0
+        state["chain_ticks_s"] = None
+        state["chain_inflight"] = False
         if custom:
             state["edge_only"] = False      # the chain decides who steps/streams
             state["remote_ab"] = False
@@ -1387,6 +1396,10 @@ class TestRunner:
         x_stats = state.get("x_stats") or {}
         game_state = state.get("game") or {}
         y_res = Y_RESOURCES.sample()             # WS5 G: Y's own cost, 5 Hz
+        # WS5 G: when D lives on the client there is no codec in the path, so a
+        # decode/copy figure would be a leftover from some earlier video frame.
+        # Record nothing instead of a number the run never paid.
+        streaming = not (chain is not None and chain.owner("D") == CLIENT_TIER)
         return {
             "t": round(elapsed, 2),
             "wall": round(time.time(), 3),
@@ -1409,11 +1422,12 @@ class TestRunner:
             # bitrate the plan asked for (kB/s = frame_kb x stream fps).
             "frame_kb": (x_stats.get("frame_kb") if state.get("mode") == "X"
                          else state.get("y_frame_kb")),
-            "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
+            "z_decode": (round(float(z_stats.get("decode", 0.0)), 1)
+                         if streaming else None),
             "z_render": round(float(z_stats.get("render", 0.0)), 1),
             # WS5 G: the client's cost split three ways - decode (incl. the AV
             # frame to PIL), copy (PIL to bytes) and present (blit + flip).
-            "copy": z_stats.get("copy"),
+            "copy": z_stats.get("copy") if streaming else None,
             # WS5 G: who pays. cpu_* are cores used (0.35 = 35 % of one core),
             # rss_* MB, present = Z's blit+flip (ms). Meaningful per tier across
             # patterns; the three machines are not comparable with each other.
