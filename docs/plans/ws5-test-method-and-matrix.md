@@ -153,6 +153,22 @@ as a one-line history note).
 **Acceptance:** a table where each tier's cost is separately attributable, with the unit stated, and a
 documented crossover for when a state-based client stops being the cheaper one.
 
+### W9 — Render load: where local rendering stops being viable (WS5 H, ~15 min machine time)
+- [x] Plan field `render_overdraw` (1..64): the renderer draws the scene N times per frame **at the same
+      positions**, so pixels, state and bitrate are unchanged and only raster cost scales. A test asserts a
+      ×4 frame is byte-identical to ×1. Y applies it for its own D stage and forwards it to Z.
+- [x] 12 cells: N ∈ {2,4,8,16,32,64} × {client_render, All Edge}, 2 repeats, 24/24 valid.
+- [x] `tools/render_load.py` prints e2e, achieved Z fps, the per-tier stage costs, the **limiting tier's
+      ms/frame** and its **implied capacity** (`1000 / ms`), so headroom above the 60 Hz tick is quotable.
+- [x] Archived: `docs/reports/render_load/`.
+
+**Result:** the **server saturates first, at about half the load** — All Edge leaves 60 fps between ×16 and
+×32 (Y 18.6 ms/frame: render *and* encode), while client_render still holds 60.0 fps at ×32 (Z 10.2 ms) and
+fails at ×64. So streaming does **not** rescue a game that is too heavy for the client on this testbed; what
+streaming buys is the CPU transfer and resolution independence, not a heavier renderer. Reversing the
+boundary needs the codec off the CPU (NVENC/QSV). Overload also degrades in two shapes: the video path loses
+frames and keeps latency (~100 ms), the state path keeps a frame rate and loses synchrony (2.9 s of e2e).
+
 ## Progress log
 
 | # | item | status | evidence |

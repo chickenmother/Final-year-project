@@ -249,3 +249,32 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   19.55 ms (−8.50 ms, −43 %), 60.0 tick/s, 0 backwards/0 timeouts, `z_render` 0.70 ms, state
   537 KB/s.** The fourth placement point (render on X / Y / Z) plus the state-vs-pixels trade-off
   (bandwidth + the client holds authoritative state). Archived: `docs/reports/client_render/`.
+- **Render-load sweep measured (2026-12-04, `docs/reports/render_load/`)** — the experiment the resource
+  work was building towards. A plan field `render_overdraw: N` draws the scene N times per frame **at the
+  same positions**, so pixels, state and bitrate are unchanged (a test asserts ×4 is *byte-identical* to
+  ×1) and only raster cost scales. 12 cells (N ∈ {2,4,8,16,32,64} × client_render / All Edge), 2 repeats,
+  **24/24 valid**. Result: **the server saturates first, at about half the load.** All Edge leaves 60 fps
+  between ×16 and ×32 (Y must render *and* encode in 16.7 ms; encode alone is 5–6 ms → **Y 18.6 ms/frame,
+  56.2 fps** at ×32), while `client_render` still holds **60.0 fps at ×32** (Z 10.2 ms) and only fails at
+  ×64 (Z 19.9 ms, 49.4 fps). So "streaming rescues a game that is too heavy for the client" is **false on
+  this testbed** — a streaming server renders the same scene plus an encode, so a client-rendered pipeline
+  always has ~one encoder's worth of headroom more. What survives is the narrow, correct claim: streaming
+  moves the render off the client at the price of paying it again (plus encoding) on the server. Reversing
+  it needs the hardware cell: NVENC/QSV take the codec off the CPU (~2 ms encode, ~1.5 ms decode) and the
+  comparison becomes "client CPU render" vs "server render + bounded codec cost".
+- **Overload degrades in two different shapes, which was not in the plan**: at ×64 both are past budget —
+  All Edge goes to 34.7 fps with e2e **100 ms** (fewer frames exist, Z's capped queue stays short: **loses
+  frames, keeps latency**), while `client_render` goes to 49.4 fps with e2e **2,889 ms** (every tick still
+  ships a snapshot and Z consumes them in order: **keeps a frame rate, loses synchrony**). The video path
+  caps its queue at 30 frames then drops to the next keyframe; the state path has **no backpressure** — a
+  fix (drop state messages when the client is behind) is recorded as future work. `tools/render_load.py`
+  prints the **implied capacity** `1000 / ms-per-frame`, which is how headroom above the 60 Hz tick is
+  quoted: at ×1, Y's pipeline could sustain **≈145 fps** (2.4× margin).
+- **Z's window could come back off-screen after a borderless resize** (operator report: "in the taskbar but
+  not on screen"). Cause: the 1080p fix makes a stream as big as the desktop `NOFRAME`, and switching
+  between `NOFRAME` and a normal window makes SDL/Windows re-create the window — it returns hidden, parked
+  at −32000. `common/win.ensure_visible()` now restores first (a minimised window reports a bogus 160×28
+  rect), re-reads the real geometry and re-centres only when the window would be unusable, once per size
+  change (never per frame, so it cannot steal focus mid-run). Verified on a real window: −32000 → centred
+  in the work area, minimised → restored. Geometry is pure (`common/display.visible_position`,
+  `is_off_screen`) and unit-tested.

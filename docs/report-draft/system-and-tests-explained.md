@@ -333,6 +333,51 @@ encode time and bits. Two axes, two answers — which is the honest shape of the
 
 Archive: `docs/reports/campaign_v3/` (table, CSV, figure, session manifest, 30 raw reports).
 
+## 11c. Where local rendering stops being viable — the render-load sweep
+
+Section 11b's crossover was a *computed* boundary. It is now measured, with a knob that changes only the
+renderer: **draw the scene N times per frame at the same positions**. Pixels, state and bitrate are
+identical (a unit test asserts a ×4 frame is byte-for-byte equal to ×1), so the sweep adds raster work and
+nothing else. Twelve cells, N ∈ {2,4,8,16,32,64} × {client render, All Edge}, 2 repeats, 24/24 valid
+(`docs/reports/render_load/`):
+
+| overdraw | client_render: Z ms/frame | Z fps | All Edge: Y ms/frame | Z fps |
+|---|---|---|---|---|
+| ×1 | 1.9 | 60.0 | 6.9 | 60.0 |
+| ×8 | 2.9 | 60.0 | 10.7 | 60.0 |
+| ×16 | 5.8 | 60.0 | 10.9 | 60.0 |
+| **×32** | 10.2 | **60.0** | **18.6** | **56.2** |
+| **×64** | **19.9** | **49.4** | **27.4** | **34.7** |
+
+**The server breaks first, at about half the load.** All Edge leaves 60 fps between ×16 and ×32, because
+Y must finish *render + encode* inside 16.7 ms and the encode alone is 5–6 ms; `client_render` still holds
+60.0 fps at ×32 and only fails at ×64. The consequence is worth stating plainly, because it is the
+opposite of the intuition the experiment was set up to confirm:
+
+> **On this testbed, streaming never rescues a game that is too heavy for the client.** A streaming server
+> renders the same scene *and* encodes it, so a client-rendered pipeline has roughly one encoder's worth of
+> headroom more. What streaming buys is not "a heavier game than the client can draw" but "the client does
+> not have to hold the game at all" — the CPU **transfer** of section 11b, and the resolution independence
+> of section 11b's bandwidth table.
+
+That is not a failure of the experiment; it is the result. It also names precisely what would reverse it:
+take the codec off the CPU. With NVENC (≈2 ms of a dedicated engine instead of 5–6 ms of a core) and a
+hardware decoder (≈1.5 ms instead of 4.8 ms), the server's per-frame CPU is just the render and the
+client's is just a bounded decode — which is exactly why commercial cloud gaming is built that way, and why
+the hardware cells are the next step rather than a nicety.
+
+**And the two pipelines fail differently, which was not planned.** At ×64 both are past budget:
+
+| at ×64 | fps | e2e p50 | behaviour |
+|---|---|---|---|
+| All Edge | 34.7 | **100 ms** | the server is slow, so fewer frames exist; Z's queue is capped at 30 and it drops to the next keyframe → **loses frames, keeps latency** |
+| client_render | 49.4 | **2,889 ms** | every tick still ships a snapshot and Z consumes them in order → **keeps a frame rate, loses synchrony** |
+
+The state path has **no backpressure**: it reports 49 fps while showing a picture nearly three seconds old.
+That is an implementation gap in this client-render path (the fix is the rule the video path already
+follows — drop state when the client is behind), and it belongs next to the latency win as its cost:
+**a state-based client that cannot keep up loses synchrony rather than frame rate.**
+
 ## 12. The baselines: local floor, and the ladder up from it
 
 | point | what it pays | e2e p50 | over the floor |
