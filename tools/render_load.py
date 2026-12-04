@@ -38,10 +38,14 @@ def _task(env, name, tier):
     return (((env.get("task_stats") or {}).get(name) or {}).get(tier) or {}).get("p50")
 
 
-def sweep_rows(reports_dir):
+def sweep_rows(reports_dir, ids=None):
     """One row per (plan, overdraw): means over the repeats, plus capacity."""
     groups = {}
-    for path in sorted(Path(reports_dir).glob("*/*.json")):
+    if ids:
+        paths = [Path(reports_dir) / str(rid) / (str(rid) + ".json") for rid in ids]
+    else:
+        paths = sorted(Path(reports_dir).glob("*/*.json"))
+    for path in paths:
         try:
             report = report_mod.load(str(path.parent), path.stem)
         except Exception:
@@ -61,9 +65,16 @@ def sweep_rows(reports_dir):
             values = [float(v) for v in values if isinstance(v, (int, float))]
             return statistics.median(values) if values else None
 
-        summary = runs[0][0]
         env = runs[0][2]
-        render = med(lambda s, p, e, o: _p50(s, "z_render"))
+        on_client = str(env.get("render_tier") or "").upper() == "Z"
+        # Who renders decides where the render cost lives: End Z records it as
+        # z_render, while an edge-rendered row leaves that at 0 and records the
+        # cost as Y's "render" task. Reading the wrong one silently drops the
+        # biggest term (it made All Edge look like encode-only).
+        if on_client:
+            render = med(lambda s, p, e, o: _p50(s, "z_render"))
+        else:
+            render = med(lambda s, p, e, o: _task(e, "render", "Y"))
         present = med(lambda s, p, e, o: _p50(s, "present"))
         decode = med(lambda s, p, e, o: _p50(s, "z_decode"))
         encode = med(lambda s, p, e, o: (_task(e, "encode", "Y")
@@ -72,13 +83,13 @@ def sweep_rows(reports_dir):
         cpu_y = med(lambda s, p, e, o: (s.get("cpu_y") or {}).get("p50"))
         client_ms = None
         server_ms = None
-        if str(env.get("render_tier") or "").upper() == "Z":
+        if on_client:
             client_ms = sum(v for v in (render, present) if v)
         else:
             server_ms = sum(v for v in (render, present, encode) if v)
         rows.append({
             "name": name, "placement": placement, "overdraw": overdraw,
-            "n": len(runs),
+            "n": len(runs), "on_client": on_client,
             "e2e": med(lambda s, p, e, o: _p50(s, "e2e_raw")),
             "z_fps": med(lambda s, p, e, o: _p50(s, "z_fps")),
             "render": render, "present": present, "decode": decode,
@@ -118,9 +129,18 @@ def markdown(rows):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reports", default=str(ROOT / "logs" / "reports"))
+    parser.add_argument("--manifest", default=None,
+                        help="session manifest whose cells define the sweep "
+                             "(keeps an aborted or older session out of the table)")
     parser.add_argument("--out", default=None)
     args = parser.parse_args(argv)
-    rows = sweep_rows(args.reports)
+    ids = None
+    if args.manifest:
+        import json
+        data = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        ids = [cell["report"] for cell in data.get("cells", [])
+               if cell.get("report") and cell.get("ok")]
+    rows = sweep_rows(args.reports, ids)
     if not rows:
         print("no render-overdraw reports found")
         return 1
