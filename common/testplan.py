@@ -26,6 +26,7 @@ MAX_DELAY_MS = 400
 MAX_DURATION_S = 600.0
 MAX_WARMUP_S = 60.0
 MAX_HOLD_S = 600.0
+MAX_RENDER_OVERDRAW = 64     # WS5: per-frame render overdraw cap
 
 MODE_OVERRIDE = {"auto": None, "cloud": "X", "edge": "Y"}
 
@@ -171,6 +172,23 @@ def _choice(raw, name, choices, default):
     return canonical[value]
 
 
+def _overdraw(raw):
+    """Per-frame render overdraw (WS5): integer 1..MAX_RENDER_OVERDRAW, 1 = normal."""
+    if raw is None:
+        return 1
+    if isinstance(raw, bool):
+        raise PlanError("render_overdraw must be an integer")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise PlanError("render_overdraw must be an integer") from None
+    if isinstance(raw, float) and float(raw) != value:
+        raise PlanError("render_overdraw must be an integer")
+    if not 1 <= value <= MAX_RENDER_OVERDRAW:
+        raise PlanError(f"render_overdraw must be 1..{MAX_RENDER_OVERDRAW}")
+    return value
+
+
 @dataclass
 class Event:
     at_s: float
@@ -263,6 +281,10 @@ class TestPlan:
     placement_tasks: dict = field(default_factory=dict)
     input_pattern: str = "strafe"
     events: list[Event] = field(default_factory=list)
+    # WS5 "render load": draw the scene this many times per frame (identical
+    # pixels, N x the raster work). 1 = the shipped game. Y applies it and
+    # forwards it to End Z, so a client_render run can be loaded too.
+    render_overdraw: int = 1
 
     @classmethod
     def from_dict(cls, raw):
@@ -293,6 +315,7 @@ class TestPlan:
             input_pattern=_choice(raw.get("input_pattern"), "input_pattern",
                                   INPUT_PATTERNS, "strafe"),
             events=events,
+            render_overdraw=_overdraw(raw.get("render_overdraw")),
         )
         plan.validate()
         return plan
@@ -316,6 +339,8 @@ class TestPlan:
             out["x_video"] = dict(self.x_video)
         if self.y_video:
             out["y_video"] = dict(self.y_video)
+        if self.render_overdraw != 1:
+            out["render_overdraw"] = int(self.render_overdraw)
         return out
 
     def validate(self):
@@ -335,6 +360,8 @@ class TestPlan:
         # edited in the panel must not reach a tier with a bad size/fps.
         video_setting(self.x_video, "x_video")
         video_setting(self.y_video, "y_video")
+        if not 1 <= int(self.render_overdraw) <= MAX_RENDER_OVERDRAW:
+            raise PlanError(f"render_overdraw must be 1..{MAX_RENDER_OVERDRAW}")
         if self.placement not in PLACEMENTS:
             raise PlanError("placement is invalid")
         if self.placement == "custom":

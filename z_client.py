@@ -357,6 +357,15 @@ async def main():
                     # WS5 G: averages must cover the run, not the process life
                     resources.reset()
                     res_at[0] = 0.0
+                elif kind == "render":
+                    # WS5 render load: N x the raster work per frame, same pixels.
+                    try:
+                        from game.render import set_overdraw
+                        applied = set_overdraw(m.get("overdraw", 1))
+                    except Exception as exc:
+                        applied = 1
+                        print(f"[{time.strftime('%X')}] overdraw not applied: {exc!r}")
+                    print(f"[{time.strftime('%X')}] render overdraw x{applied}")
                 elif kind == "display":
                     # WS5: runtime window policy from the panel/Y.
                     mode = str(m.get("mode") or display["mode"]).lower()

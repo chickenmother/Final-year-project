@@ -107,6 +107,35 @@ class GameCoreTests(unittest.TestCase):
         self.assertGreater(len(jpg), 100)
         self.assertEqual(jpg[:2], b"\xff\xd8")
 
+    def test_render_overdraw_redraws_the_same_frame(self):
+        """WS5 render load: N x the raster work, pixel-identical output.
+
+        That equivalence is the whole point - the sweep raises cost without
+        changing the scene, the state, or the bitrate.
+        """
+        import pygame
+
+        from game import render as render_mod
+        game = Game("medium", seed=7)
+        for _ in range(20):
+            game.step("d")
+        size = (game.workload.width, game.workload.height)
+        render_mod.set_overdraw(1)
+        try:
+            one = pygame.image.tobytes(
+                game.render_surface(size, smooth=False), "RGB")
+            self.assertEqual(render_mod.set_overdraw(4), 4)
+            self.assertEqual(render_mod.overdraw(), 4)
+            four = pygame.image.tobytes(
+                game.render_surface(size, smooth=False), "RGB")
+        finally:
+            render_mod.set_overdraw(1)
+        self.assertEqual(one, four)
+        self.assertEqual(render_mod.overdraw(), 1)
+        self.assertEqual(render_mod.set_overdraw(999), 64)      # bounded
+        self.assertEqual(render_mod.set_overdraw("nonsense"), 1)  # never raises
+        render_mod.set_overdraw(1)
+
 
 class ConfigTests(unittest.TestCase):
     def test_defaults_are_complete_and_editable(self):

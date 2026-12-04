@@ -1211,6 +1211,19 @@ class TestRunner:
         task_stats.reset()
         send_to_z(json.dumps({"t": "reset_resources"}))
         send_x_control({"t": "reset_resources"})
+        # WS5 render load: the plan may ask for N x the raster work per frame
+        # (identical pixels). Y applies it for its own D stage and forwards the
+        # value, because in client_render D runs on End Z.
+        try:
+            from game.render import set_overdraw
+            applied_overdraw = set_overdraw(plan.render_overdraw)
+        except Exception as exc:                      # never lose a run for this
+            print(f"[{time.strftime('%X')}] render overdraw not applied: {exc!r}")
+            applied_overdraw = 1
+        state["render_overdraw"] = applied_overdraw
+        send_to_z(json.dumps({"t": "render", "overdraw": applied_overdraw}))
+        if applied_overdraw != 1:
+            print(f"[{time.strftime('%X')}] test: render overdraw x{applied_overdraw}")
         # WS5: stop sending frames first, so `cmd: start` is not queued behind a
         # 1080p backlog on Z's socket (that is how "End Z did not start the
         # match" happened at 12:31:24 and 12:32:31 on the real stack).
@@ -1548,6 +1561,9 @@ class TestRunner:
             "paused_s": round(self.paused_total, 2),
             "game_config": getattr(game, "config", None),
             "mode_final": state.get("mode"),
+            # WS5: the render load in force (1 = shipped game). Same pixels, N x
+            # the raster work; recorded so a run cannot be quoted without it.
+            "render_overdraw": state.get("render_overdraw", 1),
             # WS5: achieved pixel-frame size per tier (KB). The codec's cost in
             # bytes is what the bandwidth argument needs, and until now only the
             # *configured* bitrate reached the report.
