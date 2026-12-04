@@ -278,3 +278,19 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   change (never per frame, so it cannot steal focus mid-run). Verified on a real window: −32000 → centred
   in the work area, minimised → restored. Geometry is pure (`common/display.visible_position`,
   `is_off_screen`) and unit-tested.
+- **Batch B measured (2026-12-04, `docs/reports/campaign_v3_b/`)** — 18/18 runs valid, 0 retries, three
+  answers the matrix was missing:
+  - **Transients are filtered by placement, not by a fallback.** A 300 ms spike for 5 s at t=25 costs All Cloud
+    **+93 ms of p90** (p50 77.35, p90 170.70, max 577) and All Edge / client_render **~+2 ms** (p90 23.95 /
+    13.30) — the two edge-side patterns never cross the X↔Y leg, so there is nothing to lose. (These plans
+    carry no baseline delay event, so their absolute e2e is the real link, not the 100 ms emulation: not
+    comparable with campaign v3's 185.80.)
+  - **Offload C** (A,B,C on X · D,E on Y) fills the last placement gap and prices a *pixel* crossing per tick:
+    **56.50 ms at 17.1 tick/s** (≈1/RTT), CPU 1/34/29 — between All Cloud (60 tick/s) and All Edge (16.80 ms,
+    60 tick/s).
+  - **1080p30 holds 30.0 fps** in every repeat (e2e 35.30 ms, spread 3.0 %, Z decode 8.8–9.3 + present 2.5,
+    Y render 3.5 + encode 10.5–10.7, CPU Y 1.04 / Z 0.67 cores), where 1080p60 does not. The honest 1080p
+    statement is therefore **"the codec, not the resolution, is what this rig cannot afford at 60 Hz"**.
+  - Caveat recorded in the archive: `ws5_spike_legacy` is **not** a fallback-switching measurement — Y at 95 %
+    of a core and X at 1 % show the legacy logic had already switched to the edge before the run (its shipped
+    80/50 ms thresholds are tighter than this link). Switching behaviour stays in `legacy_fallback/`.

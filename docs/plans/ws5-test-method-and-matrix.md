@@ -169,6 +169,17 @@ streaming buys is the CPU transfer and resolution independence, not a heavier re
 boundary needs the codec off the CPU (NVENC/QSV). Overload also degrades in two shapes: the video path loses
 frames and keeps latency (~100 ms), the state path keeps a frame rate and loses synchrony (2.9 s of e2e).
 
+### W10 — Batch B: transients, the placement gap, and the definition the rig can afford
+- [x] 300 ms spike for 5 s at t=25 on four patterns (3 repeats) — `docs/reports/campaign_v3_b/`.
+- [x] **Offload C** (A,B,C on X · D,E on Y): the placement gap that costs one *pixel* crossing per tick.
+- [x] **1080p30** All Edge (3 repeats, `--min-z-fps 29` because the plan declares 30 fps).
+
+**Result:** the transient is filtered by **placement, not by a fallback** — the spike costs +93 ms of p90 on
+All Cloud (max 577 ms) and ~+2 ms on All Edge / client_render, which never cross that leg. Offload C is the
+price of a pixel crossing: **17.1 tick/s** (1/RTT) for 56.50 ms, between All Cloud's 60 tick/s and All Edge's
+16.80 ms. And **1080p30 holds 30.0 fps** where 1080p60 does not, so the 1080p conclusion is "the codec, not
+the resolution, is what this rig cannot afford at 60 Hz".
+
 ## Progress log
 
 | # | item | status | evidence |
