@@ -15,7 +15,7 @@ try:
     from common.video import H264Decoder
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
-from common.win import hires_timer
+from common.win import ensure_visible, hires_timer
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
@@ -72,6 +72,7 @@ async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
+    ensure_visible(screen)          # WS5: never start life off-screen
     # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
     # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
     # scales every frame (the old behaviour, useful to measure a limited client).
@@ -103,6 +104,10 @@ async def main():
                   f"({display['mode']}, stream "
                   f"{int(stream_size[0])}x{int(stream_size[1])}"
                   f"{', borderless' if oversized else ''})")
+            # WS5: the NOFRAME <-> windowed switch can leave the window hidden
+            # (in the taskbar, drawn nowhere) or parked off-screen. Put it back
+            # where it can be seen - once per size change, not every frame.
+            ensure_visible(screen)
         return target
 
     font = pygame.font.SysFont("consolas", max(18, int(C.WIN_H / 36)))

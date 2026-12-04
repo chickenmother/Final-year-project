@@ -9,7 +9,7 @@ import os
 import unittest
 
 from common import config as C
-from common.display import window_target
+from common.display import is_off_screen, visible_position, window_target
 
 
 class WindowTargetTests(unittest.TestCase):
@@ -76,6 +76,37 @@ class WindowConfigTests(unittest.TestCase):
     def test_garbage_falls_back_to_auto(self):
         self.assertEqual(self.parse("garbage")[0], "auto")
         self.assertEqual(self.parse("1920")[0], "auto")
+
+
+class WindowVisibilityTests(unittest.TestCase):
+    """WS5 fix: a NOFRAME <-> windowed switch could park the window off-screen.
+
+    The symptom was "I can see it in the taskbar but it is not on screen"; the
+    client now checks where the window actually is and centres it when it would
+    be unusable. The geometry is pure, so it is testable without a display.
+    """
+
+    WORK = (0, 0, 1920, 1040)          # 1920x1080 desktop minus a 40 px taskbar
+
+    def test_centres_a_window_that_fits(self):
+        self.assertEqual(visible_position((1280, 720), self.WORK), (320, 160))
+        self.assertEqual(visible_position((1920, 1040), self.WORK), (0, 0))
+
+    def test_pins_a_window_larger_than_the_area_instead_of_hiding_it(self):
+        # A 1080p window on a 1040 px work area cannot be centred at a positive
+        # offset; it must still be pinned to the top-left, never moved off screen.
+        self.assertEqual(visible_position((1920, 1080), self.WORK), (0, 0))
+
+    def test_off_screen_detects_the_windows_hidden_parking_spot(self):
+        self.assertTrue(is_off_screen((-32000, -32000), (1280, 720), self.WORK))
+        self.assertTrue(is_off_screen((2500, 100), (1280, 720), self.WORK))
+        self.assertTrue(is_off_screen((100, -700), (1280, 720), self.WORK))
+
+    def test_off_screen_tolerates_a_partly_visible_window(self):
+        self.assertFalse(is_off_screen((0, 0), (1280, 720), self.WORK))
+        self.assertFalse(is_off_screen((1200, 800), (1280, 720), self.WORK))
+        # ... but not one that only overlaps by a few pixels
+        self.assertTrue(is_off_screen((1910, 1030), (1280, 720), self.WORK))
 
 
 if __name__ == "__main__":

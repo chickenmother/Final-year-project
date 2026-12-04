@@ -5,3 +5,58 @@ def hires_timer():
         ctypes.windll.winmm.timeBeginPeriod(1)
     except Exception:
         pass
+
+
+def ensure_visible(screen=None):
+    """Make the current window visible and keep it inside the work area.
+
+    WS5: switching between a borderless window (a stream as big as the screen)
+    and a normal one makes SDL/Windows re-create the window, and it can come back
+    hidden - present in the taskbar, drawn nowhere - or parked off-screen at
+    -32000.  Called after every resize (not per frame), this restores it, shows
+    it, and centres it only when it would otherwise be unusable.
+
+    Returns True when the window was moved or shown. Never raises: a display
+    problem must not kill the client.
+    """
+    try:
+        import ctypes
+        import ctypes.wintypes
+        import pygame
+
+        from common import display as display_policy
+
+        info = pygame.display.get_wm_info()
+        hwnd = info.get("window")
+        if not hwnd:
+            return False
+        user32 = ctypes.windll.user32
+        changed = False
+        # Restore first: a minimised window reports a tiny (160x28) rect, so any
+        # geometry read before ShowWindow is meaningless.
+        if (user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd)):
+            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+            changed = True
+        rect = ctypes.wintypes.RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return changed
+        size = (rect.right - rect.left, rect.bottom - rect.top)
+        work = ctypes.wintypes.RECT()
+        # SPI_GETWORKAREA = 0x0030: the desktop minus the taskbar.
+        if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0):
+            return changed
+        area = (work.left, work.top, work.right, work.bottom)
+        position = (rect.left, rect.top)
+        if display_policy.is_off_screen(position, size, area):
+            x, y = display_policy.visible_position(size, area)
+            # SWP_NOSIZE | SWP_NOZORDER
+            user32.SetWindowPos(hwnd, 0, int(x), int(y), 0, 0, 0x0001 | 0x0004)
+            changed = True
+        if changed:
+            user32.SetForegroundWindow(hwnd)
+            print(f"[ensure_visible] window {size[0]}x{size[1]} at "
+                  f"{position} -> shown/repositioned inside {area}")
+        return changed
+    except Exception:
+        return False
+
