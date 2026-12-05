@@ -1,0 +1,200 @@
+{
+  "started": "2026-12-05T14:54:13",
+  "finished": "2026-12-05T14:59:00",
+  "commit": "cecc055",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 2,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_ovd32_all_cloud",
+      "path": "tools\\plans\\ws5_ovd32_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-145416",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_ab",
+      "path": "tools\\plans\\ws5_ovd32_offload_ab.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-145445",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_c",
+      "path": "tools\\plans\\ws5_ovd32_offload_c.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-145514",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_edge",
+      "path": "tools\\plans\\ws5_ovd32_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-145542",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_client_render",
+      "path": "tools\\plans\\ws5_ovd32_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-145611",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_cloud",
+      "path": "tools\\plans\\ws5_ovd32_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-145640",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_ab",
+      "path": "tools\\plans\\ws5_ovd32_offload_ab.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-145708",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_c",
+      "path": "tools\\plans\\ws5_ovd32_offload_c.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-145737",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_edge",
+      "path": "tools\\plans\\ws5_ovd32_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-145806",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_client_render",
+      "path": "tools\\plans\\ws5_ovd32_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-145834",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261205-145416",
+    "20261205-145445",
+    "20261205-145514",
+    "20261205-145542",
+    "20261205-145611",
+    "20261205-145640",
+    "20261205-145708",
+    "20261205-145737",
+    "20261205-145806",
+    "20261205-145834"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\stress_all.md",
+  "video_observed": [
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_ovd32_all_cloud.json",
+    "tools\\plans\\ws5_ovd32_offload_ab.json",
+    "tools\\plans\\ws5_ovd32_offload_c.json",
+    "tools\\plans\\ws5_ovd32_all_edge.json",
+    "tools\\plans\\ws5_ovd32_client_render.json"
+  ]
+}
