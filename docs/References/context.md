@@ -294,3 +294,17 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   - Caveat recorded in the archive: `ws5_spike_legacy` is **not** a fallback-switching measurement — Y at 95 %
     of a core and X at 1 % show the legacy logic had already switched to the edge before the run (its shipped
     80/50 ms thresholds are tighter than this link). Switching behaviour stays in `legacy_fallback/`.
+- **The hardware codec was measured and it did not help** (2026-12-05, `docs/reports/hardware_codec/`) — the
+  cell the render-load boundary pointed at, run and **falsified** for this implementation. Y on `h264_nvenc`
+  (RTX 2070 SUPER, confirmed in the banner), Z on `h264_qsv`, same 3 overdraw cells × 2 repeats, 12/12 valid:
+  NVENC made the server **slower** (×32: 18.61 → **19.79 ms/frame**, 56.2 → **46.8 fps**; ×16: +3.9 ms), and
+  the encode stage itself barely moved (4.5–5.6 vs 4.8–6.4 ms) — the growth is the per-frame pygame→yuv420p
+  conversion, the upload and the session bookkeeping competing with the renderer for the same core. Z on QSV
+  decoded at **18 fps vs software's 60** (1.07 vs 0.68 cores) because PyAV downloads every frame to system
+  memory. So the boundary **moved inward, not outward**: a CPU renderer feeding a host-memory encoder pays more
+  in copies than it saves in transform. The software baseline of campaigns v2/v3 is therefore the right one for
+  every number in the report, and the hardware argument needs a **zero-copy** pipeline (D3D11 texture → NV12 →
+  NVENC, NVDEC → texture → present) — different architecture, recorded as future work rather than attempted.
+  Also measured: `z_decode` under-reports a hardware decoder's true cost (it times only `decode()`, 5.4 ms,
+  while the frame download lands outside the stage), which is why the archive quotes the *effect* (18 fps) and
+  not the stage figure. Y was restored to libx264 afterwards.

@@ -180,6 +180,17 @@ price of a pixel crossing: **17.1 tick/s** (1/RTT) for 56.50 ms, between All Clo
 16.80 ms. And **1080p30 holds 30.0 fps** where 1080p60 does not, so the 1080p conclusion is "the codec, not
 the resolution, is what this rig cannot afford at 60 Hz".
 
+### W11 — The hardware cell (NVENC/QSV), and it came out negative
+- [x] Y rebuilt on `h264_nvenc` (RTX 2070 SUPER, confirmed in the banner), Z on `h264_qsv`; same three
+      overdraw cells × 2 repeats, **12/12 valid**.
+- [x] Archived: `docs/reports/hardware_codec/` (table, latency table, manifest, 13 runs incl. the QSV probe).
+
+**Result:** the boundary **moved inward**. NVENC made the server slower (×32: 18.61 → 19.79 ms/frame,
+56.2 → 46.8 fps) because the per-frame pygame→yuv420p conversion, upload and session bookkeeping cost more
+than the transform they replace; QSV decode ran at **18 fps** against software's 60. Both hardware paths are
+dominated by host↔device copies. The software baseline is therefore the correct one for this report, and a
+zero-copy pipeline is recorded as future work. The prediction in the report draft is marked **falsified**.
+
 ## Progress log
 
 | # | item | status | evidence |

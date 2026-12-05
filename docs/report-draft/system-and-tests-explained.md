@@ -366,7 +366,7 @@ hardware decoder (≈1.5 ms instead of 4.8 ms), the server's per-frame CPU is ju
 client's is just a bounded decode — which is exactly why commercial cloud gaming is built that way, and why
 the hardware cells are the next step rather than a nicety.
 
-**And the two pipelines fail differently, which was not planned.** At ×64 both are past budget:
+**The two pipelines fail differently, which was not planned.** At ×64 both are past budget:
 
 | at ×64 | fps | e2e p50 | behaviour |
 |---|---|---|---|
@@ -377,6 +377,32 @@ The state path has **no backpressure**: it reports 49 fps while showing a pictur
 That is an implementation gap in this client-render path (the fix is the rule the video path already
 follows — drop state when the client is behind), and it belongs next to the latency win as its cost:
 **a state-based client that cannot keep up loses synchrony rather than frame rate.**
+
+### 11c-i. The hardware codec was tried, and it did not move the boundary
+
+The section above ends by naming what would reverse the result: taking the codec off the CPU. That was then
+measured, and the answer was no — for a reason worth stating, because it is the difference between *the
+argument* and *this implementation*.
+
+| overdraw | libx264 (software) | **NVENC** | change |
+|---|---|---|---|
+| ×16 | 10.91 ms/frame → 60.0 fps | **14.77 → 60.0** | +3.9 ms |
+| **×32** | 18.61 → **56.2 fps** | **19.79 → 46.8 fps** | **+1.2 ms, −9.4 fps** |
+| ×64 | 27.37 → 34.7 fps | **29.52 → 30.3 fps** | +2.2 ms |
+
+NVENC (RTX 2070 SUPER) did not reduce the encoder's CPU cost — it raised the server's per-frame cost and moved
+the boundary *inward*. The encode stage itself was unchanged (4.5–5.6 ms vs 4.8–6.4 ms); what grew was the
+CPU work around it: converting each pygame surface to yuv420p and uploading it, plus the NVENC session's own
+bookkeeping, competing with the renderer on the same core. The client side is the same story: `h264_qsv`
+decode ran at **18 fps against software's 60** (1.07 cores vs 0.68) because PyAV downloads every hardware
+frame back to system memory.
+
+So the honest statement is a bound on *this* pipeline, not on cloud gaming: **a CPU renderer feeding a
+host-memory encoder pays more in copies than it saves in transform, and a decoder that downloads every frame
+does too.** A zero-copy pipeline (D3D11 texture → NV12 → NVENC, and NVDEC → texture → present) is a different
+architecture, out of scope here, and is where the hardware argument should be tested. Recording the
+falsification, rather than dropping the experiment, is the point: the software-codec baseline in
+§11b and this section is the correct one for every number in this report.
 
 ## 12. The baselines: local floor, and the ladder up from it
 
