@@ -1,8 +1,10 @@
 ﻿# Roadmap, schedule and workstreams
 
-Status: 2026-12-03, **`dev` at `27f4c97`** (WS5 complete *including* resource instrumentation: campaign
-v3 batch A 30/30 valid with per-tier CPU/RSS, `client_render` at 720p/1080p and heavy, legacy-fallback
-figure, local floor on both machines). `main` is still at `v0.6-campaign`; merge `dev` → `main` for the
+Status: 2026-12-05, **`dev` at `f625611`** (WS5 complete *including* resource instrumentation and the
+results document: campaign v3 batch A 30/30 valid with per-tier CPU/RSS, `client_render` at 720p/1080p
+and heavy, legacy-fallback figure, local floor on both machines, the load sweeps, and `docs/tests_result.md`
+— whose sheets are generated from the archived runs and whose §5.9 re-measured the whole matrix on one
+build as a reproducibility check). `main` is still at `v0.6-campaign`; merge `dev` → `main` for the
 submission snapshot. Previous tags: `v0.7.4-ws5` (campaign v2 + docs), `v0.7-ws5` (campaign v2),
 `v0.6-campaign`, `v0.5.2-ws4.2`, `v0.5.1-ws4.2`, `v0.5-ws3.5`, `v0.4-ws2.2`. This file is the single
 source of truth for workstreams, schedule and current progress; the dev/feature/release model is in
