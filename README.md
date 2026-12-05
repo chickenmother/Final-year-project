@@ -205,6 +205,9 @@ FYP/
 │   └── test_compare.py          # WS4.2 comparison logic
 ├── docs/
 │   ├── test-panel.md            # test protocol, reports, panel guide
+│   ├── tests_result.md          # WS5 matrix, variables, per-pattern result sheets
+│   ├── reports/                 # archived tables + run folders per dataset
+│   ├── plans/                   # WS5 method, plan index
 │   ├── notes/
 │   │   ├── .gitkeep
 │   │   └── latency-notes.md     # Wi-Fi/DERP findings and threshold calibration

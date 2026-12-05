@@ -334,7 +334,11 @@ def recheck_lines(official, recheck):
         cells = {}
         for entry in runs:
             report, row = entry["report"], entry["row"]
-            if row.get("e2e_p50") is None:
+            # Drop rows whose declared load was not applied on both sides of the
+            # comparison: the same plan appears in several folders, and pooling a
+            # broken x32 row into the first-session median would attribute a
+            # measurement fault to the build.
+            if row.get("e2e_p50") is None or not cmp.load_applied(report):
                 continue
             cells.setdefault(_cell_key(report), []).append((entry, row))
         return cells

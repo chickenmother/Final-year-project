@@ -170,7 +170,7 @@ network each tick*.
 |---|---|---|---|---|---|---|
 | **All Cloud** | X | X | X | pixels down + state up | H.264, ~2–4 Mbps | pipelined |
 | **Offload A/B** | **A,B on Y**, C on X | X | X | pixels down + state up | H.264 + state | pipelined |
-| **Offload C** | X | **Y** | **Y** | **one pixel per tick** | one JPEG per tick | **flow-controlled, 1/RTT** |
+| **Offload C** | X | **Y** | **Y** | **state up** — the render moved, the encode did not | state up, then H.264 Y→Z | **flow-controlled, 1/RTT** |
 | **All Edge** | Y | Y | Y | nothing crosses X↔Y | H.264 Y→Z (LAN) | pipelined |
 | **client render** | Y | **Z** | **Z**, present only — no encoder | **state down only** | JSON ~9 KB/tick | pipelined, no round trip |
 | **legacy fallback** | whole pipeline moves | | | depends on the state it is in | — | all-or-nothing |
@@ -810,26 +810,33 @@ a measured RTT crossing a threshold. When the fallback *is* calibrated
 return, all-or-nothing. A pattern that is already on the far side of the
 disturbance has nothing to decide.
 
-### 5.4 A pixel crossing costs a tick rate; a state crossing costs nothing
+### 5.4 Flow control costs a tick rate; a crossing costs latency
 
 Offload C (`campaign_v3_b`, §4.3) is the placement gap between "state crosses"
-and "everything crosses": A, B, C stay on X, D and E move to Y, so **one JPEG per
-tick** crosses instead of the whole pipeline.
+and "everything crosses": A, B, C stay on X, D and E move to Y. The state has to
+reach the renderer, and the chain can no longer be pipelined — each tick waits for
+the far side to finish, so it runs at **1/RTT**.
 
-| pattern | what crosses | e2e p50 | ticks/s | verdict |
-|---|---|---|---|---|
-| All Cloud | state + pixels | 185.8 ms | 60.0 | pipelined |
-| **Offload C** | **one pixel per tick** | **56.5 ms** | **17.1** | flow-controlled |
-| Offload A/B | state down, pixels up | 159.4 ms | 60.0 | pipelined |
-| All Edge | nothing (X↔Y) | 16.8 ms | 60.0 | pipelined |
+| pattern | runs on X | crossings | e2e p50 | ticks/s | regime |
+|---|---|---|---|---|---|
+| All Cloud | A–E | 2 | 185.8 ms | 60.0 | pipelined |
+| Offload A/B | C, D, E | 2 | 159.4 ms | 60.0 | pipelined |
+| **Offload C** | **A, B, C** | **1** | **56.5 ms** | **17.1** | **flow-controlled** |
+| All Edge | — | 0 | 16.8 ms | 60.0 | pipelined |
 
-Two things follow. Its latency sits *between* All Cloud and All Edge — one
-crossing instead of two — but its tick rate is **17.1/s ≈ 1/RTT**, because a pixel
-cannot be sent twice and the chain will not start the next tick until the last one
-returns. Quoting its 56.5 ms without that column would make it look like the
-second-best placement in the matrix; it is the fourth, at a third of the frame
-rate. `e2e − n·rtt` is even *negative* here (−10.5 ms) because the app-level probe
-on that shared socket carries queueing the flow-controlled chain never pays.
+Two things follow, and they pull in opposite directions. Its latency sits *between*
+All Cloud and All Edge — one crossing instead of two — but its tick rate is
+**17.1/s ≈ 1/RTT**, because the chain will not start tick *n+1* until tick *n* has
+come back. Quoting its 56.5 ms without that column would make it look like the
+second-best placement in the matrix; it is fourth, at a third of the frame rate.
+`e2e − n·rtt` is even *negative* here (−10.5 ms), because the app-level probe on
+that shared socket carries queueing the flow-controlled chain never pays.
+
+What the payload decides is how expensive flow control gets. The same
+one-crossing chain carrying **pixels** instead of state (`A–D→X · E→Y`, the chain
+table in `docs/reports/README.md`) runs at **1.9 tick/s with 44 gate expiries**,
+against 17.1 for the state version: the round trip is the same, and one 720p JPEG
+per tick cannot be produced fast enough to use it.
 
 
 ### 5.5 Render load: the server saturates first, so streaming cannot rescue a heavy renderer
@@ -983,13 +990,13 @@ to 40.1.
 
 The rule the data supports is therefore not "stream" or "render locally" but
 three separate decisions: **put the render where the headroom is**, **prefer
-removing a crossing to moving work across one** (a pixel crossing costs a tick
-rate — 17.1/s — while a state crossing costs nothing measurable), and **treat the
-codec as the fixed cost it is** — the thing that makes 1080p60 unaffordable at
-60 Hz on this rig and the thing a hardware codec failed to fix here. What
-streaming buys is CPU transfer and resolution independence. What it does not buy
-is a heavier renderer, and what client rendering costs is trust, bandwidth and —
-in this implementation — synchrony when the client falls behind.
+removing a crossing to moving work across one** (one crossing in a flow-controlled
+chain costs the tick rate — 17.1/s — while a pipelined pattern pays it in
+latency), and **treat the codec as the fixed cost it is** — the thing that makes
+1080p60 unaffordable at 60 Hz on this rig and the thing a hardware codec failed to
+fix here. What streaming buys is CPU transfer and resolution independence. What it
+does not buy is a heavier renderer, and what client rendering costs is trust,
+bandwidth and — in this implementation — synchrony when the client falls behind.
 
 
 ## 7. Boundaries
