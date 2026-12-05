@@ -15,7 +15,7 @@ try:
     from common.video import H264Decoder
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
-from common.win import (dpi_aware, ensure_visible, hires_timer,
+from common.win import (dpi_aware, ensure_visible, hires_timer, keep_on_top,
                         window_report)
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
@@ -76,6 +76,15 @@ async def main():
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
     ensure_visible(screen, centre=True, insist=True)   # WS5: show it, centre it, raise it
     print(f"[{time.strftime('%X')}] {window_report()}")
+    # WS5: in test mode the client is the thing being watched, so keep it above
+    # the console it was launched from (that was the "it disappeared, still in
+    # the taskbar" report - the window was fine, just covered).
+    stay_on_top = (os.environ.get("FYP_TEST") == "1"
+                   and os.environ.get("FYP_WIN_TOPMOST", "1") != "0")
+    if stay_on_top:
+        keep_on_top(True)
+        print(f"[{time.strftime('%X')}] window pinned on top (test mode; "
+              f"FYP_WIN_TOPMOST=0 to disable)")
     # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
     # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
     # scales every frame (the old behaviour, useful to measure a limited client).
@@ -425,6 +434,12 @@ async def main():
                 elif kind == "test":
                     cmd = m.get("cmd")
                     if cmd == "start":
+                        # WS5: the operator watched the window vanish at exactly
+                        # this moment - the window was fine, the console had just
+                        # taken the foreground. Re-show and re-pin it here.
+                        if stay_on_top:
+                            ensure_visible(screen, centre=True, insist=True)
+                            keep_on_top(True)
                         test_config = game_config
                         if m.get("safe"):
                             # WS3.4.1: Y overlays a measurement-safe player so

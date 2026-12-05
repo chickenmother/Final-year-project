@@ -98,6 +98,32 @@ def ensure_visible(screen=None, centre=False, insist=False):
         return False
 
 
+def keep_on_top(on=True):
+    """Pin the window above other windows (kiosk behaviour for a test client).
+
+    WS5 window bug, final piece: the window was created and positioned correctly
+    (visible=True, inside the work area) but *covered* by the console it was
+    launched from, which looks exactly like "it disappeared, still in the
+    taskbar".  TOPMOST needs no focus rights, so this works for a background
+    process. Never raises.
+    """
+    try:
+        import ctypes
+        import pygame
+
+        hwnd = pygame.display.get_wm_info().get("window")
+        if not hwnd:
+            return False
+        HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+        SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW = 0x0002, 0x0001, 0x0040
+        flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW
+        ctypes.windll.user32.SetWindowPos(
+            hwnd, HWND_TOPMOST if on else HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+        return True
+    except Exception:
+        return False
+
+
 def window_report():
     """One line describing the window, its work area, the driver and the DPI.
 
