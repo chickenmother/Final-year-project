@@ -127,7 +127,7 @@ quoted spread is run-to-run variance and not drift within one run.
 | `campaign_v3/` | the four core patterns plus two client-render variants, on the 100 ms link | 6 × 5 | 30 |
 | `campaign_v3_b/` | a **300 ms transient** for 5 s at t=25 s, on four patterns; the **Offload C** placement gap; **1080p30** | 6 × 3 | 18 |
 | `render_load/` | `render_overdraw` N ∈ {2,4,8,16,32,64} on All Edge and client render | 12 × 2 | 24 |
-| `client_load/` | `client_overdraw` on End Z only (Y stays ×1), N ∈ {4,8,12,16,32,48,64} | 7 × 2 | 14 |
+| `client_load/` | `client_overdraw` on End Z only (Y stays ×1), N ∈ {4,8,12,16,32,48,64}, plus an All Edge baseline in the same session | 8 × 2 | 16 |
 | `stress_matrix/` | every pattern at the same `overdraw` ×32 | 5 × 2 | 10 |
 | `hardware_codec/` | the same three overdraw cells with Y on NVENC and Z on QSV | 3 × 2 (+1 probe) | 13 |
 
@@ -722,11 +722,236 @@ _2 run(s) excluded: the plan declared a render load the tier did not apply (meas
 
 ## 5. Findings
 
-<!-- findings: filled from §4 after the re-measurement -->
+Each finding names the sheet it comes from and quotes only the numbers that carry
+the argument; the tables in §4 hold the rest, with `n` and the range.
+
+### 5.1 Placement is worth ~95 % of the latency, and the last step is the codec
+
+Unloaded, on a matched 100 ms link (§4.1–4.5, `campaign_v3`):
+
+| step | e2e p50 | vs All Cloud | what changed |
+|---|---|---|---|
+| All Cloud | 185.8 ms | — | everything on X, every frame crosses |
+| Offload A/B | 159.4 ms | −26.4 ms (−14.2 %) | state and input move to Y; X still renders *and* encodes |
+| All Edge | 16.8 ms | −169.0 ms (−91.0 %) | no WAN hop at all; Y renders and encodes |
+| client render | 8.0 ms | −177.8 ms (−95.7 %) | no codec at all; Z draws from state |
+
+The two big steps are both *removals*, and they remove different things. Moving
+the pipeline off X removes a **network leg** (−169 ms, essentially one round trip
+plus pipeline depth). Removing the codec removes the **encode and decode**
+(−8.8 ms ≈ Y's encode 5 ms + Z's decode 4.8 ms − 1.5 ms of state restore) and is
+the smaller half, which is why the ladder's second step is worth much less than
+its first on a 100 ms link — and why it becomes the bigger half once the network
+is short (§4.6) or the renderer is heavy (§4.5, §5.5).
+
+Read `e2e − n·rtt` in the same table before believing the ordering is about
+placement: All Cloud pays 16.5 ms of pipeline beyond two crossings, Offload A/B
+10.0 ms beyond the same two, client render 5.3 ms beyond one. The ladder's
+differences are mostly the network's, which is exactly what a placement study
+should show.
+
+### 5.2 The ladder moves the CPU; it does not remove it
+
+`CPU core %` is one process in units of one core; `machine %` divides by that
+tier's logical CPUs (X 12, Y 16, Z 8), which is the figure Task Manager shows
+(§4.1–4.5, table B of each sheet).
+
+| pattern | renders on | X | Y | Z | total cores | the tier that pays |
+|---|---|---|---|---|---|---|
+| All Cloud | X | **0.85** | 0.06 | **0.69** | 1.60 | the cloud box, plus every client decode |
+| Offload A/B | X | **0.93** | 0.08 | 0.68 | 1.69 | the cloud box, and it costs *more* than All Cloud |
+| All Edge | Y | 0.00 | **0.90** | 0.68 | 1.58 | the middle box |
+| client render | Z | 0.00 | 0.06 | **0.19** | **0.25** | the client, and nobody else |
+
+The interesting column is `total cores`: streaming costs ~1.6 cores *somewhere* no
+matter which tier renders, because a codec is always in the path, and Offload A/B
+is slightly the most expensive of the three streaming patterns — moving state and
+input to Y does not remove work, it *adds* a hop's worth of it. Client render is
+6× cheaper in total because there is no codec anywhere: its client pays 0.19
+cores against 0.69 for decoding, i.e. **drawing the frame costs a third of what
+decoding it costs**. That is the whole result in one line, and it is why the
+pattern needs the game code on the client (a trade §7 records, not a free win).
+
+1080p sharpens it. Streaming at 1080p**30** already costs Y **1.04 cores** on All
+Edge (§4.4) and delivers 35.3 ms at 30.0 fps; 1080p**60** on the same pattern does
+not hold (§5.6). Client render at 1080p**60** goes 0.19 → 0.41 cores and still
+holds 60.0 fps (§4.5), because a state channel does not care about resolution —
+the codec, not the resolution, is what this rig cannot afford at 60 Hz.
+
+
+### 5.3 A transient is filtered by placement, not by a fallback
+
+`campaign_v3_b` injects **300 ms for 5 s at t = 25 s** on the X↔Y leg and runs four
+patterns through it (§4.1, §4.4, §4.5, §4.6). Same link, same spike, same session:
+
+| pattern | crosses X↔Y? | e2e p50 | **p90** | **max** |
+|---|---|---|---|---|
+| All Cloud | yes, twice | 77.4 ms | **170.7** | **576.7** |
+| legacy auto | yes, until it switches | 20.6 ms | 23.6 | 28.0 |
+| All Edge | no | 21.3 ms | 24.0 | 31.8 |
+| client render | no | 11.9 ms | 13.3 | 38.4 |
+
+The spike is not *absorbed* by the two edge-side patterns — it never reaches them,
+because they have nothing on the disturbed leg. Their p90 stays within 2 ms of
+their own median while All Cloud's p90 is 2.2× its median and its worst sample is
+**576.7 ms**. No mode switch happens and no recovery window exists to be measured.
+
+The `legacy` row is the exception that proves the difference between *filtering*
+and *reacting*: its thresholds are tighter than this link, so it had already moved
+the pipeline to Y before the test started (`x_fps` 1.0 in §4.6, with Y at 0.95
+cores) — it is the shipped 80/50 ms fallback, not a calibrated one. When the
+fallback *is* calibrated (`legacy_fallback`, §4.6), a 200 ms injection costs ~2 s
+to react and ~4 s to return, all-or-nothing. A pattern that is already on the far
+side of the disturbance scores better than a fallback that has to notice it.
+
+### 5.4 A pixel crossing costs a tick rate; a state crossing costs nothing
+
+Offload C (`campaign_v3_b`, §4.3) is the placement gap between "state crosses"
+and "everything crosses": A, B, C stay on X, D and E move to Y, so **one JPEG per
+tick** crosses instead of the whole pipeline.
+
+| pattern | what crosses | e2e p50 | ticks/s | verdict |
+|---|---|---|---|---|
+| All Cloud | state + pixels | 185.8 ms | 60.0 | pipelined |
+| **Offload C** | **one pixel per tick** | **56.5 ms** | **17.1** | flow-controlled |
+| Offload A/B | state down, pixels up | 159.4 ms | 60.0 | pipelined |
+| All Edge | nothing (X↔Y) | 16.8 ms | 60.0 | pipelined |
+
+Two things follow. Its latency sits *between* All Cloud and All Edge — one
+crossing instead of two — but its tick rate is **17.1/s ≈ 1/RTT**, because a pixel
+cannot be sent twice and the chain will not start the next tick until the last one
+returns. Quoting its 56.5 ms without that column would make it look like the
+second-best placement in the matrix; it is the fourth, at a third of the frame
+rate. `e2e − n·rtt` is even *negative* here (−10.5 ms) because the app-level probe
+on that shared socket carries queueing the flow-controlled chain never pays.
+
+
+### 5.5 Render load: the server saturates first, so streaming cannot rescue a heavy renderer
+
+`render_load` raises the renderer's cost with `render_overdraw` (the same pixels,
+drawn N times) on both patterns at once (§4.4, §4.5). The limiting tier is not the
+same, and it moves at a different load:
+
+| overdraw | client render: Z ms/frame | Z fps | All Edge: Y ms/frame | Z fps |
+|---|---|---|---|---|
+| ×1 | 1.9 | 60.0 | 6.9 | 60.0 |
+| ×4 | 2.2 | 60.0 | 6.8 | 60.0 |
+| ×8 | 2.9 | 60.0 | 10.7 | 60.0 |
+| ×16 | 5.8 | 60.0 | 10.9 | 60.0 |
+| **×32** | **10.2** | **60.0** | **18.6** | **56.2 ✗** |
+| **×64** | **19.9** | **49.4 ✗** | **27.4** | **34.7 ✗** |
+
+**All Edge loses 60 fps between ×16 and ×32; client render holds until ×64** — the
+server breaks at about *half* the load, because Y must finish render **and** encode
+inside 16.7 ms and the encode alone is 5–6 ms. So "streaming lets you run a game
+that is too heavy for the client" is false on this testbed: to stream a scene the
+server has to render it too, so a client-rendered pipeline always has roughly one
+encoder's worth of headroom more than a streaming one. What survives is narrower
+and correct — **streaming moves the render off the client, at the price of paying
+it again (plus encoding) on the server.**
+
+At ×64 both fail, and they fail in **different shapes**, which matters more than
+the fpss:
+
+| at ×64 | Z fps | e2e p50 | what happens |
+|---|---|---|---|
+| All Edge | 34.7 | **100.5 ms** | fewer frames exist; the video queue caps at 30 frames and drops, so **latency stays bounded** and the price is paid in frames |
+| client render | 49.4 | **2,888.9 ms** | every tick still ships a snapshot and Z renders them in order: the frame rate holds while the picture falls **2.9 s behind** |
+
+That is a design gap in this `client_render` implementation, not in the idea — the
+state path has no backpressure, where the video path has a queue cap — and it is
+the caveat that belongs next to the latency win: *a state-based client that cannot
+keep up loses synchrony, not frames.* The fix is the rule the video path already
+follows (drop state when the client is behind), recorded as future work.
+
+### 5.6 Client load: streaming becomes the cheaper client at ≈ ×32
+
+`client_load` loads only End Z's renderer and leaves Y at ×1, which is the
+asymmetry a weak client or a 3D title actually has (§4.5, plus the All Edge
+baseline in the same session). Z's per-frame cost and its share of one core:
+
+| client overdraw | Z render + present | Z CPU | Z fps | client_render e2e | verdict |
+|---|---|---|---|---|---|
+| ×1 (shipped) | 1.9 ms | 19 % | 60.0 | 8.0 ms | local rendering is 3.9× cheaper than decoding |
+| ×8 | 3.2 | 25 % | 60.0 | 12.0 | still cheaper |
+| ×16 | 5.6 | 39 % | 60.0 | 15.5 | still cheaper (the decode path is 7.4 ms) |
+| **×32** | **9.9** | **65 %** | **60.0** | **16.7** | **streaming is now cheaper** (All Edge: 60 % of a core) |
+| ×48 | 14.2 | 91 % | 60.0 | 32.3 | streaming ~1.5× cheaper |
+| **×64** | **18.8** | **100 %** | **52.2 ✗** | **1,952 ms** | **streaming is the only smooth option** (All Edge: 60.0 fps) |
+
+The crossover is at a client render cost of **≈ 7 ms per frame (≈ ×22 of a 2D
+blit)**: below it the client should draw, above it the client should decode. Note
+what the crossover is *not* about — it is not the network (unchanged) and not the
+bitrate (unchanged); it is one tier's per-frame cost, which is the argument the
+report makes for a policy rather than a fixed architecture.
+
+### 5.7 Under one identical load, the ranking inverts
+
+`stress_matrix` puts every pattern under `overdraw` ×32 in the same session
+(§4.1–4.5, the `stress_matrix` rows):
+
+| pattern | renders on | e2e p50 | Z fps | the render owner's cost | CPU X / Y / Z |
+|---|---|---|---|---|---|
+| client render | Z | 13.8 ms | **60.0** | Z render 9.5 ms + present | 0 / 8 / **62** % |
+| Offload A/B | X | 165.6 ms | **60.0** | X render 8.9 + encode 15.0 | **132–145** / 9 / 60 |
+| All Edge | Y | 72.2 ms | **52 ✗** | Y render 12.6–14.8 + encode | 0 / **144** / 54 |
+| Offload C | Y (D), X (A,B,C) | 80.3 ms | 14.5 | Y render 12.6 | 1 / 49 / 28 |
+| All Cloud | X | **981.0 ms** | **40.1 ✗** | X render 9.0 + encode 15.1 | ~130 / 7 / — |
+
+Unloaded the order is All Cloud ≫ Offload A/B > All Edge > client render. At ×32
+it becomes **client render 60.0 ≈ Offload A/B 60.0 > All Edge 52 > All Cloud
+40.1**, with Offload C pinned by its flow gate. The most surprising cell is
+Offload A/B: it holds 60.0 fps where All Cloud collapses, because moving A/B to Y
+frees the core that X needs for render + encode — the codec patterns all pay the
+render *and* an encode on the tier that renders, and only client render pays the
+render once, on a 60 Hz budget it owns.
+
+### 5.8 The hardware cell: measured, and negative
+
+`hardware_codec` rebuilt Y on `h264_nvenc` (RTX 2070 SUPER) and Z on `h264_qsv`
+(§4.4, §4.5, the hardware rows; 12/12 valid).
+
+| overdraw | libx264 | **NVENC** | change |
+|---|---|---|---|
+| ×16 | 10.91 ms/frame → 60.0 fps | **14.77 → 60.0** | +3.9 ms |
+| **×32** | 18.61 → **56.2 fps** | **19.79 → 46.8 fps** | +1.2 ms, **−9.4 fps** |
+| ×64 | 27.37 → 34.7 fps | **29.52 → 30.3 fps** | +2.2 ms |
+
+The boundary moved **inward**. The encode itself barely changed (4.5–5.6 ms with
+NVENC against 4.8–6.4 with libx264); what grew is Y's *render* stage (5.8 → 8.9 ms
+at ×16) — the pygame→yuv420p conversion, the upload and the session bookkeeping
+all run on the CPU and compete with the renderer. On the client, QSV decode ran at
+**18 fps** against software's 60 (§4.4, the `h264_qsv` row) because each frame
+crosses host↔device. Both hardware paths are dominated by copies, not by the
+transform, so **the software baseline is the correct one for this report** and the
+prediction that a hardware codec would move the boundary is marked falsified.
+Zero-copy is the fix, and it is future work — not a flag.
+
 
 ## 6. Conclusion
 
-<!-- conclusion -->
+**Placement is the dominant variable, and each step of the ladder removes
+something different.** On a 100 ms link, moving the pipeline off the cloud box
+removes 91 % of the latency (185.8 → 16.8 ms) because it removes a network leg;
+removing the codec removes another half of what is left (16.8 → 8.0 ms) because it
+removes an encode and a decode. Neither step is free. Streaming keeps a codec in
+the path, so it costs ≈1.6 cores *somewhere* whichever tier renders, and the tier
+that must render **and** encode saturates at about **half** the render load of a
+client that only renders (All Edge leaves 60 fps between ×16 and ×32; client
+render holds to ×32 and fails at ×64). Under a load both can attempt, the ranking
+inverts: at ×32, client render and Offload A/B hold 60 fps where All Cloud falls
+to 40.1.
+
+The rule the data supports is therefore not "stream" or "render locally" but
+three separate decisions: **put the render where the headroom is**, **prefer
+removing a crossing to moving work across one** (a pixel crossing costs a tick
+rate — 17.1/s — while a state crossing costs nothing measurable), and **treat the
+codec as the fixed cost it is** — the thing that makes 1080p60 unaffordable at
+60 Hz on this rig and the thing a hardware codec failed to fix here. What
+streaming buys is CPU transfer and resolution independence. What it does not buy
+is a heavier renderer, and what client rendering costs is trust, bandwidth and —
+in this implementation — synchrony when the client falls behind.
+
 
 ## 7. Boundaries
 
