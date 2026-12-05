@@ -1221,6 +1221,9 @@ class TestRunner:
             print(f"[{time.strftime('%X')}] render overdraw not applied: {exc!r}")
             applied_overdraw = 1
         state["render_overdraw"] = applied_overdraw
+        # WS5 H: the stress knob must reach the tier that renders. X keeps its
+        # own renderer, so an All Cloud stress run needs this too.
+        send_x_control({"t": "render", "overdraw": applied_overdraw})
         # WS5: the client's own renderer can be loaded independently, so a weak
         # client (no GPU path / a 3D title) can be compared against streaming on
         # the same scene. Defaults to Y's value when the plan does not say.

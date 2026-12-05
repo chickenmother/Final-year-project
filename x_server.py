@@ -359,6 +359,19 @@ async def handler(ws):
                 # averages and peaks describe the run, not the process lifetime.
                 X_RESOURCES.reset()
                 continue
+            if t == "render":
+                # WS5 H: the plan's render load. Y and Z already honour it; X
+                # keeps its own renderer, so a stress run that is meant to load
+                # every tier must reach it too (an All Cloud row was reporting
+                # 0.54 ms of render at overdraw x32 before this).
+                try:
+                    from game.render import set_overdraw
+                    applied = set_overdraw(m.get("overdraw", 1))
+                except Exception as exc:
+                    applied = 1
+                    print(f"[{time.strftime('%X')}] overdraw not applied: {exc!r}")
+                print(f"[{time.strftime('%X')}] render overdraw x{applied}")
+                continue
             if t == "stage" and chain is not None:
                 # WS3.5: Y started a tick whose stages live here.
                 if not playing:

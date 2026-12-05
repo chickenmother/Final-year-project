@@ -1,0 +1,1 @@
+{"name": "WS5 super stress - All Cloud, overdraw x32 (medium, 720p60)", "warmup_s": 5, "duration_s": 20, "seed": 12345, "workload": "medium", "mode": "auto", "video_preset": "current", "placement": "all_cloud", "input_pattern": "strafe", "render_overdraw": 32, "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]}
