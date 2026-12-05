@@ -800,12 +800,15 @@ their own median while All Cloud's p90 is 2.2× its median and its worst sample 
 **576.7 ms**. No mode switch happens and no recovery window exists to be measured.
 
 The `legacy` row is the exception that proves the difference between *filtering*
-and *reacting*: its thresholds are tighter than this link, so it had already moved
-the pipeline to Y before the test started (`x_fps` 1.0 in §4.6, with Y at 0.95
-cores) — it is the shipped 80/50 ms fallback, not a calibrated one. When the
-fallback *is* calibrated (`legacy_fallback`, §4.6), a 200 ms injection costs ~2 s
-to react and ~4 s to return, all-or-nothing. A pattern that is already on the far
-side of the disturbance scores better than a fallback that has to notice it.
+and *reacting*, and it is not even repeatable: in the session above its shipped
+thresholds were tighter than that link, so it had already moved the pipeline to Y
+before the test started (`x_fps` 1.0 in §4.6, with Y at 0.95 cores), while in the
+re-measurement on a different link it sat at `x_fps` 0.56 and never switched
+(§5.9) — same plan, same code, different outcome, because the decision depends on
+a measured RTT crossing a threshold. When the fallback *is* calibrated
+(`legacy_fallback`, §4.6), a 200 ms injection costs ~2 s to react and ~4 s to
+return, all-or-nothing. A pattern that is already on the far side of the
+disturbance has nothing to decide.
 
 ### 5.4 A pixel crossing costs a tick rate; a state crossing costs nothing
 
