@@ -293,9 +293,9 @@ def sheet_resources(mine):
     """The second run table: CPU/RSS per tier and the per-frame stage costs."""
     lines = ["**Runs — resources and stages**", "",
              "| report | CPU cores X/Y/Z | machine % X/Y/Z | RSS X/Y/Z MB | "
-             "Z decode/copy/present/render ms | Y render/encode ms | codec Y enc / Z dec "
-             "| wire | stalls |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "Z decode/copy/present/render ms | Y render/encode ms | X fps "
+             "| codec Y enc / Z dec | wire | stalls |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for entry in sorted(mine, key=lambda e: (e["dataset"], e["report"].get("id") or "")):
         report, row = entry["report"], entry["row"]
         env = report.get("environment") or {}
@@ -319,6 +319,7 @@ def sheet_resources(mine):
                    or (res.get("y") or {}).get("encoder"))
         decoder = (res.get("z") or {}).get("decoder")
         codec = f"{encoder or '—'} / {decoder or '—'}"
+        x_fps = ((report.get("summary") or {}).get("x_fps") or {}).get("p50")
         lines.append(
             f"| `{report.get('id')}` "
             f"| {' / '.join(dash(c, 2) for c in cores)} "
@@ -326,6 +327,7 @@ def sheet_resources(mine):
             f"| {' / '.join(dash(row.get(k), 0) for k in ('rss_x', 'rss_y', 'rss_z'))} "
             f"| {' / '.join(dash(row.get(k), 1) for k in ('z_decode_p50', 'copy', 'present', 'z_render'))} "
             f"| {' / '.join(dash(task(env, n, 'Y'), 1) for n in ('render', 'encode'))} "
+            f"| {dash(x_fps, 0)} "
             f"| {codec} | {wire} "
             f"| {row.get('stalls') if row.get('stalls') is not None else '—'} |")
     lines.append("")

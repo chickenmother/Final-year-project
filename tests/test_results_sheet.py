@@ -163,6 +163,17 @@ class RegionTests(unittest.TestCase):
                 self.assertEqual(rs.main(["--check", "--out", str(doc)]), 1)
 
 
+    def test_resources_table_reports_the_codec_and_whether_x_renders(self):
+        report = fake_report()
+        report["summary"]["x_fps"] = {"p50": 0.0}
+        report["environment"]["resources"] = {
+            "x": {"logical_cpus": 12}, "y": {"logical_cpus": 16},
+            "z": {"logical_cpus": 8, "decoder": "h264_qsv"}}
+        text = "\n".join(rs.sheet_resources([entry(report)]))
+        self.assertIn("— / h264_qsv", text)   # Y does not name its encoder
+        self.assertIn("| 0 |", text)          # x_fps 0 = X idle, the fallback moved
+
+
 if __name__ == "__main__":
     unittest.main()
 
