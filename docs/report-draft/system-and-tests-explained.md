@@ -404,6 +404,43 @@ architecture, out of scope here, and is where the hardware argument should be te
 falsification, rather than dropping the experiment, is the point: the software-codec baseline in
 §11b and this section is the correct one for every number in this report.
 
+## 11d. When *is* streaming worth it? — the crossover, measured
+
+Section 11c ended in a negative: with the same renderer on both ends, streaming loses at any load, because the
+server renders the scene *and* encodes it. The missing ingredient is not more demand but **asymmetry** — a
+client whose renderer costs more than the server's, which is what a weak client or a 3D title is. That can be
+measured directly: a plan field `client_overdraw` loads **only the client's** renderer while the server stays at
+×1 (`docs/reports/client_load/`, 16 runs, 2 per cell):
+
+| client overdraw | Z render + present | Z CPU | Z fps | client_render e2e | reading |
+|---|---|---|---|---|---|
+| ×1 (shipped game) | 1.9 ms | 19 % | 60.0 | 8.00 ms | local rendering is 3.9× cheaper |
+| ×16 | 5.6 | 39 % | 60.0 | 15.45 | still cheaper |
+| **×32** | **9.9** | **65 %** | 60.0 | 16.65 | **streaming is cheaper** (All Edge: 60 % CPU) |
+| **×48** | **14.2** | **91 %** | 60.0 | 32.30 | streaming ~1.5× cheaper |
+| **×64** | **18.8** | **100 %** | **52.2** | **1,952 ms** | **streaming is the only smooth option** |
+
+All Edge in the same session: Z 7.4 ms/frame, 60 % of one core, 60.0 fps.
+
+**The crossover sits exactly where the client's render passes the decode path**: `0.28·N + 1.1 = 7.4 ⇒ N ≈ 22`,
+i.e. **≈7 ms of client render per frame at 720p60**. Below it, rendering locally is the cheaper client option —
+which is why the shipped 2D game is a client-render win on every axis. Above **≈17 ms** the client cannot hold
+60 fps at all and streaming is the only option that does (measured at ×64: 52.2 fps locally against 60.0
+streamed, with 1.95 s of latency on the state path because it has no backpressure).
+
+**And that band is where real games live.** A 3D title on a client without a usable GPU path costs roughly
+10–50 ms/frame — ×12 to ×60 of a 2D sprite blit, i.e. inside the region this table says streaming wins. That is
+the honest form of the cloud-gaming argument, and it is a *measured* boundary rather than an assumption:
+
+> Rendering locally on the client is the cheaper option **iff** the client's per-frame render cost is below the
+> codec's per-frame cost (~7 ms at 720p60 here). A 2D sprite workload sits below; a 3D workload on a weak client
+> sits above. Streaming moves the render to a machine that can afford it.
+
+Two honest limits: the load is **synthetic** (N× the same scene, pixel-identical) — right shape as a cost model,
+not a 3D benchmark; and the asymmetry is created by loading the client, not by making the server faster. The
+symmetric case (`render_load/`) and the hardware attempt (`hardware_codec/`) bound the claim from the other two
+sides.
+
 ## 12. The baselines: local floor, and the ladder up from it
 
 | point | what it pays | e2e p50 | over the floor |

@@ -136,6 +136,23 @@ class TestPlanTests(unittest.TestCase):
                 TestPlan.from_dict({"name": "x", "duration_s": 5,
                                     "render_overdraw": bad})
 
+    def test_client_overdraw_is_independent_of_y(self):
+        # WS5: the client's renderer can be loaded while Y stays at 1 - the
+        # asymmetry that a weak client (or a 3D title) has, and the only way to
+        # ask "when does streaming become the cheaper client option".
+        plan = TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                   "render_overdraw": 1, "client_overdraw": 16})
+        self.assertEqual(plan.render_overdraw, 1)
+        self.assertEqual(plan.client_overdraw, 16)
+        self.assertEqual(plan.to_dict()["client_overdraw"], 16)
+        self.assertNotIn("render_overdraw", plan.to_dict())   # still 1 -> omitted
+        both = TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                   "render_overdraw": 4, "client_overdraw": 4})
+        self.assertEqual((both.render_overdraw, both.client_overdraw), (4, 4))
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                "client_overdraw": 0})
+
     def test_video_fps_maps_to_a_stream_stride(self):
         self.assertEqual(stream_every(60), 1)
         self.assertEqual(stream_every(30), 2)

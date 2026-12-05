@@ -285,6 +285,11 @@ class TestPlan:
     # pixels, N x the raster work). 1 = the shipped game. Y applies it and
     # forwards it to End Z, so a client_render run can be loaded too.
     render_overdraw: int = 1
+    # ... and the same knob for the CLIENT's own renderer only. Loading Z while
+    # Y stays at 1 is how a weak client (no GPU path, or a 3D title) is modelled:
+    # the two ends then render the same scene at different costs, which is the
+    # asymmetry streaming exists for.
+    client_overdraw: int = 1
 
     @classmethod
     def from_dict(cls, raw):
@@ -316,6 +321,7 @@ class TestPlan:
                                   INPUT_PATTERNS, "strafe"),
             events=events,
             render_overdraw=_overdraw(raw.get("render_overdraw")),
+            client_overdraw=_overdraw(raw.get("client_overdraw")),
         )
         plan.validate()
         return plan
@@ -341,6 +347,8 @@ class TestPlan:
             out["y_video"] = dict(self.y_video)
         if self.render_overdraw != 1:
             out["render_overdraw"] = int(self.render_overdraw)
+        if self.client_overdraw != 1:
+            out["client_overdraw"] = int(self.client_overdraw)
         return out
 
     def validate(self):
@@ -362,6 +370,8 @@ class TestPlan:
         video_setting(self.y_video, "y_video")
         if not 1 <= int(self.render_overdraw) <= MAX_RENDER_OVERDRAW:
             raise PlanError(f"render_overdraw must be 1..{MAX_RENDER_OVERDRAW}")
+        if not 1 <= int(self.client_overdraw) <= MAX_RENDER_OVERDRAW:
+            raise PlanError(f"client_overdraw must be 1..{MAX_RENDER_OVERDRAW}")
         if self.placement not in PLACEMENTS:
             raise PlanError("placement is invalid")
         if self.placement == "custom":
