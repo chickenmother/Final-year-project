@@ -334,21 +334,106 @@ def sheet_resources(mine):
     return lines
 
 
-def generated_regions(runs):
-    """The two parts of the document that come from the reports.
+RECHECK_DIR = "recheck_20261205"
 
-    They are separate because handwritten text sits between them: §0 provenance
-    opens the document, §4 sheets follow the method sections.
+
+def _cell_key(report):
+    """What identifies a cell across sessions: the plan and the two load knobs."""
+    env = report.get("environment") or {}
+    return ((report.get("plan") or {}).get("name") or "—",
+            int(env.get("render_overdraw") or 1),
+            int(env.get("client_overdraw") or 1))
+
+
+def recheck_lines(official, recheck):
+    """§5.9: the same cells, measured again on a later build, side by side."""
+    def group(runs):
+        cells = {}
+        for entry in runs:
+            report, row = entry["report"], entry["row"]
+            if row.get("e2e_p50") is None:
+                continue
+            cells.setdefault(_cell_key(report), []).append((entry, row))
+        return cells
+
+    now, before = group(recheck), group(official)
+    lines = []
+    if not now:
+        return [f"_No runs in `{RECHECK_DIR}/` yet._", ""]
+    lines += ["| cell | first session | re-measured | Δ | why it moved |",
+              "|---|---|---|---|---|"]
+    for key in sorted(now, key=lambda k: (k[0], k[1], k[2])):
+        plan, render_overdraw, client_overdraw = key
+        new_rows = now[key]
+        new_e2e = statistics.median([r["e2e_p50"] for _e, r in new_rows])
+        new_dataset = new_rows[0][0]["dataset"]
+        name = plan
+        if render_overdraw > 1:
+            name += f" · Y ×{render_overdraw}"
+        if client_overdraw > 1:
+            name += f" · Z ×{client_overdraw}"
+        old = before.get(key)
+        if not old:
+            lines.append(f"| {name} | — | {dash(new_e2e)} ms "
+                         f"({new_dataset}, n={len(new_rows)}) | — "
+                         f"| first measured here |")
+            continue
+        old_e2e = statistics.median([r["e2e_p50"] for _e, r in old])
+        delta = new_e2e - old_e2e
+        pct = (delta / old_e2e * 100) if old_e2e else 0
+        rtt_old = _median([r.get("rtt_zy_p50") for _e, r in old])
+        rtt_new = _median([r.get("rtt_zy_p50") for _e, r in new_rows])
+        if rtt_old and rtt_new and abs(rtt_new - rtt_old) > 1.5:
+            reason = f"Y↔Z hop {dash(rtt_old)} → {dash(rtt_new)} ms"
+        elif abs(pct) >= 10:
+            reason = "see the runs"
+        else:
+            reason = "within range"
+        lines.append(
+            f"| {name} | {old_e2e:.1f} ms ({old[0][0]['dataset']}, n={len(old)}) "
+            f"| {dash(new_e2e)} ms ({new_dataset}, n={len(new_rows)}) "
+            f"| {delta:+.1f} ms ({pct:+.1f} %) | {reason} |")
+    lines.append("")
+    return lines
+
+
+def collect_dir(folder):
+    """Every run in one dataset folder, tagged the same way as ``collect``."""
+    base = ROOT / "docs" / "reports" / folder
+    runs = []
+    if not base.is_dir():
+        return runs
+    for path in sorted(base.glob("runs/*/*.json")):
+        try:
+            report = report_mod.load(str(path.parent), path.stem)
+        except Exception:
+            continue
+        row = cmp.summarise(report)
+        problems = cmp.validity(row)
+        row["valid"] = not problems
+        row["invalid_reason"] = "; ".join(problems)
+        runs.append({"dataset": folder, "commit": "see README", "report": report,
+                     "row": row, "pattern": pattern_of(report, folder)})
+    return runs
+
+
+def generated_regions(runs):
+    """The parts of the document that come from the reports.
+
+    Separate regions because handwritten text sits between them: §0 provenance
+    opens the document, §4 sheets follow the method sections, §5.9 compares the
+    re-measurement with the first session.
     """
     provenance = "\n".join(provenance_lines(runs)).strip()
     sheets = []
     for pattern, label in PATTERNS:
         sheets += sheet_lines(pattern, label, runs)
-    return {"provenance": provenance, "sheets": "\n".join(sheets).strip()}
+    recheck = "\n".join(recheck_lines(runs, collect_dir(RECHECK_DIR))).strip()
+    return {"provenance": provenance, "sheets": "\n".join(sheets).strip(),
+            "recheck": recheck}
 
 
-REGIONS = ("provenance", "sheets")
-
+REGIONS = ("provenance", "sheets", "recheck")
 
 def region_markers(name):
     return (f"<!-- generated: begin {name} -->", f"<!-- generated: end {name} -->")

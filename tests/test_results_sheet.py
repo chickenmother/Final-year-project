@@ -146,10 +146,12 @@ class RegionTests(unittest.TestCase):
         import tempfile
         begin_p, end_p = rs.region_markers("provenance")
         begin_s, end_s = rs.region_markers("sheets")
+        begin_r, end_r = rs.region_markers("recheck")
         with tempfile.TemporaryDirectory() as tmp:
             doc = Path(tmp) / "tests_result.md"
             doc.write_text(f"# t\n\n{begin_p}\n{end_p}\n\nmid\n\n"
-                           f"{begin_s}\n{end_s}\n\ntail\n", encoding="utf-8")
+                           f"{begin_s}\n{end_s}\n\nbetween\n\n"
+                           f"{begin_r}\n{end_r}\n\ntail\n", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(rs.main(["--write", "--out", str(doc)]), 0)
                 self.assertEqual(rs.main(["--check", "--out", str(doc)]), 0)

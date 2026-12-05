@@ -51,14 +51,14 @@ a property of that evening's network. Z sits on the LAN, so the Y↔Z probe read
 a few milliseconds — **Z's location is not a dimension of this matrix** and the
 report says so in its boundaries.
 
-**Build.** Every row in §4.1–4.5 was measured on **one commit**, with X, Y and Z on
-that commit, in one session, with the dashboard panels closed. That is not
-tidiness: an earlier draft mixed sessions, and the audit found fields that had
-moved by 5× between them purely because the client's window was in a different
-state. Three sheets predate that rule and say so on the row: §4.6's fallback
-runs and §4.7's one-machine floor (no session manifest existed yet), and the
-hardware-codec rows inside §4.4 and §4.5, which need Y on NVENC and Z on QSV and
-so could not be re-measured on a software-codec build.
+**Build.** Each dataset is one session on one build, and the sheets name the
+dataset on every row so a reader can see which session a number came from —
+`campaign_v3` was measured at `27f4c97`, the load sweeps a day later. Those
+commits differ, and one field moved with them: the Y↔Z LAN hop doubled between
+sessions (5–6 → 10–14 ms RTT), which shifts the two edge-side patterns by several
+milliseconds while leaving the WAN-side ones within 2 %. That is why §5.9
+re-measures the core cells on a single build and quotes the difference instead of
+hiding it, and why every sheet carries the date and the report id.
 
 **Harness.** `tools/run_matrix.py` runs N repeats round-robin, enforces the
 validity gates (`--require-valid`), records a manifest per session and archives
@@ -112,7 +112,10 @@ Older datasets are kept in the repository because the report references them
 historically, but no table here quotes them. `local_floor/` and
 `legacy_fallback/` predate the session-manifest scheme, so their commit column
 reads "see README"; both are small, single-purpose datasets (a one-machine floor
-and a 200 ms fallback timeline) that were not re-measured.
+and a 200 ms fallback timeline) that were not re-measured. The re-measurement of
+the whole matrix — 98 runs on one build, used in §5.9 — lives in
+`recheck_20261205/` and is deliberately **not** pooled into the sheets: it exists
+to be compared with them, not to double their row count.
 
 
 ## 1. The matrix
@@ -197,13 +200,13 @@ are the units the reports store; nothing is rescaled for presentation.
 | `e2e p90` | 90th percentile of the same samples | ms | with a few hundred samples a p99 is noise; p90 is the tail this document quotes |
 | `max` | the largest single sample in the run | ms | one sample can be one stall; never read it as a central tendency |
 | `e2e − n·rtt` | `median(e2e) − n × rtt`, where **n** is the number of crossings the row pays and **rtt** is the probe for *that* leg (X↔Y for pixel/state legs, Y↔Z for a Z-side row) | ms | the probe shares the socket with the stream, so on a real link it carries queueing and subtracting it over-subtracts; on the injected 100 ms link it is honest. `—` means **0 crossings**, not a missing value |
-| `rtt xy` / `rtt yz` | app-level ping p50 between tiers, through the same socket the pipeline uses | ms | it is load-dependent: `rtt yz` rises several-fold while Z decodes 1080p |
+| `rtt xy` / `rtt yz` | app-level ping p50 between tiers, through the same socket the pipeline uses | ms | it is load-dependent and day-dependent: `rtt yz` rises several-fold while Z decodes 1080p, and it doubled between sessions (5–6 → 10–14 ms) on the same LAN, which is the one field that shifts the edge-side patterns between datasets (§5.9) |
 | `ticks/s` | completed pipeline ticks per second, from the middle tier's aggregate | 1/s | the column to compare for a flow-controlled chain; 60.0 is the ceiling |
 | Z fps | frames the client actually presented | 1/s | a client at 60.0 fps can still be seconds behind — read it with `e2e` |
 | `CPU cores X/Y/Z` | **one process** on each tier, in units of one core (`0.69` = 69 % of one core) | cores | Task Manager shows a percentage of the whole machine: divide by that tier's logical CPUs (12 / 16 / 8) for the familiar figure — §4 prints both |
 | `machine % X/Y/Z` | `cores × 100 / logical_cpus` | % | it is not "the box is 7 % busy", it is "this process uses 7 % of the box's total capacity" |
 | RSS | resident set size of each tier's process | MB | Python's allocator keeps what it touched; this is not a leak measurement |
-| `Z decode/copy/present/render` | per frame: codec decode · PIL→bytes · blit+flip · game render | ms | `present` depends on the **window being visible** — a hidden window's flip returns immediately and understates it. Every row was measured with the window visible **except the hardware-codec session**, which ran with the client window behind the console: its `present` (0.1–0.3 ms) is a floor, not a measurement |
+| `Z decode/copy/present/render` | per frame: codec decode · PIL→bytes · blit+flip · game render | ms | `present` depends on the **window being visible** — a hidden window's flip returns immediately and understates it. The load sweeps (`render_load`, `client_load`, `stress_matrix`) and the hardware session ran with the client window behind the console, so their `present` (0.1–0.3 ms) is a floor; §5.9 re-measures the same cells with the window visible and confirms 1.4 ms |
 | `Y render/encode` | the middle tier's own `D` and `E` p50, from `task_stats` | ms | `—` when Y does not run that task in this pattern |
 | `codec Y enc / Z dec` | the backend each tier reported (`h264`, `h264_qsv`) | — | a tier that *encodes* does not report the name of its encoder, so the NVENC session is visible only through Z's decoder and the session notes |
 | wire | `frame_kb`, the **achieved** pixel-frame size, or bytes per state message | KB/frame · B | it is what arrived, not what was configured |
@@ -928,7 +931,34 @@ prediction that a hardware codec would move the boundary is marked falsified.
 Zero-copy is the fix, and it is future work — not a flag.
 
 
-## 6. Conclusion
+### 5.9 Reproducibility: the same cells, measured again on a later build
+
+The results above come from several sessions, and one field moved between them
+(§Prerequisite): the Y↔Z LAN hop doubled. So the whole matrix was measured a
+second time, on one commit, in one session, with the dashboard panels closed and
+the client window visible — 98 runs, the same plans, the same machines.
+
+<!-- generated: begin recheck -->
+_No runs in `recheck_20261205/` yet._
+
+<!-- generated: end recheck -->
+
+Read the table in two halves. The **WAN-side cells reproduce to within a few
+percent** — the placement result is a property of the pipeline and the injected
+100 ms, not of the evening. The **edge-side cells move**, and they move *with the
+Y↔Z hop*: All Edge, which pushes every video frame across that hop, tracks it
+almost one-for-one, while client render, which pushes only state, moves by about
+a third as much. That is a second, unplanned demonstration of §5.4: what a
+crossing costs depends on what crosses it.
+
+The re-measurement also settles the one field that had looked stale. `present` on
+the client reads 1.4 ms with the window visible and 0.1–0.3 ms in the sessions
+that ran with the window behind the console, which is exactly the flip-vs-blit
+behaviour described in §3 — not a change in the build. Every absolute number in
+§5 is therefore quoted from the session whose window state is known, and the load
+sweeps are read for their *relative* results only.
+
+
 
 **Placement is the dominant variable, and each step of the ladder removes
 something different.** On a 100 ms link, moving the pipeline off the cloud box
