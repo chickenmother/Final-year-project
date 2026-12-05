@@ -1,4 +1,4 @@
-﻿# 3-Tier Vertical Cloud Gaming Latency Simulator
+# 3-Tier Vertical Cloud Gaming Latency Simulator
 
 **Mitigating the main drawback of cloud gaming — latency — with edge computing**
 
@@ -997,8 +997,8 @@ Reports in `docs/reports/campaign_v3/`.
   **+2.4 ms** plus a 2.4× bigger state message.
 - **Bandwidth scales along the other axis**: the state channel is **O(entities), not O(pixels)** —
   8,958 B/message at 720p and **8,959 B at 1080p** (byte-identical, 537 KB/s), against 21,814 B
-  (1.31 MB/s) for heavy; the codec's achieved rate is **120 KB/s** (All Edge, 4.0 KB/frame at 30 fps)
-  and **414 KB/s** (All Cloud, 6.9 KB/frame at 60 fps). At 720p the state stream is **~4.5× more bytes**
+  (1.31 MB/s) for heavy; the codec's achieved rate is **240 KB/s** (All Edge, 4.0 KB/frame at 60 fps)
+  and **414 KB/s** (All Cloud, 6.9 KB/frame at 60 fps). At 720p the state stream is **~2.2× more bytes**
   and only wins as resolution climbs.
 - The edge-side rows' large spread (33–67 %) **is the LAN hop**: `rtt_zy` moved 2.6–10.1 ms across the
   30 runs, while the pipeline share stayed at ~5 ms (client_render) and ~10–12 ms (All Edge).
