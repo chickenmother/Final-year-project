@@ -1,0 +1,1 @@
+{"name": "WS5 render load - All Edge, overdraw x64 (medium, 720p60)", "warmup_s": 5, "duration_s": 20, "seed": 12345, "workload": "medium", "mode": "auto", "video_preset": "current", "placement": "all_edge", "input_pattern": "strafe", "y_video": {"size": "1280x720", "fps": 60}, "render_overdraw": 64, "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]}

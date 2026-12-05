@@ -59,12 +59,46 @@ X's compute ceiling is now quotable in isolation: **render 7.11/7.16 + encode 20
 ⇒ ≈36 fps** at 1080p under the heavy workload *before* any network cost, i.e. All Cloud could not hold
 1080p60 even on a perfect link. Table: `comparison_stress_1080p_auto.md` / `.csv`.
 
-**Finding:** 1080p60/8 Mbps is past this testbed's capacity at *every* tier — client present (~50 fps),
-edge encode (~57 fps), cloud render+encode (~36 fps) and the WAN path (4 fps) — so these rows are
-**capacity evidence, not placement measurements**, and they stay out of the headline table. The usable
-stress point remains 720p60. Making 1080p60 a measurement row would need a pipelined client present path
-(decode frame *n+1* while blitting *n*, which would fit 12 ms of decode inside a 16.7 ms frame), a
-faster X and a faster link — all out of scope here and recorded as future work.
+**Finding:** 1080p60/8 Mbps is past this testbed's capacity at *every* tier with a codec in the path —
+client present (~50 fps), edge encode (~57 fps), cloud render+encode (~36 fps) and the WAN path
+(4 fps) — so these rows are **capacity evidence, not placement measurements**, and they stay out of the
+headline table. The usable stress point remains 720p60. Making 1080p60 a measurement row would need a
+pipelined client present path (decode frame *n+1* while blitting *n*, which would fit 12 ms of decode
+inside a 16.7 ms frame), a faster X and a faster link — all out of scope here and recorded as future
+work.
+
+**Update (same day): one configuration *does* do 1080p60 — the codec-free one.** `client_render`
+(D+E on End Z, no encoder anywhere) holds **60.0 fps at 1920×1080 for 12.50 ms** (10.80–14.20, n=2,
+`z_fps` 60.0, `z_render` 3.6 ms), i.e. +1.45 ms over the 720p60 row and **no frames lost** — because the
+wire payload is game state, which does not care about resolution. See
+`docs/reports/client_render/README.md` (addendum). The capacity finding above stands for every
+pixel-streaming configuration; it is the *codec*, not the resolution, that this testbed cannot afford.
+
+**Correction (same day, later): All Edge at 1080p60 is *marginal*, not impossible — and the original
+"invalid" verdict measured throughput starvation, not the client.** Re-measured after the resource
+instrumentation was added (`20261201-183040`, `20261201-183217`, heavy, n=2):
+
+| | this morning (stress set) | re-measured |
+|---|---|---|
+| e2e p50 | 883 / 1646 ms | **59.20 / 50.25 ms** |
+| `z_fps` | 46.7 / 46.1 | **59.7 / 59.9** (valid) |
+| `rtt_zy` p50 | 825 / 1517 ms | 37 / 43 ms |
+| Z per frame | decode 12.6 ms (copy/present not yet measured) | decode 8.6 + copy 2.9 + present 1.7 = **13.2 ms** |
+| Y per frame | render 5.4 + encode **13.8** ms | render 4.0 + encode **9.97** ms |
+
+The morning runs were **backlogged**: Y's 1080p encode took 13.8 ms against a 16.7 ms budget, so the
+producer fell below 60 fps, the queue grew, the RTT probe (which shares the socket) inflated to 800–1500 ms
+and the client starved to 46 fps. With Y at 9.97 ms both ends fit inside 16.7 ms and the row is valid.
+
+So the honest statement is: **All Edge at 1080p60 sits on the cliff with ~2 ms of margin** — it holds
+60 fps when the encoder stays under its share, and collapses into a backlog (not a gradual slowdown)
+when it does not. Two corollaries worth carrying into the report:
+
+- **`rtt_zy` inflates with client load** (37–43 ms here while the real LAN hop is a few ms), because the
+  probe shares Z's socket and Z is at 79 % of its frame budget. Do not read it as wire latency on a
+  saturated client.
+- A **backlog is not a slower row, it is a different regime**: once the producer is below the consumer's
+  rate, e2e and the RTT probe both grow without bound, which is why the validity gate (fps) caught it.
 
 ## Caveats
 

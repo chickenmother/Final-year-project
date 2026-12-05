@@ -1,0 +1,13 @@
+{
+  "name": "WS4.2 WAN emulated 100 ms - Client render (medium, 720p60, D+E on Z)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "client_render",
+  "input_pattern": "strafe",
+  "y_video": {"size": "1280x720", "fps": 60},
+  "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]
+}

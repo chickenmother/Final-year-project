@@ -1,0 +1,62 @@
+{
+  "started": "2026-12-05T15:21:10",
+  "finished": "2026-12-05T15:22:07",
+  "commit": "125fd6b",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 2,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_ovd32_offload_ab",
+      "path": "tools\\plans\\ws5_ovd32_offload_ab.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-152113",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_ab",
+      "path": "tools\\plans\\ws5_ovd32_offload_ab.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-152141",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261205-152113",
+    "20261205-152141"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\stress_offload_ab.md",
+  "video_observed": [
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_ovd32_offload_ab.json"
+  ]
+}

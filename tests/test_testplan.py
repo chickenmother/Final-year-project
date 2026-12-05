@@ -119,6 +119,40 @@ class TestPlanTests(unittest.TestCase):
         self.assertIn("starts inside the window", str(caught.exception))
         self.assertIn("10 -> 30s", str(caught.exception))
 
+    def test_render_overdraw_is_optional_and_bounded(self):
+        # WS5 render load: the plan may ask for N x the raster work per frame.
+        base = TestPlan.from_dict({"name": "x", "duration_s": 5})
+        self.assertEqual(base.render_overdraw, 1)          # shipped game
+        loaded = TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                     "render_overdraw": 8})
+        self.assertEqual(loaded.render_overdraw, 8)
+        self.assertEqual(loaded.to_dict()["render_overdraw"], 8)
+        self.assertNotIn("render_overdraw", base.to_dict())
+        # round trip through JSON (plans travel to the tiers)
+        self.assertEqual(TestPlan.from_dict(json.loads(json.dumps(loaded.to_dict())))
+                         .render_overdraw, 8)
+        for bad in (0, -1, 65, "many", 2.5):
+            with self.assertRaises(PlanError, msg=bad):
+                TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                    "render_overdraw": bad})
+
+    def test_client_overdraw_is_independent_of_y(self):
+        # WS5: the client's renderer can be loaded while Y stays at 1 - the
+        # asymmetry that a weak client (or a 3D title) has, and the only way to
+        # ask "when does streaming become the cheaper client option".
+        plan = TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                   "render_overdraw": 1, "client_overdraw": 16})
+        self.assertEqual(plan.render_overdraw, 1)
+        self.assertEqual(plan.client_overdraw, 16)
+        self.assertEqual(plan.to_dict()["client_overdraw"], 16)
+        self.assertNotIn("render_overdraw", plan.to_dict())   # still 1 -> omitted
+        both = TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                   "render_overdraw": 4, "client_overdraw": 4})
+        self.assertEqual((both.render_overdraw, both.client_overdraw), (4, 4))
+        with self.assertRaises(PlanError):
+            TestPlan.from_dict({"name": "x", "duration_s": 5,
+                                "client_overdraw": 0})
+
     def test_video_fps_maps_to_a_stream_stride(self):
         self.assertEqual(stream_every(60), 1)
         self.assertEqual(stream_every(30), 2)

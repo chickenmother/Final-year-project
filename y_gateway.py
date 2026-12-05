@@ -25,8 +25,10 @@ from common.placement import (
 from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
                              parse_size as _parse_size,
                              stream_every as _stream_every)
+from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
 from common.win import hires_timer
 hires_timer()
+Y_RESOURCES = ResourceSampler()
 quiet_handshake_errors()
 from game.simulation import Game
 from game.settings import SAFE_TEST_CONFIG      # WS3.4.1 overlay, shared with the bench
@@ -37,6 +39,10 @@ except ImportError:                      # PyAV not installed: JPEG fallback
 
 TICK = 1 / C.TICK_RATE
 CLIENT_RENDER_PATTERN = "client_render"    # WS5: D/E on End Z, no encoder
+# A run left paused cannot advance its elapsed time, so it can never finish on
+# its own; after this long it is finished anyway so an unattended campaign can
+# never wedge (observed: a forgotten pause stalled 26 of 30 cells).
+PAUSE_LIMIT_S = float(os.environ.get("FYP_PAUSE_LIMIT", "300"))
 game = Game()
 state = {"mode": "X", "rtt": 0.0, "rtt_zy": 0.0, "lag": 0, "delay_ms": 0,
          "e2e": 0.0, "tick": 0, "linked": False, "playing": False,
@@ -61,6 +67,7 @@ last_stream = None     # last "X video on/off" advertised to X
 y_force_key = False    # force an IDR on the next EDGE Y frame
 x_frame_times = collections.deque()     # X frames received (for x_fps)
 y_frame_times = collections.deque()     # frames broadcast by Y (for y_fps)
+y_frame_sizes = collections.deque()     # (time, bytes) of Y's pixel frames
 test_runner = None
 task_stats = TaskStats()               # per-task timings measured on Y (WS3.1)
 offload = {"n": 0, "bytes": 0, "kb_s": 0.0, "total": 0}   # WS3.2 state upload
@@ -157,6 +164,10 @@ def broadcast(data, keyframe=True):
     """
     global y_force_key
     y_frame_times.append(time.monotonic())
+    if isinstance(data, (bytes, bytearray)) and data[:1] in (b"x", b"y", b"X", b"Y"):
+        # WS5: only pixel frames count towards the achieved bitrate; the state
+        # and control messages that share this queue are JSON.
+        y_frame_sizes.append((time.monotonic(), len(data)))
     dropped = False
     for slot in zs.values():
         q = slot["queue"]
@@ -453,12 +464,17 @@ async def on_x_msg(msg):               # message from X, AFTER the simulated dow
 async def tick_loop():
     global y_encoder, paused, y_force_key, edge_over_sent
     nxt = time.monotonic()
+    next_res = 0.0
     while True:
         nxt += TICK
         if not state["playing"] or paused:
             await asyncio.sleep(TICK)
             nxt = time.monotonic()
             continue
+        if time.monotonic() >= next_res:            # WS5 G: panel view of Y's CPU
+            next_res = time.monotonic() + 1.0
+            view = Y_RESOURCES.sample()
+            state["cpu_y"], state["rss_y"] = view.get("cpu_avg"), view.get("rss_mb")
         keys = inp["keys"]
         if inp["latch"] and " " not in keys:
             keys += " "                # a short tap between two ticks is not lost
@@ -554,6 +570,7 @@ async def ping_loop():
             up.put(json.dumps({"t": "ping", "ts": now}))
         state["x_fps"] = window_fps(x_frame_times, now)
         state["y_fps"] = window_fps(y_frame_times, now)
+        state["y_frame_kb"] = window_frame_kb(y_frame_sizes, now)
         refresh_task_stats()
         if test_runner is not None:
             test_runner.tick(now)
@@ -575,6 +592,20 @@ def window_fps(times, now):
     while times and times[0] < now - 1.0:
         times.popleft()
     return float(len(times))
+
+
+def window_frame_kb(sizes, now):
+    """Mean size of the pixel frames broadcast in the last second (KB).
+
+    WS5: the report used to quote only the *configured* bitrate (2 Mbps for Y),
+    while the bandwidth comparison needs what the encoder actually produced -
+    the number the panel has always shown.
+    """
+    while sizes and sizes[0][0] < now - 1.0:
+        sizes.popleft()
+    if not sizes:
+        return 0.0
+    return round(sum(n for _, n in sizes) / len(sizes) / 1024, 1)
 
 
 def refresh_task_stats():
@@ -957,6 +988,13 @@ class TestRunner:
             return 0.0
         if self.phase == "finished":
             return max(0.0, self.finished_elapsed)
+        if self.phase == "paused" and self.pause_started is not None:
+            # Frozen while paused. Without this the bar kept advancing during a
+            # pause and then jumped *backwards* on resume, because resume() adds
+            # the held time to measure_start (the panel read the growing value).
+            # Keyed off `phase`, not a `self.paused` attribute - that name does
+            # not exist and using it raised on every start ack (WS5 G bug).
+            return max(0.0, self.pause_started - self.measure_start)
         return max(0.0, time.monotonic() - self.measure_start)
 
     def snapshot(self):
@@ -1092,6 +1130,15 @@ class TestRunner:
         custom = plan.placement in ("custom", CLIENT_RENDER_PATTERN) and table is not None
         chain = Chain(table) if custom else None
         chain_stats = ChannelStats()
+        # WS5 G: the channel counters are filled live only while a chain runs, so
+        # a preset run after one reported the leftover bytes/stalls of the chain
+        # that ran before it (an All Cloud row claimed 21.8 kB per state message it
+        # never sent). Clear them for every run.
+        state["channels"] = {}
+        state["x_channels"] = {}
+        state["stalls"] = 0
+        state["chain_ticks_s"] = None
+        state["chain_inflight"] = False
         if custom:
             state["edge_only"] = False      # the chain decides who steps/streams
             state["remote_ab"] = False
@@ -1145,6 +1192,52 @@ class TestRunner:
                    "plan": plan.name}
         if SAFE_TESTS:
             payload["safe"] = SAFE_TEST_CONFIG      # WS3.4.1: HP 1000, no damage
+        # WS5 G: per-tier CPU must average over the run, not the process
+        # lifetime (a long-lived Y diluted a 60 s run to 0.6 %), so every tier
+        # re-bases its sampler here, before the start is sent.
+        Y_RESOURCES.reset()
+        state["cpu_y"] = 0.0
+        # WS5 G: clear the per-run caches. A tier that reports nothing during a
+        # run (X in All Edge stops stepping *and* streaming) used to leave the
+        # PREVIOUS run's numbers in the report: an All Edge row claimed cpu_x
+        # 94 % and x_encode 6.7 ms, which were the All Cloud row's values, and
+        # task_stats kept stale hit/render/encode samples for the same reason.
+        state["x_stats"] = {}
+        state["z_stats"] = {}
+        state["task_stats"] = {}
+        state["x_fps"] = 0.0
+        state["y_frame_kb"] = 0.0
+        y_frame_sizes.clear()
+        task_stats.reset()
+        send_to_z(json.dumps({"t": "reset_resources"}))
+        send_x_control({"t": "reset_resources"})
+        # WS5 render load: the plan may ask for N x the raster work per frame
+        # (identical pixels). Y applies it for its own D stage and forwards the
+        # value, because in client_render D runs on End Z.
+        try:
+            from game.render import set_overdraw
+            applied_overdraw = set_overdraw(plan.render_overdraw)
+        except Exception as exc:                      # never lose a run for this
+            print(f"[{time.strftime('%X')}] render overdraw not applied: {exc!r}")
+            applied_overdraw = 1
+        state["render_overdraw"] = applied_overdraw
+        # WS5 H: the stress knob must reach the tier that renders. X keeps its
+        # own renderer, so an All Cloud stress run needs this too.
+        send_x_control({"t": "render", "overdraw": applied_overdraw})
+        # WS5: the client's own renderer can be loaded independently, so a weak
+        # client (no GPU path / a 3D title) can be compared against streaming on
+        # the same scene. A plan that only sets render_overdraw loads every
+        # renderer, which is what the first sweep's plans do - so fall back to it
+        # when client_overdraw is left at 1 (otherwise those plans silently stop
+        # loading End Z, which they did for one run and read 1.4 ms instead of 10).
+        client_overdraw = int(getattr(plan, "client_overdraw", 1) or 1)
+        if client_overdraw == 1:
+            client_overdraw = applied_overdraw
+        state["client_overdraw"] = client_overdraw
+        send_to_z(json.dumps({"t": "render", "overdraw": client_overdraw}))
+        if applied_overdraw != 1 or client_overdraw != 1:
+            print(f"[{time.strftime('%X')}] test: render overdraw Y x{applied_overdraw}"
+                  f", client x{client_overdraw}")
         # WS5: stop sending frames first, so `cmd: start` is not queued behind a
         # 1080p backlog on Z's socket (that is how "End Z did not start the
         # match" happened at 12:31:24 and 12:32:31 on the real stack).
@@ -1154,7 +1247,8 @@ class TestRunner:
         self.start_retries = 0
         if not send_to_z(json.dumps(payload)):
             self.phase = "error"
-            self.error = "End Z is not reachable"
+            self.error = ("End Z is not reachable - start Z in test mode "
+                          "(FYP_TEST=1) and retry")
             state["test"] = self.snapshot()
             raise PlanError(self.error)
         state["test"] = self.snapshot()
@@ -1214,6 +1308,16 @@ class TestRunner:
             state["test"] = self.snapshot()
             return
         if self.phase == "paused":
+            # A paused run no longer advances (elapsed is frozen), so it can
+            # never reach duration - which wedged a whole campaign when a pause
+            # was left on. Give the operator a bounded window, then finish the
+            # run so an unattended session always moves on.
+            if (self.pause_started is not None
+                    and now - self.pause_started > PAUSE_LIMIT_S):
+                print(f"[{time.strftime('%X')}] test paused for more than "
+                      f"{PAUSE_LIMIT_S:g}s; finishing the run")
+                self.finish(reason="paused timeout")
+                return
             state["test"] = self.snapshot()
             return
         if self.phase != "running":
@@ -1286,10 +1390,43 @@ class TestRunner:
                 self.resume()
         self.hold_actions = remaining
 
+    def resource_summary(self):
+        """WS5 G: per-tier CPU/memory at the end of the run ("who pays").
+
+        Y measures itself; X reports in its 1 Hz stats, Z in every input message.
+        ``cpu_avg`` is cores used over the run (0.35 = 35 % of one core) and
+        ``cpu_peak`` the largest 200 ms window the sampler saw. Compare a tier
+        across patterns, never the three machines with each other.
+        """
+        x_stats = state.get("x_stats") or {}
+        z_stats = state.get("z_stats") or {}
+        mine = Y_RESOURCES.summary()
+        return {
+            "y": {**mine, "logical_cpus": mine.get("cpus"),
+                  "role": "edge (Y)"},
+            "x": {"cpu_avg": x_stats.get("cpu_avg"),
+                  "cpu_peak": x_stats.get("cpu_peak"),
+                  # X sends a per-sample view (rss_mb); peak only if it sent one
+                  "rss_peak": x_stats.get("rss_peak") or x_stats.get("rss_mb"),
+                  "logical_cpus": x_stats.get("cpus"),
+                  "encoder": x_stats.get("encoder"), "role": "cloud (X)"},
+            "z": {"cpu_avg": z_stats.get("cpu"),
+                  "rss": z_stats.get("rss"),
+                  "present_ms": z_stats.get("present"),
+                  "logical_cpus": state.get("z_cpus"),
+                  "decoder": state.get("z_decoder"),
+                  "role": "client (Z)"},
+        }
+
     def sample(self, elapsed):
         z_stats = state.get("z_stats") or {}
         x_stats = state.get("x_stats") or {}
         game_state = state.get("game") or {}
+        y_res = Y_RESOURCES.sample()             # WS5 G: Y's own cost, 5 Hz
+        # WS5 G: when D lives on the client there is no codec in the path, so a
+        # decode/copy figure would be a leftover from some earlier video frame.
+        # Record nothing instead of a number the run never paid.
+        streaming = not (chain is not None and chain.owner("D") == CLIENT_TIER)
         return {
             "t": round(elapsed, 2),
             "wall": round(time.time(), 3),
@@ -1307,8 +1444,27 @@ class TestRunner:
             "x_encode": x_stats.get("encode_p50"),
             "x_encode_p95": x_stats.get("encode_p95"),
             "x_kf": x_stats.get("keyframes_s"),
-            "z_decode": round(float(z_stats.get("decode", 0.0)), 1),
+            # WS5: mean encoded frame size of whichever tier is streaming, so a
+            # bandwidth figure quotes what the encoder produced rather than the
+            # bitrate the plan asked for (kB/s = frame_kb x stream fps).
+            "frame_kb": (x_stats.get("frame_kb") if state.get("mode") == "X"
+                         else state.get("y_frame_kb")),
+            "z_decode": (round(float(z_stats.get("decode", 0.0)), 1)
+                         if streaming else None),
             "z_render": round(float(z_stats.get("render", 0.0)), 1),
+            # WS5 G: the client's cost split three ways - decode (incl. the AV
+            # frame to PIL), copy (PIL to bytes) and present (blit + flip).
+            "copy": z_stats.get("copy") if streaming else None,
+            # WS5 G: who pays. cpu_* are cores used (0.35 = 35 % of one core),
+            # rss_* MB, present = Z's blit+flip (ms). Meaningful per tier across
+            # patterns; the three machines are not comparable with each other.
+            "cpu_x": x_stats.get("cpu_avg"),
+            "cpu_y": y_res.get("cpu_avg"),
+            "cpu_z": z_stats.get("cpu"),
+            "rss_x": x_stats.get("rss_mb"),
+            "rss_y": y_res.get("rss_mb"),
+            "rss_z": z_stats.get("rss"),
+            "present": z_stats.get("present"),
             "tick": int(game_state.get("tick", 0)),
             "score": int(game_state.get("score", 0)),
             "hp": int(game_state.get("hp", 0)),
@@ -1410,6 +1566,7 @@ class TestRunner:
             "video_requested": self.video_requested,
             "video_applied_y": self.video_applied_y,
             "z_display": state.get("z_display") or {},
+            "resources": self.resource_summary(),
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1418,6 +1575,15 @@ class TestRunner:
             "paused_s": round(self.paused_total, 2),
             "game_config": getattr(game, "config", None),
             "mode_final": state.get("mode"),
+            # WS5: the render load in force (1 = shipped game). Same pixels, N x
+            # the raster work; recorded so a run cannot be quoted without it.
+            "render_overdraw": state.get("render_overdraw", 1),
+            "client_overdraw": state.get("client_overdraw", 1),
+            # WS5: achieved pixel-frame size per tier (KB). The codec's cost in
+            # bytes is what the bandwidth argument needs, and until now only the
+            # *configured* bitrate reached the report.
+            "frame_kb": {"x": (state.get("x_stats") or {}).get("frame_kb"),
+                         "y": state.get("y_frame_kb")},
         }
         channels = state.get("channels") or {}
         x_channels = state.get("x_channels") or {}
@@ -1566,10 +1732,21 @@ async def z_handler(ws):
             # WS4.2: the true per-frame latency behind the EMA (see z_client.py).
             state["e2e_raw"] = m.get("e2e_raw", state["e2e"])
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
+            if m.get("decoder"):
+                state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
+            if m.get("cpus"):
+                state["z_cpus"] = m["cpus"]           # WS5 G: Z's logical CPUs
             if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
                                     "decode": float(m.get("decode", 0.0)),
-                                    "render": float(m.get("render", 0.0))}
+                                    "render": float(m.get("render", 0.0)),
+                                    # WS5 G: the client's own cost, reported by
+                                    # the client (present = blit + flip, copy =
+                                    # the PIL->bytes copy before it).
+                                    "present": m.get("present"),
+                                    "copy": m.get("copy"),
+                                    "cpu": m.get("cpu"),
+                                    "rss": m.get("rss")}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback
@@ -1595,6 +1772,7 @@ async def z_handler(ws):
 
 async def dash_handler(ws):
     panel = False
+    state["panels"] = int(state.get("panels") or 0) + 1   # WS5: warn on a 2nd panel
 
     async def tx():
         while True:
@@ -1738,6 +1916,7 @@ async def dash_handler(ws):
                     print(f"dashboard command failed ({cmd}): {exc}")
     finally:
         t.cancel()
+        state["panels"] = max(0, int(state.get("panels") or 1) - 1)
 
 
 async def x_session():

@@ -26,6 +26,7 @@ FIELDS = (
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
     "render_tier",
+    "cpu_x", "cpu_y", "cpu_z", "rss_x", "rss_y", "rss_z", "present", "copy",
     "e2e_source", "e2e_ema_p50", "rtt_zy_p50", "stalls", "valid", "invalid_reason",
 )
 
@@ -118,6 +119,12 @@ def summarise(report):
         "net_z": task("net", "Z"),
         "offload_kb_s": offload.get("kb_s"),
         "offload_total": offload.get("total"),
+        # WS5 G: who pays. cpu_* are cores used (0.35 = 35 % of one core),
+        # rss_* MB, present = Z's blit+flip ms. Read them per tier across
+        # patterns; the three machines are not comparable with each other.
+        "cpu_x": metric("cpu_x"), "cpu_y": metric("cpu_y"), "cpu_z": metric("cpu_z"),
+        "rss_x": metric("rss_x"), "rss_y": metric("rss_y"), "rss_z": metric("rss_z"),
+        "present": metric("present"), "copy": metric("copy"),
         # WS3.5/F3: a chain only exists in placement_tasks, and a chain's tick
         # rate is 1/(round trip), so both travel with the row.  The flow-control
         # counters live in environment (they are per run, not per sample).
@@ -169,8 +176,14 @@ def add_deltas(rows, baseline="all_cloud"):
 
 
 MIN_Z_FPS = 57.0        # below this the client, not the placement, is the limit
+# Metrics that carry the *median of the repeats* in an aggregated row.  The
+# resource columns belong here for the same reason e2e does: a row that says
+# "5 repeats, median" must not show one run's CPU (it showed the first run's,
+# which read 93 % where the five runs were 93/85/85/84/83).
 AGG_METRICS = ("e2e_p50", "e2e_p90", "e2e_p99", "rtt_p50", "rtt_zy_p50",
-               "ticks_per_s", "offload_kb_s")
+               "ticks_per_s", "offload_kb_s",
+               "cpu_x", "cpu_y", "cpu_z", "rss_x", "rss_y", "rss_z",
+               "present", "copy", "z_decode_p50", "z_fps")
 
 
 def _config_key(row):
@@ -293,6 +306,34 @@ def validity(row, min_z_fps=MIN_Z_FPS):
             problems.append(f"z_fps {float(z_fps):.0f} < {float(min_z_fps):.0f}")
     return problems
 
+def load_applied(report):
+    """True unless the plan asked for a render load the tier did not apply.
+
+    Two archive cells were measured before the knob reached the tier that renders
+    (x32 on All Cloud before x_server handled the message; a client_render cell
+    whose client silently unloaded). The plan says x32 and the tier drew once, so
+    the row says nothing about that load and must not enter an average. This is a
+    data-quality rule like the ones in `validity`, which is why it lives here.
+    """
+    env = report.get("environment") or {}
+    want = max(int(env.get("render_overdraw") or 1),
+               int(env.get("client_overdraw") or 1))
+    if want <= 1:
+        return True
+    if (report.get("plan") or {}).get("placement") == "client_render":
+        got = (((report.get("summary") or {}).get("z_render")) or {}).get("p50") or 0
+    else:
+        stats = (env.get("task_stats") or {}).get("render") or {}
+        entry = stats.get("X") or stats.get("Y") or {}
+        got = (entry or {}).get("p50") or 0
+    # One pass costs ~0.28 ms at 720p on these boxes, so a run that really draws
+    # k times should spend most of k x 0.28 ms. A quarter of that is a generous
+    # floor: a tier is never 4x faster than the estimate, but a tier that ignored
+    # the message spends one pass, which is what this catches.
+    return float(got) >= max(0.15, 0.08 * want)
+
+
+
 
 def annotate(rows, min_z_fps=MIN_Z_FPS):
     """Add ``valid``/``invalid_reason``; keeps reasons an aggregate already found."""
@@ -329,8 +370,27 @@ def _tier(x_value, y_value):
     return " / ".join(parts) or "—"
 
 
+def _cpu_cell(row):
+    """``35 / 8 / 61`` = % of **one core** used by X / Y / Z, ``—`` when absent.
+
+    This is not machine load: divide by that tier's logical CPU count (recorded
+    as ``logical_cpus`` in ``environment.resources``) to get the figure Task
+    Manager shows. 0.69 cores on an 8-CPU laptop is ~9 % of the machine.
+    """
+    parts = []
+    for key in ("cpu_x", "cpu_y", "cpu_z"):
+        value = row.get(key)
+        parts.append("—" if value is None else f"{float(value) * 100:.0f}")
+    return " / ".join(parts)
+
+
 def _legs(row):
     """Network legs the frame path pays: one per chain crossing, else 0/1."""
+    if str(row.get("render_tier") or "").strip().upper() == "Z":
+        # WS5 client_render: the render happens on the client, so the row always
+        # pays exactly one hop (Y<->Z) - even though no *stage* crossing is
+        # recorded (the placement is a preset, not a custom table).
+        return 1
     if (row.get("chain") or "—") != "—":
         return int(row.get("crossings") or 0)
     return 1 if str(row.get("mode_final") or "").upper() == "X" else 0
@@ -372,8 +432,8 @@ def aggregate_markdown(rows):
     """One line per configuration: n, median e2e, min–max, spread, verdict."""
     lines = [
         "| Pattern | Plan | n | e2e p50 (median) | min–max | spread | Δ vs baseline "
-        "| e2e − n·rtt | p90 | ticks/s | valid | reports |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| e2e − n·rtt | p90 | ticks/s | CPU core % X/Y/Z | valid | reports |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         e2e = row.get("e2e_p50")
@@ -394,7 +454,8 @@ def aggregate_markdown(rows):
             f"| {n_text} | {_fmt(e2e, 2, ' ms')} | {span} "
             f"| {_fmt(row.get('e2e_spread'), 1, ' %')} | {_delta_text(row)} "
             f"| {_fmt(beyond, 2, ' ms')} | {_fmt(row.get('e2e_p90'), 2, ' ms')} "
-            f"| {_fmt(row.get('ticks_per_s'), 1)} | {_verdict(row)} "
+            f"| {_fmt(row.get('ticks_per_s'), 1)} | {_cpu_cell(row)} "
+            f"| {_verdict(row)} "
             f"| {', '.join(str(name) for name in reports)} |")
     return "\n".join(lines)
 
@@ -416,8 +477,8 @@ def markdown(rows):
     lines = [
         "| Pattern | Report | chain | rtt p50 | e2e p50 | e2e − n·rtt | Δ vs baseline | p90 "
         "| X / Y / Z fps | ticks/s · back · timeouts | render p50 | encode p50 | upload "
-        "| rtt_zy p50 | valid |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| rtt_zy p50 | CPU core % X/Y/Z | valid |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         upload = ("—" if not row.get("offload_kb_s")
@@ -448,6 +509,7 @@ def markdown(rows):
             f"| {_tier(row.get('encode_x'), row.get('encode_y'))} "
             f"| {upload} "
             f"| {_fmt(row.get('rtt_zy_p50'), 2, ' ms')} "
+            f"| {_cpu_cell(row)} "
             f"| {verdict} |")
     return "\n".join(lines)
 

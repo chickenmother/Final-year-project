@@ -15,8 +15,10 @@ try:
     from common.video import H264Decoder
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
-from common.win import hires_timer
+from common.win import (dpi_aware, ensure_visible, hires_timer, keep_on_top,
+                        window_report)
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
+from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
@@ -62,6 +64,7 @@ async def fetch_leaderboard(top=10, timeout=4.0):
 
 
 async def main():
+    dpi_aware()          # WS5: before pygame.init - window sizes must be real pixels
     if os.environ.get("FYP_DEBUG_WS"):
         # FYP_DEBUG_WS=1 shows websockets' own close/ping logging, which is the
         # only way to see *why* a session ended when no message caused it.
@@ -71,26 +74,62 @@ async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
+    ensure_visible(screen, centre=True, insist=True,
+                   expect=screen.get_size())   # WS5: show it, size it, raise it
+    print(f"[{time.strftime('%X')}] {window_report()}")
+    # WS5: in test mode the client is the thing being watched, so keep it above
+    # the console it was launched from (that was the "it disappeared, still in
+    # the taskbar" report - the window was fine, just covered).
+    stay_on_top = (os.environ.get("FYP_TEST") == "1"
+                   and os.environ.get("FYP_WIN_TOPMOST", "1") != "0")
+    if stay_on_top:
+        keep_on_top(True)
+        print(f"[{time.strftime('%X')}] window pinned on top (test mode; "
+              f"FYP_WIN_TOPMOST=0 to disable)")
     # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
     # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
     # scales every frame (the old behaviour, useful to measure a limited client).
     display = {"mode": C.WIN_MODE, "size": tuple(screen.get_size()),
-               "fixed": (C.WIN_W, C.WIN_H)}
+               "fixed": (C.WIN_W, C.WIN_H), "verify": 0}
 
     def apply_display(stream_size):
         """Resize the window for an incoming frame; returns the blit target."""
         nonlocal screen
         info = pygame.display.Info()
+        desktop = (info.current_w, info.current_h)
         target = window_target(display["mode"], stream_size, display["fixed"],
-                               (info.current_w, info.current_h))
+                               desktop)
         if target != display["size"]:
-            screen = pygame.display.set_mode(target)
+            # A stream that needs the whole panel cannot live in a bordered
+            # window (the title bar pushes it off-screen and the bottom is cut
+            # away - that is what "cannot display well" meant at 1920x1080 on
+            # the 1920x1080 laptop).  Borderless keeps it 1:1 and fully visible;
+            # smaller streams keep a normal window so it can be moved.
+            oversized = (target[0] >= desktop[0] - 8
+                         or target[1] >= desktop[1] - 80)
+            flags = pygame.NOFRAME if oversized else 0
+            screen = pygame.display.set_mode(target, flags)
             display["size"] = target
             pygame.display.set_caption(
-                f"Z - end node ({target[0]}x{target[1]}, {display['mode']})")
+                f"Z - end node ({target[0]}x{target[1]}, {display['mode']}"
+                f"{', borderless' if oversized else ''})")
             print(f"[{time.strftime('%X')}] display: {target[0]}x{target[1]} "
                   f"({display['mode']}, stream "
-                  f"{int(stream_size[0])}x{int(stream_size[1])})")
+                  f"{int(stream_size[0])}x{int(stream_size[1])}"
+                  f"{', borderless' if oversized else ''})")
+            # WS5: the NOFRAME <-> windowed switch can leave the window hidden
+            # (in the taskbar, drawn nowhere) or parked off-screen. Centre it
+            # now, and keep checking the next few frames: Windows re-creates the
+            # window asynchronously, so the wrong position often lands *after*
+            # this call returns.
+            ensure_visible(screen, centre=True, expect=target)
+            display["verify"] = 5
+        elif display.get("verify"):
+            # Windows re-creates the window asynchronously, so a wrong position
+            # can land *after* the resize call returned. Re-check for a few
+            # frames (five, then stop - this must never run per frame for long).
+            ensure_visible(screen, centre=display["verify"] == 5, expect=target)
+            display["verify"] -= 1
         return target
 
     font = pygame.font.SysFont("consolas", max(18, int(C.WIN_H / 36)))
@@ -116,6 +155,20 @@ async def main():
     z_game = None                            # WS5 client_render: local renderer
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
+    resources = ResourceSampler()
+    res_at = [0.0, {"cpu": 0.0, "rss": None}]   # [last sample time, last values]
+    st["cpus"] = resources.sample().get("cpus")  # WS5 G: sent once per session
+    st["decoder_changed"] = True                 # so the first message carries it
+
+    def resource_sample():
+        """This process's CPU/RSS, refreshed at most 4x/s (it is on the hot path)."""
+        now = time.monotonic()
+        if now - res_at[0] >= 0.25:
+            view = resources.sample()
+            res_at[0] = now
+            res_at[1] = {"cpu": view.get("cpu_avg") or 0.0,
+                         "rss": view.get("rss_mb")}
+        return res_at[1]
 
     def pump_events():
         """Returns False once the window was closed."""
@@ -129,6 +182,13 @@ async def main():
             if e.type == pygame.KEYDOWN and e.key == pygame.K_SPACE:
                 if not st["test_mode"]:
                     pending_space = True    # a tap between two ticks must not be lost
+            if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
+                # WS5: manual recall. If the window ever hides itself, this shows,
+                # sizes and re-centres it without restarting the client (and prints
+                # the diagnostic so the cause is recorded in the console).
+                ensure_visible(screen, centre=True, insist=True,
+                               expect=(display.get("size") or screen.get_size()))
+                print(f"[{time.strftime('%X')}] {window_report()}")
         return running
 
     async def input_loop(ws):
@@ -185,16 +245,24 @@ async def main():
             seq += 1
             sent[seq] = time.monotonic()
             sent.pop(seq - C.Z_INPUT_HZ * 10, None)   # keep ~10 s of history
+            res = resource_sample()
             msg = {"keys": keys, "n": seq, "e2e": st["e2e"],
                    "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
                    "rzy": round(st["rzy"], 1),
                    "fps": round(st.get("fps", 0.0), 1),
                    "decode": round(st.get("decode", 0.0), 1),
                    "render": round(st.get("render", 0.0), 1),
+                   "present": round(st.get("present", 0.0), 1),
+                   "copy": round(st.get("copy", 0.0), 1),
+                   "cpu": round(res["cpu"], 3),
+                   "rss": res["rss"],
                    "display": {"mode": display["mode"],
                                "size": list(display["size"] or display["fixed"])}}
             if st.pop("want_idr", False):        # the decoder lost its reference
                 msg["want_idr"] = True
+            if st.pop("decoder_changed", False):  # report the codec once, not 120x/s
+                msg["decoder"] = st.get("decoder")
+                msg["cpus"] = st.get("cpus")      # WS5 G: logical CPUs, once
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
                 msg["pts"] = time.monotonic()
             await ws.send(json.dumps(msg))
@@ -249,6 +317,7 @@ async def main():
             nonlocal last_frame, nframes, last_src, last_codec
             nonlocal overlay, shadow, fps_count, fps_t0, fps_value
             col = (80, 255, 120) if src == "X" else (255, 170, 50)
+            t_present = time.perf_counter()
             last_frame = img
             screen.blit(img, (0, 0))
             t0 = sent.get(s)
@@ -301,6 +370,10 @@ async def main():
             screen.blit(fps_shadow, (fps_x + 1, 11))
             screen.blit(fps_text, (fps_x, 10))
             pygame.display.flip()
+            # WS5 G: what the client actually pays to put the frame on screen
+            # (software blit + SDL present + the overlay text). This is the
+            # number that made 1080p60 impossible, previously only inferred.
+            st["present"] = (time.perf_counter() - t_present) * 1000
 
         async for msg in ws:
             if isinstance(msg, str):
@@ -314,6 +387,19 @@ async def main():
                     # 0 = irregular cadence (stage chain): a tick gap is normal
                     # and must not trigger the IDR/freeze loop.
                     strides[m.get("src")] = int(m.get("n", 0))
+                elif kind == "reset_resources":
+                    # WS5 G: averages must cover the run, not the process life
+                    resources.reset()
+                    res_at[0] = 0.0
+                elif kind == "render":
+                    # WS5 render load: N x the raster work per frame, same pixels.
+                    try:
+                        from game.render import set_overdraw
+                        applied = set_overdraw(m.get("overdraw", 1))
+                    except Exception as exc:
+                        applied = 1
+                        print(f"[{time.strftime('%X')}] overdraw not applied: {exc!r}")
+                    print(f"[{time.strftime('%X')}] render overdraw x{applied}")
                 elif kind == "display":
                     # WS5: runtime window policy from the panel/Y.
                     mode = str(m.get("mode") or display["mode"]).lower()
@@ -350,6 +436,15 @@ async def main():
                 elif kind == "test":
                     cmd = m.get("cmd")
                     if cmd == "start":
+                        # WS5: this is where the window was found 17x40 - a
+                        # *minimised* window's icon rect, which centring turned
+                        # into a tiny invisible window. Restore it at the right
+                        # size and keep it above the console.
+                        if stay_on_top:
+                            ensure_visible(screen, centre=True, insist=True,
+                                           expect=(display.get("size")
+                                                   or screen.get_size()))
+                            keep_on_top(True)
                         test_config = game_config
                         if m.get("safe"):
                             # WS3.4.1: Y overlays a measurement-safe player so
@@ -368,9 +463,15 @@ async def main():
                         st["pattern"] = m.get("pattern", st["pattern"])
                         st["test_state"] = "running"
                         st["test_t0"] = time.monotonic()
+                        # WS5 G: these costs belong to THIS run. decode/copy/
+                        # render/present are written only when a frame (or a
+                        # state message) arrives, so without this a run that
+                        # never decodes - client_render - reported the decode and
+                        # copy of the last video frame from before the test.
                         st.update(e2e=0.0, e2e_raw=0.0, rzy=0.0, want_idr=False,
                                   game_over=False, score=0, deaths=0,
-                                  return_to_menu=False)
+                                  return_to_menu=False, decode=0.0, copy=0.0,
+                                  render=0.0, present=0.0)
                         sent.clear()
                         seq = 0
                         pending_space = False
@@ -420,7 +521,10 @@ async def main():
                 tick, s = struct.unpack("!II", msg[2:10])
                 payload = msg[10:]
                 if decoder is None or dec_src != src:
-                    decoder, dec_src, need_key = H264Decoder(), src, True
+                    decoder, dec_src, need_key = H264Decoder(C.Z_DECODER), src, True
+                    st["decoder"], st["decoder_changed"] = decoder.name, True
+                    print(f"[{time.strftime('%X')}] H.264 decoder: {decoder.name}"
+                          f"{'' if decoder.software else ' (hardware)'}")
                     last_tick = None
                 # The sender may stream every Nth tick (Y: 2, X: 1), and a
                 # stage chain declares 0 = irregular. Only a jump larger than
@@ -458,7 +562,13 @@ async def main():
                 if not frames:
                     continue
                 pil = frames[-1]
-                img = pygame.image.frombuffer(pil.tobytes(), pil.size, "RGB")
+                # WS5 G: the copy out of PIL is its own cost (6.2 MB at 1080p)
+                # and was previously hidden inside the inferred "present" time.
+                t_copy = time.perf_counter()
+                raw = pil.tobytes()
+                copy_ms = (time.perf_counter() - t_copy) * 1000
+                st["copy"] = copy_ms
+                img = pygame.image.frombuffer(raw, pil.size, "RGB")
                 src = src.upper()                # overlay/log use X/Y
             else:
                 # JPEG: source | tick | seq | payload

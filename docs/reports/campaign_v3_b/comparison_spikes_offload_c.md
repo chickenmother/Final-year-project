@@ -1,0 +1,7 @@
+| Pattern | Plan | n | e2e p50 (median) | min–max | spread | Δ vs baseline | e2e − n·rtt | p90 | ticks/s | CPU core % X/Y/Z | valid | reports |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| legacy | WS5 tails - legacy whole-pipeline (medium, 720p60) + 300 ms spike for 5 s at t=2 | 3 | 20.60 ms | 16.40–21.50 | 24.8 % | -56.75 ms (-73.4%) | — | 23.60 ms | — | 1 / 95 / 59 | ok | 20261204-152651, 20261204-153234, 20261204-153817 |
+| all_cloud | WS5 tails - All Cloud (medium, 720p60) + 300 ms spike for 5 s at t=25 | 3 | 77.35 ms | 72.55–80.90 | 10.8 % | +0.00 ms (+0.0%) | 12.85 ms | 170.70 ms | — | 91 / 5 / 65 | ok | 20261204-152325, 20261204-152908, 20261204-153451 |
+| all_edge | WS5 tails - All Edge (medium, 720p60) + 300 ms spike for 5 s at t=25 | 3 | 21.30 ms | 21.30–21.60 | 1.4 % | -56.05 ms (-72.5%) | — | 23.95 ms | — | 0 / 88 / 67 | ok | 20261204-152433, 20261204-153017, 20261204-153600 |
+| custom | WS5 placement gap - A,B,C on X / D,E on Y (offload C: cloud sim, edge render+enc | 3 | 56.50 ms | 55.70–59.55 | 6.8 % | -20.85 ms (-27.0%) | -10.50 ms | 81.06 ms | 17.1 | 1 / 34 / 29 | ok | 20261204-152759, 20261204-153342, 20261204-153925 |
+| client_render | WS5 tails - client_render (medium, 720p60) + 300 ms spike for 5 s at t=25 | 3 | 11.90 ms | 10.50–11.90 | 11.8 % | -65.45 ms (-84.6%) | 9.10 ms | 13.30 ms | 60.0 | 0 / 6 / 18 | ok | 20261204-152542, 20261204-153125, 20261204-153708 |

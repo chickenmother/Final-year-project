@@ -118,18 +118,44 @@ class H264Encoder:
 
 
 class H264Decoder:
-    """Decode raw H.264 packets into PIL images."""
+    """Decode raw H.264 packets into PIL images (software, or a hardware decoder).
 
-    def __init__(self):
-        self.codec = av.CodecContext.create("h264", "r")
+    ``decoder`` names an FFmpeg decoder: ``h264`` (software, the default) or a
+    hardware one the wheel provides - ``h264_qsv`` (Intel Quick Sync), ``h264_d3d12va``
+    (D3D12), ``h264_cuvid`` (NVIDIA).  Hardware decode is opt-in because it only
+    pays off on a machine whose driver supports it, and a failure must never
+    freeze the client: opening falls back to software immediately, and a decoder
+    that opens but cannot decode is demoted on the first error.
+    """
+
+    def __init__(self, decoder=None):
+        self.name = str(decoder or "h264").strip().lower()
+        self.software = self.name == "h264"
+        self.codec = self._open(self.name)
+
+    def _open(self, name):
+        """Open ``name``, falling back to the software decoder if it will not."""
+        order = [name] if name == "h264" else [name, "h264"]
+        error = None
+        for candidate in order:
+            try:
+                codec = av.CodecContext.create(candidate, "r")
+            except Exception as exc:             # not in this build, or no driver
+                error = exc
+                continue
+            self.name, self.software = candidate, candidate == "h264"
+            return codec
+        raise RuntimeError(f"no usable H.264 decoder ({name}, h264): {error!r}")
 
     def reset(self):
-        self.codec = av.CodecContext.create("h264", "r")
+        self.codec = self._open("h264" if self.software else self.name)
 
     def decode(self, data):
         try:
             frames = self.codec.decode(av.Packet(data))
         except Exception:
+            if not self.software:                # hardware unhappy: use software
+                self.software, self.name = True, "h264"
             self.reset()
             return []
         return [frame.to_image() for frame in frames]

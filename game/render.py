@@ -34,6 +34,30 @@ _rock_cache = {}
 _bg_cache = {}
 _player_cache = {}
 
+# WS5 "render load": draw the scene N times per frame. The pixels are identical
+# (every layer is opaque and redrawn at the same position), so only the raster
+# work changes - which is exactly what a heavier renderer costs and what a
+# codec-based pipeline never pays on the client.  Default 1 = the shipped game;
+# a plan can raise it per run (``render_overdraw``), and Y forwards the value to
+# End Z because in client_render D runs there.
+_OVERDRAW = max(1, min(64, int(os.environ.get("FYP_RENDER_OVERDRAW", "1") or 1)))
+
+
+def set_overdraw(n):
+    """Set the per-frame overdraw factor (1 = normal). Returns the applied value."""
+    global _OVERDRAW
+    try:
+        value = int(n)
+    except (TypeError, ValueError):
+        value = 1
+    _OVERDRAW = max(1, min(64, value))
+    return _OVERDRAW
+
+
+def overdraw():
+    """The overdraw factor in force in this process."""
+    return _OVERDRAW
+
 
 def _frame(world_w, world_h):
     key = (world_w, world_h)
@@ -84,24 +108,29 @@ def render_surface(game, size, smooth=True):
     world_w, world_h = game.workload.width, game.workload.height
     frame = _frame(world_w, world_h)
     frame.fill((0, 0, 0))
-    frame.blit(_background(world_w, world_h), (0, 0))
 
-    for obstacle in game.obstacles:
-        frame.blit(_rock(obstacle.rect.width), obstacle.rect)
+    # WS5: the loop body is the scene; repeating it redraws the same pixels at
+    # the same places, so the frame is unchanged while the raster cost scales -
+    # the "heavier renderer" axis with the simulation held constant.
+    for _ in range(_OVERDRAW):
+        frame.blit(_background(world_w, world_h), (0, 0))
 
-    for bot in game.bots:
-        pygame.draw.rect(frame, (210, 90, 70), bot.rect)
-        pygame.draw.rect(frame, (255, 210, 120), bot.rect, 2)
-        _hp_bar(frame, bot.rect, bot.hp, bot.max_hp, (230, 90, 90))
+        for obstacle in game.obstacles:
+            frame.blit(_rock(obstacle.rect.width), obstacle.rect)
 
-    frame.blit(_player(game.player.rect.size), game.player.rect)
-    _hp_bar(frame, game.player.rect, game.player.hp, game.player.max_hp)
+        for bot in game.bots:
+            pygame.draw.rect(frame, (210, 90, 70), bot.rect)
+            pygame.draw.rect(frame, (255, 210, 120), bot.rect, 2)
+            _hp_bar(frame, bot.rect, bot.hp, bot.max_hp, (230, 90, 90))
 
-    for bullet in game.bullets:
-        pygame.draw.rect(frame, (255, 225, 90), bullet.rect)
+        frame.blit(_player(game.player.rect.size), game.player.rect)
+        _hp_bar(frame, game.player.rect, game.player.hp, game.player.max_hp)
 
-    for p in game.effects.particles:
-        pygame.draw.circle(frame, p.color, (int(p.x), int(p.y)), max(1, int(p.radius)))
+        for bullet in game.bullets:
+            pygame.draw.rect(frame, (255, 225, 90), bullet.rect)
+
+        for p in game.effects.particles:
+            pygame.draw.circle(frame, p.color, (int(p.x), int(p.y)), max(1, int(p.radius)))
 
     if size == (world_w, world_h):
         return frame

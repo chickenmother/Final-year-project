@@ -1,0 +1,257 @@
+{
+  "started": "2026-12-05T13:01:57",
+  "finished": "2026-12-05T13:07:45",
+  "commit": "bba4d1a",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 2,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_ovd16_client_render",
+      "path": "tools\\plans\\ws5_ovd16_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-130200",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd16_all_edge",
+      "path": "tools\\plans\\ws5_ovd16_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-130229",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_client_render",
+      "path": "tools\\plans\\ws5_ovd32_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-130258",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_edge",
+      "path": "tools\\plans\\ws5_ovd32_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-130326",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_client_render",
+      "path": "tools\\plans\\ws5_ovd64_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-130355",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_all_edge",
+      "path": "tools\\plans\\ws5_ovd64_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-130424",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd16_client_render",
+      "path": "tools\\plans\\ws5_ovd16_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-130453",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd16_all_edge",
+      "path": "tools\\plans\\ws5_ovd16_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-130522",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_client_render",
+      "path": "tools\\plans\\ws5_ovd32_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-130551",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_edge",
+      "path": "tools\\plans\\ws5_ovd32_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-130619",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_client_render",
+      "path": "tools\\plans\\ws5_ovd64_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-130648",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_all_edge",
+      "path": "tools\\plans\\ws5_ovd64_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-130717",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261205-130200",
+    "20261205-130229",
+    "20261205-130258",
+    "20261205-130326",
+    "20261205-130355",
+    "20261205-130424",
+    "20261205-130453",
+    "20261205-130522",
+    "20261205-130551",
+    "20261205-130619",
+    "20261205-130648",
+    "20261205-130717"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\render_load_hw.md",
+  "video_observed": [
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_ovd16_client_render.json",
+    "tools\\plans\\ws5_ovd16_all_edge.json",
+    "tools\\plans\\ws5_ovd32_client_render.json",
+    "tools\\plans\\ws5_ovd32_all_edge.json",
+    "tools\\plans\\ws5_ovd64_client_render.json",
+    "tools\\plans\\ws5_ovd64_all_edge.json"
+  ]
+}

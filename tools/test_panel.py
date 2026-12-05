@@ -1,4 +1,4 @@
-"""WS2.2 Tk control panel: edit a test plan, drive Y's TestRunner, read reports.
+﻿"""WS2.2 Tk control panel: edit a test plan, drive Y's TestRunner, read reports.
 
 Run it next to Middle Y (dashboard websocket on port 8002):
 
@@ -524,18 +524,20 @@ class PanelApp:
         titles = (("mode", "active tier"), ("linked", "X linked"),
                   ("paused", "paused"), ("rtt", "RTT X<->Y ms"),
                   ("delay", "injected ms"), ("e2e", "input->display ms"),
-                  ("e2e_raw", "input->display raw ms"),
+                  ("e2e_raw", "raw ms"), ("rtt_zy", "RTT Z<->Y ms"),
                   ("z", "Z"), ("z_display", "Z window"),
-                  ("rtt_zy", "RTT Z<->Y ms"), ("x_fps", "X fps"),
-                  ("y_fps", "Y fps"), ("z_fps", "Z fps"),
+                  ("x_fps", "X fps"), ("y_fps", "Y fps"), ("z_fps", "Z fps"),
                   ("x_encode", "X encode p50 ms"), ("x_encode_p95", "p95 ms"),
                   ("x_kf", "X keyframes/s"), ("x_kb", "frame KB"),
-                  ("placement", "placement"),
                   ("task_sim", "sim p50 X / Y"), ("task_hit", "hit p50 X / Y"),
                   ("task_render", "render p50 X / Y"),
                   ("task_encode", "encode p50 X / Y"),
                   ("offload", "offload (A/B state)"), ("z_decode", "Z decode ms"),
-                  ("z_render", "Z render ms"))
+                  ("z_render", "Z render ms"), ("z_present", "Z present ms"),
+                  ("load", "render load Y / Z"), ("decoder", "Z decoder"),
+                  ("y_kb", "Y frame KB"), ("gates", "gates"),
+                  ("panels", "panels"), ("cpu", "CPU core % X/Y/Z"),
+                  ("rss", "RSS MB X/Y/Z"))
         for index, (key, title) in enumerate(titles):
             row, column = divmod(index, 2)
             ttk.Label(frame, text=title).grid(row=row, column=column * 2,
@@ -546,27 +548,26 @@ class PanelApp:
                       font=("Consolas", 9)).grid(row=row, column=column * 2 + 1,
                                                  sticky="w", padx=(0, 14),
                                                  pady=1)
-        # WS3.5: the chain line is long, so it gets its own full-width row.
-        chain_row = ttk.Frame(frame)
-        chain_row.grid(row=11, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        ttk.Label(chain_row, text="chain (WS3.5)").pack(side="left", padx=(0, 4))
-        var = tk.StringVar(value="-")
-        self.metric_vars["chain"] = var
-        ttk.Label(chain_row, textvariable=var, anchor="w",
-                  font=("Consolas", 9)).pack(side="left")
-        # WS2.3 extension: what each tier's encoder is actually doing.
-        video_row = ttk.Frame(frame)
-        video_row.grid(row=12, column=0, columnspan=4, sticky="w", pady=(2, 0))
-        ttk.Label(video_row, text="video X / Y").pack(side="left", padx=(0, 4))
-        for key in ("x_video", "y_video"):
+        # Long values get their own full-width rows *below* the grid, computed
+        # from its height: a fixed row number used to collide with the last grid
+        # row, and `placement` was truncated to the 16-character value width.
+        grid_rows = (len(titles) + 1) // 2
+        extra = (("placement", "placement"), ("chain", "chain (WS3.5)"),
+                 ("x_video", "video X"), ("y_video", "video Y"))
+        for offset, (key, label) in enumerate(extra):
+            holder = ttk.Frame(frame)
+            holder.grid(row=grid_rows + offset, column=0, columnspan=4,
+                        sticky="w", pady=(2, 0))
+            ttk.Label(holder, text=label).pack(side="left", padx=(0, 4))
             var = tk.StringVar(value="-")
             self.metric_vars[key] = var
-            ttk.Label(video_row, textvariable=var, anchor="w",
-                      font=("Consolas", 9)).pack(side="left", padx=(0, 14))
+            ttk.Label(holder, textvariable=var, anchor="w", wraplength=980,
+                      justify="left",
+                      font=("Consolas", 9)).pack(side="left")
         ttk.Label(frame, text="intra-refresh needs Z started with "
                               "FYP_X_INTRA_REFRESH=1",
-                  foreground="#666").grid(row=13, column=0, columnspan=4,
-                                          sticky="w", pady=(4, 0))
+                  foreground="#666").grid(row=grid_rows + len(extra), column=0,
+                                          columnspan=4, sticky="w", pady=(4, 0))
 
     def _build_graph_frame(self, parent):
         """WS4.2: the run graph above the report list (same geometry as the PNG)."""

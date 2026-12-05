@@ -1,0 +1,143 @@
+{
+  "started": "2026-12-05T14:19:47",
+  "finished": "2026-12-05T14:23:35",
+  "commit": "df824fc",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 2,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_ovd32_all_cloud",
+      "path": "tools\\plans\\ws5_ovd32_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-141950",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_c",
+      "path": "tools\\plans\\ws5_ovd32_offload_c.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-142018",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_all_cloud",
+      "path": "tools\\plans\\ws5_ovd64_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-142047",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_offload_c",
+      "path": "tools\\plans\\ws5_ovd64_offload_c.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-142115",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_cloud",
+      "path": "tools\\plans\\ws5_ovd32_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-142144",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_c",
+      "path": "tools\\plans\\ws5_ovd32_offload_c.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-142212",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_all_cloud",
+      "path": "tools\\plans\\ws5_ovd64_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-142241",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd64_offload_c",
+      "path": "tools\\plans\\ws5_ovd64_offload_c.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-142310",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261205-141950",
+    "20261205-142018",
+    "20261205-142047",
+    "20261205-142115",
+    "20261205-142144",
+    "20261205-142212",
+    "20261205-142241",
+    "20261205-142310"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\stress_cross.md",
+  "video_observed": [
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_ovd32_all_cloud.json",
+    "tools\\plans\\ws5_ovd32_offload_c.json",
+    "tools\\plans\\ws5_ovd64_all_cloud.json",
+    "tools\\plans\\ws5_ovd64_offload_c.json"
+  ]
+}

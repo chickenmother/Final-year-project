@@ -76,6 +76,9 @@ Y_GOP = int(os.environ.get("FYP_Y_GOP", "10"))
 X_FPS = max(1, TICK_RATE // X_STREAM_EVERY)
 X_CODEC = os.environ.get("FYP_X_CODEC", "h264").lower()
 X_ENCODER = os.environ.get("FYP_X_ENCODER", "libx264").lower()
+# Hardware paths are opt-in per tier (the wheel ships h264_nvenc / h264_qsv /
+# h264_d3d12va / h264_cuvid; libx264 and h264 are the software defaults).
+Z_DECODER = os.environ.get("FYP_Z_DECODER", "h264").lower()
 # 4 Mbps is a safer default on a WAN; raise it for a LAN-only demo.
 X_BITRATE = int(os.environ.get("FYP_X_BITRATE", "4000000"))
 # 120 frames = 2 s at 60 fps. A long GOP keeps the 100-200 KB keyframe bursts

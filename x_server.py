@@ -11,11 +11,13 @@ from common.placement import (
     edge_pipeline,
     validate as validate_placement,
 )
+from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
 from common.pipeline import Chain, ChannelStats
 from common.win import hires_timer
 from common.testplan import stream_every as _stream_every
 from common.xstats import FrameStats
 hires_timer()
+X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
 quiet_handshake_errors()
 from game.simulation import Game
 try:
@@ -157,8 +159,16 @@ async def handler(ws):
         """Push a 1 Hz encoder summary while Y has the subscription on."""
         while True:
             await asyncio.sleep(1.0)
-            if stats_on and stats.mature():
-                payload = {"t": "x_stats", **stats.snapshot()}
+            if stats_on:
+                # WS5 G: always report this tier's resources, even with no
+                # frames - an idle X (All Edge) must show its own idle cost, not
+                # the previous run's stale value. Encoder fields only when there
+                # is something to say.
+                payload = {"t": "x_stats", **X_RESOURCES.sample()}
+                if stats.mature():
+                    payload.update(stats.snapshot())
+                else:
+                    payload["fps"] = 0.0
                 if chain is not None:
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
                 await send(json.dumps(payload))
@@ -166,7 +176,8 @@ async def handler(ws):
                 # A chain whose E lives on Y never streams from here, so the
                 # encoder stats are idle; the crossing counters still matter.
                 await send(json.dumps({"t": "x_stats",
-                                       "chain": chain_stats.snapshot()}))
+                                       "chain": chain_stats.snapshot(),
+                                       **X_RESOURCES.sample()}))
 
     async def run_chain(stage, keys, seq, snapshot):
         """WS3.5: run X's slice of the custom chain; forwards at a crossing."""
@@ -343,6 +354,24 @@ async def handler(ws):
                 continue
             m = json.loads(raw)
             t = m["t"]
+            if t == "reset_resources":
+                # WS5 G: Y re-bases every tier at test start, so the CPU
+                # averages and peaks describe the run, not the process lifetime.
+                X_RESOURCES.reset()
+                continue
+            if t == "render":
+                # WS5 H: the plan's render load. Y and Z already honour it; X
+                # keeps its own renderer, so a stress run that is meant to load
+                # every tier must reach it too (an All Cloud row was reporting
+                # 0.54 ms of render at overdraw x32 before this).
+                try:
+                    from game.render import set_overdraw
+                    applied = set_overdraw(m.get("overdraw", 1))
+                except Exception as exc:
+                    applied = 1
+                    print(f"[{time.strftime('%X')}] overdraw not applied: {exc!r}")
+                print(f"[{time.strftime('%X')}] render overdraw x{applied}")
+                continue
             if t == "stage" and chain is not None:
                 # WS3.5: Y started a tick whose stages live here.
                 if not playing:

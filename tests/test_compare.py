@@ -289,7 +289,9 @@ class ValidityTests(unittest.TestCase):
 
     def test_client_render_is_priced_with_the_z_y_leg(self):
         # WS5: D on Z means the only crossing is Y<->Z, so e2e - n.rtt must use
-        # rtt_zy, not the X<->Y probe (which would be the wrong link).
+        # rtt_zy, not the X<->Y probe (which would be the wrong link).  A preset
+        # placement has no placement_tasks, so the chain label is "—" and the
+        # legs must come from render_tier alone.
         report = _report("20261201-000001", "client_render", e2e=40.0,
                          tasks={"A": "Y", "B": "Y", "C": "Y", "D": "Z",
                                 "E": "Z", "L": "X"},
@@ -303,6 +305,12 @@ class ValidityTests(unittest.TestCase):
         # 40 - 1 * 10 (the Y<->Z leg), not 40 - 1 * 2 (the X<->Y probe)
         self.assertIn("30.00 ms", text)
         self.assertNotIn("38.00 ms", text)
+        # without placement_tasks (a preset report) the leg still counts
+        preset = _report("20261201-000002", "client_render", e2e=40.0)
+        preset["environment"]["render_tier"] = "Z"
+        preset["summary"]["rtt_zy"] = {"n": 50, "p50": 10.0}
+        self.assertEqual(cmp._legs({"render_tier": "Z", "mode_final": "Y"}), 1)
+        self.assertIn("30.00 ms", cmp.markdown(cmp.compare([preset])))
 
     def test_wan_free_rows_are_exempt_from_the_rtt_gate(self):
         # WS5: a chain that never crosses the WAN has no X<->Y RTT to report;
@@ -332,9 +340,21 @@ class ValidityTests(unittest.TestCase):
         rows = cmp.compare([report])
         cells = [cell.strip() for cell in
                  cmp.markdown(rows).splitlines()[2].split("|")][1:-1]
-        self.assertEqual(cells[-2], "1.80 ms")         # rtt_zy p50
+        self.assertEqual(cells[-3], "1.80 ms")         # rtt_zy p50
+        # WS5 G: the CPU column sits between rtt_zy and the verdict; a report
+        # without resource samples must show dashes, not a misleading zero.
+        self.assertEqual(cells[-2], "— / — / —")
         self.assertTrue(cells[-1].startswith("✗"))     # verdict
         self.assertIn("stalls", cells[-1])
+
+    def test_cpu_column_reports_all_three_tiers(self):
+        report = _report("20260101-000002", "all_cloud", ticks=60.0)
+        for key, value in (("cpu_x", 0.35), ("cpu_y", 0.08), ("cpu_z", 0.61)):
+            report["summary"][key] = {"n": 50, "p50": value}
+        rows = cmp.compare([report])
+        cells = [cell.strip() for cell in
+                 cmp.markdown(rows).splitlines()[2].split("|")][1:-1]
+        self.assertEqual(cells[-2], "35 / 8 / 61")
 
 
     def test_local_floor_has_no_rtt_but_is_still_valid(self):
@@ -420,6 +440,22 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(row["e2e_min"], row["e2e_max"])
         self.assertIn("2 (1 valued)", cmp.markdown(rows))
         self.assertFalse(row["valid"])            # the aborted run still fails it
+
+    def test_resource_columns_are_medians_not_the_first_run(self):
+        # WS5 G: an aggregated row says "n repeats, median" - so its CPU/RSS
+        # columns must be the median of the repeats. They used to be the first
+        # run's values (93 % where the five runs were 93/85/85/84/83).
+        runs = self._runs("all_cloud", [179.4, 185.8, 190.2])
+        for report, cpu in zip(runs, (0.93, 0.84, 0.85)):
+            report["summary"]["cpu_x"] = {"n": 50, "p50": cpu}
+            report["summary"]["rss_z"] = {"n": 50, "p50": 100.0}
+        rows = cmp.aggregate([cmp.summarise(report) for report in runs])
+        row = rows[0]
+        self.assertAlmostEqual(row["cpu_x"], 0.85, places=2)
+        # column order in an aggregated row ends: ... | CPU | valid | reports
+        cells = [cell.strip() for cell in
+                 cmp.markdown(cmp.annotate(rows)).splitlines()[2].split("|")][1:-1]
+        self.assertTrue(cells[-3].startswith("85 /"), cells)
 
     def test_aggregate_table_layout_and_delta_of_medians(self):
         rows = cmp.compare(

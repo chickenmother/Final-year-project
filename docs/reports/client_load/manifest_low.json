@@ -1,0 +1,218 @@
+{
+  "started": "2026-12-05T14:01:31",
+  "finished": "2026-12-05T14:07:38",
+  "commit": "58b67a6",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 2,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_cliovd4_client_render",
+      "path": "tools\\plans\\ws5_cliovd4_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-140134",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd8_client_render",
+      "path": "tools\\plans\\ws5_cliovd8_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-140203",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd12_client_render",
+      "path": "tools\\plans\\ws5_cliovd12_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-140232",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd16_client_render",
+      "path": "tools\\plans\\ws5_cliovd16_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-140300",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-140329",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd4_client_render",
+      "path": "tools\\plans\\ws5_cliovd4_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-140438",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd8_client_render",
+      "path": "tools\\plans\\ws5_cliovd8_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-140506",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd12_client_render",
+      "path": "tools\\plans\\ws5_cliovd12_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-140535",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_cliovd16_client_render",
+      "path": "tools\\plans\\ws5_cliovd16_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-140604",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_wan_100ms_all_edge",
+      "path": "tools\\plans\\ws4_2_wan_100ms_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-140632",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261205-140134",
+    "20261205-140203",
+    "20261205-140232",
+    "20261205-140300",
+    "20261205-140329",
+    "20261205-140438",
+    "20261205-140506",
+    "20261205-140535",
+    "20261205-140604",
+    "20261205-140632"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\client_load.md",
+  "video_observed": [
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_cliovd4_client_render.json",
+    "tools\\plans\\ws5_cliovd8_client_render.json",
+    "tools\\plans\\ws5_cliovd12_client_render.json",
+    "tools\\plans\\ws5_cliovd16_client_render.json",
+    "tools\\plans\\ws4_2_wan_100ms_all_edge.json"
+  ]
+}

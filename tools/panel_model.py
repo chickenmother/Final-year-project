@@ -292,7 +292,90 @@ def metrics(state):
         "offload": offload_line(state.get("offload")),
         "z_decode": fmt(z_stats.get("decode"), 1),
         "z_render": fmt(z_stats.get("render"), 1),
+        "z_present": fmt(z_stats.get("present"), 1),
+        # WS5 H/G: the load a run was measured at, and which codec path each
+        # tier actually used. Both have bitten us: a stress row is unreadable
+        # without its overdraw, and a run was once believed to be on NVENC while
+        # the encoder had silently fallen back to software.
+        "load": load_cell(state),
+        "decoder": decoder_cell(state),
+        "y_kb": fmt(state.get("y_frame_kb"), 1),
+        # Live view of the same gates the archive applies, so a bad cell is
+        # visible while it runs instead of at archive time.
+        "gates": gates_cell(state),
+        "panels": panels_cell(state),
+        "cpu": cpu_cell(state),
+        "rss": rss_cell(state),
     }
+
+
+HW_DECODERS = ("qsv", "cuvid", "nvdec", "d3d12va", "vaapi", "videotoolbox")
+
+
+def load_cell(state):
+    """``x2 / x32`` - the render load Y and the client were running with."""
+    state = state or {}
+    y_load = state.get("render_overdraw", 1)
+    z_load = state.get("client_overdraw", y_load)
+    return f"x{y_load} / x{z_load}"
+
+
+def decoder_cell(state):
+    """``h264_qsv (hw)`` - the decoder End Z reported, marked hardware or not."""
+    name = str((state or {}).get("z_decoder") or "").strip()
+    if not name:
+        return "-"
+    hardware = any(tag in name.lower() for tag in HW_DECODERS)
+    return f"{name} ({'hw' if hardware else 'sw'})"
+
+
+def gates_cell(state, min_z_fps=57.0):
+    """Live ``ok`` / ``⚠ ...`` against the same gates the archive applies."""
+    state = state or {}
+    z_stats = state.get("z_stats") or {}
+    problems = []
+    if not state.get("rtt"):
+        problems.append("rtt 0")
+    z_fps = z_stats.get("fps")
+    if z_fps is not None and float(z_fps) < float(min_z_fps):
+        problems.append(f"z_fps {float(z_fps):.0f}<{float(min_z_fps):.0f}")
+    if state.get("stalls"):
+        problems.append(f"{int(state['stalls'])} stalls")
+    if not state.get("z_connected"):
+        problems.append("no Z")
+    return "ok" if not problems else "⚠ " + "; ".join(problems)
+
+
+def panels_cell(state):
+    """Number of control panels attached to this Y (two panels = mixed views)."""
+    count = int((state or {}).get("panels") or 1)
+    return str(count) if count <= 1 else f"{count} ⚠"
+
+
+def cpu_cell(state):
+    """``35 / 8 / 61 %`` of one core per tier (WS5 G), ``-`` when not reported.
+
+    Y measures itself; X reports in its 1 Hz stats and Z in every input message.
+    The three machines differ, so read a tier across patterns, not X vs Z.
+    """
+    state = state or {}
+    x_stats = state.get("x_stats") or {}
+    z_stats = state.get("z_stats") or {}
+    parts = []
+    for value in (x_stats.get("cpu_avg"), state.get("cpu_y"), z_stats.get("cpu")):
+        parts.append("-" if value is None else f"{float(value) * 100:.0f}")
+    return " / ".join(parts) + " %"
+
+
+def rss_cell(state):
+    """``85 / 70 / 82 MB`` resident memory per tier (WS5 G), ``-`` if unknown."""
+    state = state or {}
+    x_stats = state.get("x_stats") or {}
+    z_stats = state.get("z_stats") or {}
+    parts = []
+    for value in (x_stats.get("rss_mb"), state.get("rss_y"), z_stats.get("rss")):
+        parts.append("-" if value is None else f"{float(value):.0f}")
+    return " / ".join(parts) + " MB"
 
 
 def offload_line(info):
