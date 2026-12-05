@@ -1006,12 +1006,16 @@ bandwidth and — in this implementation — synchrony when the client falls beh
 
 ## 7. Boundaries
 
-**One link, one evening.** X↔Y carried an injected 100 ms delay, which makes the
+**One link, two sessions.** X↔Y carried an injected 100 ms delay, which makes the
 WAN cost reproducible but also artificial: a real WAN adds jitter, loss and
 reordering, and on a real link the app-level probe absorbs queueing, so
 `e2e − n·rtt` stops being a clean floor. `docs/reports/campaign_3machine/` and the
 `comparison_wan*.md` tables hold the same finding on a real link; this document
-does not re-measure it.
+does not re-measure it. The **Y↔Z hop is worse**: it is a consumer LAN, it carried
+no injection, and it doubled between two sessions (§5.9), which moves every
+edge-side absolute number by several milliseconds. The comparisons in §5 hold
+because they are made within one session; the absolute values are worth ±5 ms
+across days, and the re-measurement is what quantifies it.
 
 **Z is on the LAN.** Every row has Z on the local network (`rtt yz` a few ms), so
 the end of the ladder is the *cheap* end. A remote client would add a leg this
