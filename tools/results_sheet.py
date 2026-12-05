@@ -45,13 +45,13 @@ OUT_OF_SCOPE = (
 
 # Sheets are per pattern (option A): every run of a pattern, from every dataset.
 PATTERNS = (
-    ("all_cloud", "All Cloud"),
-    ("offload_ab", "Offload A/B"),
-    ("offload_c", "Offload C (A,B,C on X · D,E on Y)"),
-    ("all_edge", "All Edge"),
-    ("client_render", "client render (D,E on Z)"),
-    ("legacy", "Legacy whole-pipeline fallback"),
-    ("local", "Local play — the floor (no network)"),
+    ("all_cloud", "4.1 All Cloud"),
+    ("offload_ab", "4.2 Offload A/B"),
+    ("offload_c", "4.3 Offload C (A,B,C on X · D,E on Y)"),
+    ("all_edge", "4.4 All Edge"),
+    ("client_render", "4.5 client render (D,E on Z)"),
+    ("legacy", "4.6 Legacy whole-pipeline fallback"),
+    ("local", "4.7 Local play — the floor (no network)"),
 )
 
 OFFLOAD_C_TASKS = {"A": "X", "B": "X", "C": "X", "D": "Y", "E": "Y", "L": "X"}
@@ -185,8 +185,7 @@ def provenance_lines(runs):
         lines.append(f"| `{dataset}/` | {' + '.join(commits)} | {len(mine)} "
                      f"| {', '.join(patterns)} |")
     lines += ["", "Deliberately **not** tabulated: " + "; ".join(
-        f"`{name}/` ({why})" for name, why in OUT_OF_SCOPE) + ".",
-        "", "<!-- generated: end provenance -->", ""]
+        f"`{name}/` ({why})" for name, why in OUT_OF_SCOPE) + ".", ""]
     return lines
 
 
@@ -238,7 +237,11 @@ def sheet_lines(pattern, label, runs):
                          for c in ("cpu_x", "cpu_y", "cpu_z"))
         ticks = _median([r.get("ticks_per_s") for r in rows])
         bad = sorted({r["invalid_reason"] for r in rows if not r["valid"]})
-        verdict = "ok" if not bad else "✗ " + "; ".join(bad)
+        if not bad:
+            verdict = "ok"
+        else:
+            gates = sorted({reason.split(" ")[0] for reason in bad})
+            verdict = f"✗ {', '.join(gates)} ({len(bad)}/{len(rows)})"
         label = cell if not identity else f"{cell} (`{identity}`)"
         lines.append(
             f"| {dataset} | {label} | {placement} | {len(rows)} "
@@ -291,8 +294,9 @@ def sheet_resources(mine):
     """The second run table: CPU/RSS per tier and the per-frame stage costs."""
     lines = ["**Runs — resources and stages**", "",
              "| report | CPU cores X/Y/Z | machine % X/Y/Z | RSS X/Y/Z MB | "
-             "Z decode/copy/present/render ms | Y render/encode ms | wire | stalls |",
-             "|---|---|---|---|---|---|---|---|"]
+             "Z decode/copy/present/render ms | Y render/encode ms | codec Y enc / Z dec "
+             "| wire | stalls |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for entry in sorted(mine, key=lambda e: (e["dataset"], e["report"].get("id") or "")):
         report, row = entry["report"], entry["row"]
         env = report.get("environment") or {}
@@ -310,6 +314,12 @@ def sheet_resources(mine):
             kb = env.get("frame_kb") or {}
             wire = " / ".join(f"{k} {dash(v, 1)} KB" for k, v in sorted(kb.items())
                               if v) or "—"
+        # Only the viewer reports its decoder backend; a tier that encodes does not
+        # name its encoder in the report, so that half is usually an em dash.
+        encoder = ((res.get("x") or {}).get("encoder")
+                   or (res.get("y") or {}).get("encoder"))
+        decoder = (res.get("z") or {}).get("decoder")
+        codec = f"{encoder or '—'} / {decoder or '—'}"
         lines.append(
             f"| `{report.get('id')}` "
             f"| {' / '.join(dash(c, 2) for c in cores)} "
@@ -317,21 +327,47 @@ def sheet_resources(mine):
             f"| {' / '.join(dash(row.get(k), 0) for k in ('rss_x', 'rss_y', 'rss_z'))} "
             f"| {' / '.join(dash(row.get(k), 1) for k in ('z_decode_p50', 'copy', 'present', 'z_render'))} "
             f"| {' / '.join(dash(task(env, n, 'Y'), 1) for n in ('render', 'encode'))} "
-            f"| {wire} | {row.get('stalls') if row.get('stalls') is not None else '—'} |")
+            f"| {codec} | {wire} "
+            f"| {row.get('stalls') if row.get('stalls') is not None else '—'} |")
     lines.append("")
     return lines
 
 
-def generated_block(runs):
-    """Everything the document gets from the reports: §0 and the six sheets."""
-    out = provenance_lines(runs)
+def generated_regions(runs):
+    """The two parts of the document that come from the reports.
+
+    They are separate because handwritten text sits between them: §0 provenance
+    opens the document, §4 sheets follow the method sections.
+    """
+    provenance = "\n".join(provenance_lines(runs)).strip()
+    sheets = []
     for pattern, label in PATTERNS:
-        out += sheet_lines(pattern, label, runs)
-    return out
+        sheets += sheet_lines(pattern, label, runs)
+    return {"provenance": provenance, "sheets": "\n".join(sheets).strip()}
 
 
-MARK_BEGIN = "<!-- generated: begin -->"
-MARK_END = "<!-- generated: end all -->"
+REGIONS = ("provenance", "sheets")
+
+
+def region_markers(name):
+    return (f"<!-- generated: begin {name} -->", f"<!-- generated: end {name} -->")
+
+
+def replace_region(text, name, block):
+    """Swap one generated region, leaving every other byte of the file alone."""
+    begin, end = region_markers(name)
+    if begin not in text or end not in text:
+        raise SystemExit(f"{name}: marker pair missing from the document")
+    head, rest = text.split(begin, 1)
+    tail = rest.split(end, 1)[1]
+    return f"{head}{begin}\n{block}\n{end}{tail}"
+
+
+def read_region(text, name):
+    begin, end = region_markers(name)
+    if begin not in text or end not in text:
+        return None
+    return text.split(begin, 1)[1].split(end, 1)[0].strip()
 
 
 def main(argv=None):
@@ -346,33 +382,29 @@ def main(argv=None):
     if not runs:
         print("no in-scope runs found under docs/reports/")
         return 1
-    block = "\n".join(generated_block(runs)).strip()
+    regions = generated_regions(runs)
     doc = pathlib.Path(args.out)
+    if not doc.exists():
+        print(f"{doc} does not exist yet (use --write to create it)")
+        return 1
+    text = doc.read_text(encoding="utf-8")
 
+    stale = [name for name in REGIONS
+             if read_region(text, name) != regions[name].strip()]
     if args.check or not args.write:
-        if not doc.exists():
-            print(f"{doc} does not exist yet (use --write)")
+        if stale:
+            print(f"{doc.name} is out of date in: {', '.join(stale)}")
+            print("run tools/results_sheet.py --write")
             return 1
-        text = doc.read_text(encoding="utf-8")
-        if MARK_BEGIN not in text or MARK_END not in text:
-            print("tests_result.md has no generated markers")
-            return 1
-        inside = text.split(MARK_BEGIN, 1)[1].split(MARK_END, 1)[0].strip()
-        if inside != block:
-            print("tests_result.md is out of date - run tools/results_sheet.py --write")
-            return 1
-        print(f"{doc}: up to date ({len(runs)} runs)")
+        print(f"{doc.name}: up to date ({len(runs)} runs)")
         return 0
 
-    if not doc.exists():
-        doc.write_text("# Tests and results\n\n"
-                       f"{MARK_BEGIN}\n{MARK_END}\n", encoding="utf-8")
-    text = doc.read_text(encoding="utf-8")
-    head = text.split(MARK_BEGIN, 1)[0]
-    tail = (text.split(MARK_END, 1)[1] if MARK_END in text else "\n")
-    doc.write_text(f"{head}{MARK_BEGIN}\n{block}\n{MARK_END}{tail}", encoding="utf-8")
-    print(f"wrote {doc} ({len(runs)} runs, {len(block.splitlines())} lines)")
+    for name in REGIONS:
+        text = replace_region(text, name, regions[name])
+    doc.write_text(text, encoding="utf-8")
+    print(f"wrote {doc.name}: {len(runs)} runs, refreshed {', '.join(stale) or 'nothing'}")
     return 0
+
 
 
 if __name__ == "__main__":

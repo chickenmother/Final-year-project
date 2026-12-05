@@ -130,6 +130,39 @@ class SheetTests(unittest.TestCase):
         self.assertNotIn("| 2 |", cells)
 
 
+class RegionTests(unittest.TestCase):
+    def test_replace_and_read_round_trip(self):
+        begin, end = rs.region_markers("provenance")
+        text = f"head\n{begin}\nold\n{end}\ntail\n"
+        new = rs.replace_region(text, "provenance", "new")
+        self.assertEqual(rs.read_region(new, "provenance"), "new")
+        self.assertTrue(new.startswith("head\n"))
+        self.assertTrue(new.endswith("tail\n"))
+
+    def test_write_then_check_on_a_document_copy(self):
+        # Exercises main() end to end against the real archive, in a temp file.
+        import contextlib
+        import io
+        import tempfile
+        begin_p, end_p = rs.region_markers("provenance")
+        begin_s, end_s = rs.region_markers("sheets")
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "tests_result.md"
+            doc.write_text(f"# t\n\n{begin_p}\n{end_p}\n\nmid\n\n"
+                           f"{begin_s}\n{end_s}\n\ntail\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rs.main(["--write", "--out", str(doc)]), 0)
+                self.assertEqual(rs.main(["--check", "--out", str(doc)]), 0)
+            written = doc.read_text(encoding="utf-8")
+            self.assertIn("| dataset | commit | runs | patterns |", written)
+            self.assertTrue(written.endswith("tail\n"))
+            # a hand edit inside a generated region must fail the check
+            doc.write_text(written.replace("| dataset | commit | runs | patterns |",
+                                           "| hand edit |", 1), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rs.main(["--check", "--out", str(doc)]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
 
