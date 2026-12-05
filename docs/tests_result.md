@@ -819,10 +819,15 @@ the far side to finish, so it runs at **1/RTT**.
 
 | pattern | runs on X | crossings | e2e p50 | ticks/s | regime |
 |---|---|---|---|---|---|
-| All Cloud | A–E | 2 | 185.8 ms | 60.0 | pipelined |
-| Offload A/B | C, D, E | 2 | 159.4 ms | 60.0 | pipelined |
+| All Cloud | A–E | 2 | 185.8 ms | 60.0 † | pipelined |
+| Offload A/B | C, D, E | 2 | 159.4 ms | 60.0 † | pipelined |
 | **Offload C** | **A, B, C** | **1** | **56.5 ms** | **17.1** | **flow-controlled** |
-| All Edge | — | 0 | 16.8 ms | 60.0 | pipelined |
+| All Edge | — | 0 | 16.8 ms | 60.0 † | pipelined |
+
+† A preset does not record a tick rate — it is pipelined, so it starts a new tick
+without waiting. 60.0 is the design rate, and the *delivered* rate is the Z fps
+column of §4.1–4.5: 59.8, 59.9, 60.0, 60.0. Only the flow-controlled chain has a
+measured tick rate to compare against, and it is what its round trip allows.
 
 Two things follow, and they pull in opposite directions. Its latency sits *between*
 All Cloud and All Edge — one crossing instead of two — but its tick rate is

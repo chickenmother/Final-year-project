@@ -62,6 +62,10 @@ def cell_costs(runs):
     return {
         "n": len(runs),
         "placement": placement,
+        "e2e": metric("e2e_raw"),
+        "z_fps": metric("z_fps"),
+        "ticks": metric("ticks_per_s") or ((runs[0].get("environment") or {})
+                                           .get("ticks_per_s")),
         "cpu": cpu,
         "total": sum(v for v in cpu.values() if v),
         "rss": {key: metric(key) for key in ("rss_x", "rss_y", "rss_z")},
@@ -96,9 +100,9 @@ def table(dataset_dir, plan_filter=None):
             continue
         cells.setdefault(plan, []).append(report)
 
-    lines = ["| cell | n | X | Y | Z | total cores | RSS X / Y / Z (MB) "
-             "| Z per frame (ms) | Y render / encode (ms) |",
-             "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| cell | n | e2e p50 | ticks/s | Z fps | X | Y | Z | total cores "
+             "| RSS X / Y / Z (MB) | Z per frame (ms) | Y render / encode (ms) |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for plan, runs in cells.items():
         cost = cell_costs(runs)
         cpu = cost["cpu"]
@@ -108,7 +112,9 @@ def table(dataset_dir, plan_filter=None):
         split = " + ".join(f"{labels[key]} {_fmt(stages[key], 1)}"
                            for key in cost["z_parts"])
         lines.append(
-            f"| {plan} | {cost['n']} | {_fmt(cpu['cpu_x'])} | {_fmt(cpu['cpu_y'])} "
+            f"| {plan} | {cost['n']} | {_fmt(cost['e2e'], 1)} "
+            f"| {_fmt(cost['ticks'], 1)} | {_fmt(cost['z_fps'], 1)} "
+            f"| {_fmt(cpu['cpu_x'])} | {_fmt(cpu['cpu_y'])} "
             f"| {_fmt(cpu['cpu_z'])} | {_fmt(cost['total'])} "
             f"| {_fmt(cost['rss']['rss_x'], 0)} / {_fmt(cost['rss']['rss_y'], 0)} "
             f"/ {_fmt(cost['rss']['rss_z'], 0)} "
