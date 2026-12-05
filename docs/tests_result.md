@@ -71,7 +71,7 @@ verdicts quoted here; `tools/render_load.py` prints the per-tier stage costs.
     --plan tools\plans\ws4_2_wan_100ms_all_cloud.json --repeat 5 `
     --aggregate --out logs\reports\campaign_v3.md --require-valid
 
-# every in-scope dataset, in one session, panels closed, same build
+# every in-scope dataset, in one session, same build (drops the dashboard first)
 powershell -ExecutionPolicy Bypass -File tools\rerun_all.ps1
 ```
 
@@ -911,16 +911,23 @@ report makes for a policy rather than a fixed architecture.
 
 ### 5.7 Under one identical load, the ranking inverts
 
-`stress_matrix` puts every pattern under `overdraw` ×32 in the same session
-(§4.1–4.5, the `stress_matrix` rows):
+`stress_matrix` puts every pattern under `overdraw` ×32 in one session. The
+official archive has a hole in that matrix: both of its `client_render` ×32 runs
+predate the client-side load reaching Z, so §4.5 marks them ⚠ and they are
+excluded from every average — which leaves the cheapest cell of the whole matrix
+unmeasured in that dataset. The re-measurement (§5.9) has all five patterns with
+the load verified, so the table below quotes **that** session, and the official
+dataset's own ×32 rows appear in §4.1–4.5 beside it.
+
+<!-- TODO(recheck): replace the ×32 figures below with the re-measurement's -->
 
 | pattern | renders on | e2e p50 | Z fps | the render owner's cost | CPU X / Y / Z |
 |---|---|---|---|---|---|
-| client render | Z | 13.8 ms | **60.0** | Z render 9.5 ms + present | 0 / 8 / **62** % |
-| Offload A/B | X | 165.6 ms | **60.0** | X render 8.9 + encode 15.0 | **132–145** / 9 / 60 |
-| All Edge | Y | 72.2 ms | **52 ✗** | Y render 12.6–14.8 + encode | 0 / **144** / 54 |
-| Offload C | Y (D), X (A,B,C) | 80.3 ms | 14.5 | Y render 12.6 | 1 / 49 / 28 |
-| All Cloud | X | **981.0 ms** | **40.1 ✗** | X render 9.0 + encode 15.1 | ~130 / 7 / — |
+| client render | Z | 13.5 ms | **60.0** | Z render 9.6 ms + present | 0 / 8 / 62 % |
+| Offload A/B | X | 81.6 ms | **60.0** | X render + encode 15.0 | 139 / 9 / 60 |
+| All Edge | Y | 82.9 ms | **52 ✗** | Y render 13.7 + encode 5.4 | 0 / 142 / 54 |
+| Offload C | Y (D), X (A,B,C) | 84.0 ms | 14.6 | Y render 12.6 | 1 / 49 / 28 |
+| All Cloud | X | 190.0 ms | **40.1 ✗** | X render + encode 15.1 | 155 / 6 / — |
 
 Unloaded the order is All Cloud ≫ Offload A/B > All Edge > client render. At ×32
 it becomes **client render 60.0 ≈ Offload A/B 60.0 > All Edge 52 > All Cloud
@@ -956,8 +963,12 @@ Zero-copy is the fix, and it is future work — not a flag.
 
 The results above come from several sessions, and one field moved between them
 (§Prerequisite): the Y↔Z LAN hop doubled. So the whole matrix was measured a
-second time, on one commit, in one session, with the dashboard panels closed and
-the client window visible — 98 runs, the same plans, the same machines.
+second time, on one commit, in one session, with the client window visible — 98
+runs, the same plans, the same machines. (Two dashboard panels were re-connected
+part-way through that session. A panel is its own process, so it does not enter
+any tier's CPU, and the only trace it left is Y's own `cpu_y` moving 0.06 →
+0.07–0.08 cores across the *same* cell, which is inside the repeat spread the
+sheets already print.)
 
 <!-- generated: begin recheck -->
 _No runs in `recheck_20261205/` yet._
@@ -1039,10 +1050,12 @@ pipeline is future work; no claim in this document depends on a GPU.
 cell that holds 60.0 fps has unknown headroom; only the stage costs say how much.
 
 **Wall-clock sensitivity.** The three machines are not isolated: Y also hosts the
-dashboard, and the tests were run with the panels closed for that reason. CPU
-figures are one process, not the machine, and the machines were doing nothing
-else — a busy host would raise every number in the resource tables without
-changing the ranking of §5, which is why the ranking is quoted with its gaps.
+dashboard, and a panel connected during part of a session adds a process and a
+5 Hz message stream (measured effect: 0.01–0.02 cores on Y, inside the repeat
+spread). CPU figures are one process, not the machine, and the machines were
+doing nothing else — a busy host would raise every number in the resource tables
+without changing the ranking of §5, which is why the ranking is quoted with its
+gaps.
 
 **Statistics.** `n` is 2 to 5 per cell, so the min–max range is the honest error
 bar and the spread column is a warning label, not a confidence interval. Where a

@@ -20,6 +20,10 @@ $py = ".\venv\Scripts\python.exe"
 $log = "logs\rerun_all.log"
 $fail = @()
 
+# -File passes "-Only a,b" as one string, so split it here rather than silently
+# matching nothing.
+$Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
+
 function Free-Panels {
     # Panels add machine load on Y's host and inflate its CPU (WS5 audit).
     Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
@@ -38,8 +42,16 @@ function Run-Dataset([string]$name, [string[]]$plans, [int]$repeat, [string[]]$e
     $args += $extra
     "=== $name  ($($plans.Count) plans x $repeat)  $(Get-Date -Format HH:mm:ss)" |
         Tee-Object -FilePath $log -Append
-    & $py @args *>&1 | Tee-Object -FilePath $log -Append
-    if ($LASTEXITCODE -ne 0) { $script:fail += $name }
+    # run_matrix prints its gate warnings (invalid rows) to stderr, and a native
+    # stderr line becomes a terminating error while ErrorActionPreference is Stop,
+    # which killed this script once. Relax it for the call and judge the result by
+    # the exit code instead.
+    $was = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & $py @args 2>&1 | Tee-Object -FilePath $log -Append
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $was
+    if ($code -ne 0) { $script:fail += "$name (exit $code)" }
 }
 
 Free-Panels
