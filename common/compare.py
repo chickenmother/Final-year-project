@@ -306,6 +306,34 @@ def validity(row, min_z_fps=MIN_Z_FPS):
             problems.append(f"z_fps {float(z_fps):.0f} < {float(min_z_fps):.0f}")
     return problems
 
+def load_applied(report):
+    """True unless the plan asked for a render load the tier did not apply.
+
+    Two archive cells were measured before the knob reached the tier that renders
+    (x32 on All Cloud before x_server handled the message; a client_render cell
+    whose client silently unloaded). The plan says x32 and the tier drew once, so
+    the row says nothing about that load and must not enter an average. This is a
+    data-quality rule like the ones in `validity`, which is why it lives here.
+    """
+    env = report.get("environment") or {}
+    want = max(int(env.get("render_overdraw") or 1),
+               int(env.get("client_overdraw") or 1))
+    if want <= 1:
+        return True
+    if (report.get("plan") or {}).get("placement") == "client_render":
+        got = (((report.get("summary") or {}).get("z_render")) or {}).get("p50") or 0
+    else:
+        stats = (env.get("task_stats") or {}).get("render") or {}
+        entry = stats.get("X") or stats.get("Y") or {}
+        got = (entry or {}).get("p50") or 0
+    # One pass costs ~0.28 ms at 720p on these boxes, so a run that really draws
+    # k times should spend most of k x 0.28 ms. A quarter of that is a generous
+    # floor: a tier is never 4x faster than the estimate, but a tier that ignored
+    # the message spends one pass, which is what this catches.
+    return float(got) >= max(0.15, 0.08 * want)
+
+
+
 
 def annotate(rows, min_z_fps=MIN_Z_FPS):
     """Add ``valid``/``invalid_reason``; keeps reasons an aggregate already found."""

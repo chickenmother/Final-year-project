@@ -85,27 +85,10 @@ def pattern_of(report, dataset=""):
 def load_applied(report):
     """True unless the plan asked for a render load the tier did not apply.
 
-    Two archive cells were measured before the knob reached the tier that renders
-    (X in All Cloud / Offload A/B, before x_server handled the message): the plan
-    says x32 but the tier rendered once. Such a row must never enter an average.
+    The rule itself lives in `common.compare` so the sheets and the per-tier cost
+    table cannot disagree about which rows are quotable.
     """
-    env = report.get("environment") or {}
-    want = max(int(env.get("render_overdraw") or 1),
-               int(env.get("client_overdraw") or 1))
-    if want <= 1:
-        return True
-    placement = (report.get("plan") or {}).get("placement")
-    if placement == "client_render":
-        got = (((report.get("summary") or {}).get("z_render")) or {}).get("p50") or 0
-    else:
-        stats = (env.get("task_stats") or {}).get("render") or {}
-        entry = stats.get("X") or stats.get("Y") or {}
-        got = (entry or {}).get("p50") or 0
-    # One pass costs ~0.28 ms at 720p on these boxes, so a run that really draws
-    # k times should spend most of k x 0.28 ms. A quarter of that is a generous
-    # floor: a tier is never 4x faster than the estimate, but a tier that ignored
-    # the message spends one pass, which is what this catches.
-    return float(got) >= max(0.15, 0.08 * want)
+    return cmp.load_applied(report)
 
 
 

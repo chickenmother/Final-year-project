@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import common.compare as cmp            # noqa: E402
 import common.report as report_mod       # noqa: E402
 
 CPU_KEYS = ("cpu_x", "cpu_y", "cpu_z")
@@ -78,10 +79,17 @@ def table(dataset_dir, plan_filter=None):
     if not runs_dir.is_dir():
         raise SystemExit(f"{runs_dir} not found")
     cells = collections.OrderedDict()
+    skipped = 0
     for path in sorted(runs_dir.glob("*/*.json")):
         try:
             report = report_mod.load(str(runs_dir), path.stem)
         except Exception:
+            continue
+        # A row whose declared render load was not applied would dilute exactly
+        # the column this table exists to report, so it is dropped like the
+        # sheets drop it (and counted, so the drop is visible).
+        if not cmp.load_applied(report):
+            skipped += 1
             continue
         plan = (report.get("plan") or {}).get("name") or path.stem
         if plan_filter and plan_filter.lower() not in plan.lower():
@@ -106,7 +114,7 @@ def table(dataset_dir, plan_filter=None):
             f"/ {_fmt(cost['rss']['rss_z'], 0)} "
             f"| {split} = {_fmt(cost['z_frame'], 1)} "
             f"| {_fmt(cost['y_render'], 1)} / {_fmt(cost['y_encode'], 1)} |")
-    return lines
+    return lines, skipped
 
 
 def main(argv=None):
@@ -117,7 +125,9 @@ def main(argv=None):
     parser.add_argument("--out", default=None, help="write markdown here")
     args = parser.parse_args(argv)
 
-    lines = table(ROOT / "docs" / "reports" / args.dataset, args.plan)
+    lines, skipped = table(ROOT / "docs" / "reports" / args.dataset, args.plan)
+    if skipped:
+        print(f"{skipped} run(s) excluded: declared load not applied", file=sys.stderr)
     text = "\n".join(lines)
     if args.out:
         pathlib.Path(args.out).write_text(text + "\n", encoding="utf-8")

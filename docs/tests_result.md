@@ -1,11 +1,11 @@
 # Tests, and what the numbers say
 
 This is the evidence chapter: the test matrix, what each column means, and one
-sheet per placement pattern with every run behind it. The tables under §0 and §4
-are generated from the archived reports by `tools/results_sheet.py`; the prose is
-written by hand and quotes them. `python tools/results_sheet.py --check` fails if
-a table stops matching the reports, so a number cannot drift from the run it
-claims to quote.
+sheet per placement pattern with every run behind it. The tables under §0, §4 and
+§5.9 are generated from the archived reports by `tools/results_sheet.py`; the
+prose is written by hand and quotes them. `python tools/results_sheet.py --check`
+fails if a table stops matching the reports, so a number cannot drift from the run
+it claims to quote.
 
 ## Aim
 
@@ -835,14 +835,20 @@ on that shared socket carries queueing the flow-controlled chain never pays.
 drawn N times) on both patterns at once (§4.4, §4.5). The limiting tier is not the
 same, and it moves at a different load:
 
-| overdraw | client render: Z ms/frame | Z fps | All Edge: Y ms/frame | Z fps |
+| overdraw | client render: Z ms/frame (render + present) | Z fps | All Edge: Y ms/frame (render + encode) | Z fps |
 |---|---|---|---|---|
-| ×1 | 1.9 | 60.0 | 6.9 | 60.0 |
-| ×4 | 2.2 | 60.0 | 6.8 | 60.0 |
-| ×8 | 2.9 | 60.0 | 10.7 | 60.0 |
-| ×16 | 5.8 | 60.0 | 10.9 | 60.0 |
-| **×32** | **10.2** | **60.0** | **18.6** | **56.2 ✗** |
-| **×64** | **19.9** | **49.4 ✗** | **27.4** | **34.7 ✗** |
+| ×1 (`campaign_v3`) | 1.9 | 60.0 | 5.3 | 60.0 |
+| ×2 | 1.6 | 60.0 | 6.6 | 60.0 |
+| ×4 | 2.1 | 60.0 | 6.5 | 60.0 |
+| ×8 | 2.9 | 60.0 | 10.4 | 60.0 |
+| ×16 | 5.8 | 60.0 | 10.6 | 60.0 |
+| **×32** | **10.2** | **60.0** | **18.3** | **56.2 ✗** |
+| **×64** | **19.9** | **49.4 ✗** | **27.0** | **34.7 ✗** |
+
+`tools/tier_costs.py` prints both columns: the render tier's own stage costs, as
+medians of the repeats. The client's column rises linearly (≈0.3 ms per pass over
+a 1.1 ms intercept); the server's rises in steps, because render and encode
+compete for the same core.
 
 **All Edge loses 60 fps between ×16 and ×32; client render holds until ×64** — the
 server breaks at about *half* the load, because Y must finish render **and** encode
@@ -876,9 +882,9 @@ baseline in the same session). Z's per-frame cost and its share of one core:
 | client overdraw | Z render + present | Z CPU | Z fps | client_render e2e | verdict |
 |---|---|---|---|---|---|
 | ×1 (shipped) | 1.9 ms | 19 % | 60.0 | 8.0 ms | local rendering is 3.9× cheaper than decoding |
-| ×8 | 3.2 | 25 % | 60.0 | 12.0 | still cheaper |
-| ×16 | 5.6 | 39 % | 60.0 | 15.5 | still cheaper (the decode path is 7.4 ms) |
-| **×32** | **9.9** | **65 %** | **60.0** | **16.7** | **streaming is now cheaper** (All Edge: 60 % of a core) |
+| ×8 | 3.1 | 24 % | 60.0 | 12.0 | still cheaper |
+| ×16 | 5.5 | 39 % | 60.0 | 15.5 | still cheaper (the decode path is 6.2 ms) |
+| **×32** | **9.8** | **65 %** | **60.0** | **16.7** | **streaming is now cheaper** (All Edge: 60 % of a core) |
 | ×48 | 14.2 | 91 % | 60.0 | 32.3 | streaming ~1.5× cheaper |
 | **×64** | **18.8** | **100 %** | **52.2 ✗** | **1,952 ms** | **streaming is the only smooth option** (All Edge: 60.0 fps) |
 
