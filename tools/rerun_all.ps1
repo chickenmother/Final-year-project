@@ -1,0 +1,81 @@
+# Re-run every in-scope dataset on one build, in one session.
+#
+#   .\tools\rerun_all.ps1                       # campaign v3 first (the longest)
+#   .\tools\rerun_all.ps1 -Skip campaign        # e.g. only the load/stress sets
+#
+# Each dataset writes its own table/csv/png/manifest into logs\reports\; nothing
+# is archived automatically - copy the results into docs\reports\ only after the
+# session looks right (see the README of each dataset folder).
+#
+# Why one script: the archived numbers must all come from one commit. Mixing
+# sessions is what produced the "is this stale?" audit in the first place.
+param(
+    [string[]]$Only = @(),
+    [switch]$SkipCampaign
+)
+
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path -Parent $PSScriptRoot) | Out-Null
+$py = ".\venv\Scripts\python.exe"
+$log = "logs\rerun_all.log"
+$fail = @()
+
+function Free-Panels {
+    # Panels add machine load on Y's host and inflate its CPU (WS5 audit).
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+        Where-Object { $_.CommandLine -like "*test_panel*" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+function Run-Dataset([string]$name, [string[]]$plans, [int]$repeat, [string[]]$extra = @()) {
+    if ($Only.Count -and ($Only -notcontains $name)) { return }
+    if ($SkipCampaign -and $name -eq "campaign_v3") { return }
+    $args = @("tools\run_matrix.py")
+    foreach ($p in $plans) { $args += @("--plan", "tools\plans\$p.json") }
+    $args += @("--repeat", "$repeat", "--aggregate")
+    $args += @("--out", "logs\reports\$name.md", "--csv", "logs\reports\$name.csv",
+               "--png", "logs\reports\$name.png")
+    $args += $extra
+    "=== $name  ($($plans.Count) plans x $repeat)  $(Get-Date -Format HH:mm:ss)" |
+        Tee-Object -FilePath $log -Append
+    & $py @args *>&1 | Tee-Object -FilePath $log -Append
+    if ($LASTEXITCODE -ne 0) { $script:fail += $name }
+}
+
+Free-Panels
+
+Run-Dataset "campaign_v3" @(
+    "ws4_2_wan_100ms_all_cloud", "ws4_2_wan_100ms_offload_ab",
+    "ws4_2_wan_100ms_all_edge", "ws4_2_wan_100ms_client_render",
+    "ws5_client_render_1080p", "ws5_heavy_client_render") 5 @("--require-valid")
+
+# 1080p30 declares 30 fps, so the 57 fps client gate does not apply to it.
+Run-Dataset "campaign_v3_b_spikes" @(
+    "ws5_spike_all_cloud", "ws5_spike_all_edge",
+    "ws5_spike_client_render", "ws5_spike_legacy") 3
+Run-Dataset "campaign_v3_b_offload_c" @("ws5_offload_c") 3
+Run-Dataset "campaign_v3_b_1080p30" @("ws5_1080p30_all_edge") 3 @("--min-z-fps", "29")
+
+Run-Dataset "render_load" @(
+    "ws5_ovd2_client_render", "ws5_ovd2_all_edge",
+    "ws5_ovd4_client_render", "ws5_ovd4_all_edge",
+    "ws5_ovd8_client_render", "ws5_ovd8_all_edge",
+    "ws5_ovd16_client_render", "ws5_ovd16_all_edge",
+    "ws5_ovd32_client_render", "ws5_ovd32_all_edge",
+    "ws5_ovd64_client_render", "ws5_ovd64_all_edge") 2
+
+Run-Dataset "client_load" @(
+    "ws5_cliovd4_client_render", "ws5_cliovd8_client_render",
+    "ws5_cliovd12_client_render", "ws5_cliovd16_client_render",
+    "ws5_cliovd32_client_render", "ws5_cliovd48_client_render",
+    "ws5_cliovd64_client_render", "ws4_2_wan_100ms_all_edge") 2
+
+Run-Dataset "stress_matrix" @(
+    "ws5_ovd32_all_cloud", "ws5_ovd32_offload_ab", "ws5_ovd32_offload_c",
+    "ws5_ovd32_all_edge", "ws5_ovd32_client_render") 2
+
+if ($fail.Count) {
+    "FAILED: $($fail -join ', ')" | Tee-Object -FilePath $log -Append
+    exit 1
+}
+"all datasets done $(Get-Date -Format HH:mm:ss)" | Tee-Object -FilePath $log -Append
