@@ -53,7 +53,7 @@ report says so in its boundaries.
 
 **Build.** Each dataset is one session on one build, and the sheets name the
 dataset on every row so a reader can see which session a number came from —
-`campaign_v3` was measured at `27f4c97`, the load sweeps a day later. Those
+`campaign_v3` was measured at `27f4c97`, the load sweeps a day or two later. Those
 commits differ, and one field moved with them: the Y↔Z LAN hop doubled between
 sessions (5–6 → 10–14 ms RTT), which shifts the two edge-side patterns by several
 milliseconds while leaving the WAN-side ones within 2 %. That is why §5.9
@@ -920,23 +920,30 @@ unmeasured in that dataset. The re-measurement (§5.9) has all five patterns wit
 the load verified, so the table below quotes **that** session, and the official
 dataset's own ×32 rows appear in §4.1–4.5 beside it.
 
-<!-- TODO(recheck): replace the ×32 figures below with the re-measurement's -->
-
-| pattern | renders on | e2e p50 | Z fps | the render owner's cost | CPU X / Y / Z |
+| pattern | renders on | e2e p50 | Z fps | the render owner's cost | CPU X / Y / Z (cores) |
 |---|---|---|---|---|---|
-| client render | Z | 13.5 ms | **60.0** | Z render 9.6 ms + present | 0 / 8 / 62 % |
-| Offload A/B | X | 81.6 ms | **60.0** | X render + encode 15.0 | 139 / 9 / 60 |
-| All Edge | Y | 82.9 ms | **52 ✗** | Y render 13.7 + encode 5.4 | 0 / 142 / 54 |
-| Offload C | Y (D), X (A,B,C) | 84.0 ms | 14.6 | Y render 12.6 | 1 / 49 / 28 |
-| All Cloud | X | 190.0 ms | **40.1 ✗** | X render + encode 15.1 | 155 / 6 / — |
+| client render | Z | 16.0 ms | **60.0** | Z render 10.5 + present 0.9 = 11.4 | 0.00 / 0.06 / **0.74** |
+| Offload A/B | X | 166.1 ms | **60.0** | X render + encode, 1.35 cores | **1.35** / 0.08 / 0.68 |
+| All Cloud | X | 234.6 ms | **58.9** | X render 9.0 + encode 15.0 | **1.43** / 0.06 / 0.66 |
+| All Edge | Y | 73.0 ms | **51.7 ✗** | Y render 13.9 + encode 5.5 | 0.00 / **1.41** / 0.63 |
+| Offload C | Y (D), X (A,B,C) | 71.1 ms | 15.9 (15.0 tick/s) | Y render 11.2 + encode 4.7 | 0.01 / 0.45 / 0.28 |
 
 Unloaded the order is All Cloud ≫ Offload A/B > All Edge > client render. At ×32
-it becomes **client render 60.0 ≈ Offload A/B 60.0 > All Edge 52 > All Cloud
-40.1**, with Offload C pinned by its flow gate. The most surprising cell is
-Offload A/B: it holds 60.0 fps where All Cloud collapses, because moving A/B to Y
-frees the core that X needs for render + encode — the codec patterns all pay the
-render *and* an encode on the tier that renders, and only client render pays the
-render once, on a 60 Hz budget it owns.
+the two patterns that own their render budget hold 60.0 fps and the one that must
+render *and* encode on the same tier does not: **All Edge falls to 51.7 fps** in
+both sessions (52 in the first, §5.9), and it is the only cell that fails the same
+way twice. Offload A/B keeps 60.0 because A/B on Y frees the core X needs, and
+client render keeps 60.0 because it pays the render once and owns its 60 Hz budget.
+
+**All Cloud at ×32 is the one cell that does not reproduce, and it is worth
+quoting both numbers**: 40.1 fps / 981 ms in the first session, 58.9 fps / 235 ms
+in the re-measurement — with *identical* stage costs in the two runs (X render 9.0
+and 9.0 ms, encode 15.0 and 15.0 ms). Nothing in the pipeline changed; the
+throughput sits at 41–59 fps, and below ~41 fps the video queue no longer drains,
+so a 30 % difference in frame rate becomes a 4× difference in latency. That is not
+noise to be averaged away: it is the shape of a cell sitting exactly on the
+boundary, and it is why this document quotes the ranking with its gaps rather than
+as a single order.
 
 ### 5.8 The hardware cell: measured, and negative
 
@@ -972,17 +979,72 @@ any tier's CPU, and the only trace it left is Y's own `cpu_y` moving 0.06 →
 sheets already print.)
 
 <!-- generated: begin recheck -->
-_No runs in `recheck_20261205/` yet._
+| cell | first session | re-measured | Δ | why it moved |
+|---|---|---|---|---|
+| WS4.2 WAN emulated 100 ms - All Cloud (medium, 720p60) | 185.8 ms (campaign_v3, n=5) | 183.6 ms (recheck_20261205, n=5) | -2.2 ms (-1.2 %) | within range |
+| WS4.2 WAN emulated 100 ms - All Edge (medium, 720p60) | 16.8 ms (campaign_v3, n=5) | 22.6 ms (recheck_20261205, n=7) | +5.8 ms (+34.5 %) | see the runs |
+| WS4.2 WAN emulated 100 ms - Client render (medium, 720p60, D+E on Z) | 8.0 ms (campaign_v3, n=5) | 10.3 ms (recheck_20261205, n=5) | +2.3 ms (+28.8 %) | see the runs |
+| WS4.2 WAN emulated 100 ms - Offload A/B (medium, 720p60) | 159.4 ms (campaign_v3, n=5) | 156.4 ms (recheck_20261205, n=5) | -3.0 ms (-1.9 %) | within range |
+| WS5 client_render at 1080p60 - does removing the codec rescue 1080p? | 13.3 ms (campaign_v3, n=5) | 14.5 ms (recheck_20261205, n=5) | +1.2 ms (+9.0 %) | Y↔Z hop 5.5 → 2.9 ms |
+| WS5 heavy + client_render (720p60) - does the bigger snapshot hurt? | 13.2 ms (campaign_v3, n=5) | 10.7 ms (recheck_20261205, n=5) | -2.5 ms (-18.9 %) | see the runs |
+| WS5 placement gap - A,B,C on X / D,E on Y (offload C: cloud sim, edge render+enc | 56.5 ms (campaign_v3_b, n=3) | 58.5 ms (recheck_20261205, n=3) | +2.0 ms (+3.6 %) | within range |
+| WS5 render load - All Edge, overdraw x16 (medium, 720p60) · Y ×16 | 25.7 ms (render_load, n=2) | 28.8 ms (recheck_20261205, n=2) | +3.1 ms (+12.2 %) | Y↔Z hop 18.1 → 22.8 ms |
+| WS5 render load - All Edge, overdraw x2 (medium, 720p60) · Y ×2 | 19.2 ms (render_load, n=2) | 23.1 ms (recheck_20261205, n=2) | +3.9 ms (+20.0 %) | see the runs |
+| WS5 render load - All Edge, overdraw x32 (medium, 720p60) · Y ×32 | 66.0 ms (render_load, n=2) | 73.0 ms (recheck_20261205, n=4) | +7.0 ms (+10.6 %) | Y↔Z hop 45.9 → 49.3 ms |
+| WS5 render load - All Edge, overdraw x4 (medium, 720p60) · Y ×4 | 20.6 ms (render_load, n=2) | 22.7 ms (recheck_20261205, n=2) | +2.1 ms (+10.1 %) | Y↔Z hop 9.6 → 15.3 ms |
+| WS5 render load - All Edge, overdraw x64 (medium, 720p60) · Y ×64 | 100.5 ms (render_load, n=2) | 116.9 ms (recheck_20261205, n=2) | +16.4 ms (+16.3 %) | see the runs |
+| WS5 render load - All Edge, overdraw x8 (medium, 720p60) · Y ×8 | 21.6 ms (render_load, n=2) | 25.2 ms (recheck_20261205, n=2) | +3.7 ms (+16.9 %) | Y↔Z hop 9.9 → 14.3 ms |
+| WS5 render load - client_render, overdraw x16 (medium, 720p60) · Y ×16 | 12.0 ms (render_load, n=2) | 13.1 ms (recheck_20261205, n=2) | +1.1 ms (+8.8 %) | Y↔Z hop 2.7 → 5.7 ms |
+| WS5 render load - client_render, overdraw x2 (medium, 720p60) · Y ×2 | 10.6 ms (render_load, n=2) | 7.4 ms (recheck_20261205, n=2) | -3.2 ms (-30.5 %) | see the runs |
+| WS5 render load - client_render, overdraw x32 (medium, 720p60) · Y ×32 | 15.5 ms (render_load, n=2) | 16.0 ms (recheck_20261205, n=4) | +0.5 ms (+3.4 %) | Y↔Z hop 7.1 → 4.4 ms |
+| WS5 render load - client_render, overdraw x4 (medium, 720p60) · Y ×4 | 9.3 ms (render_load, n=2) | 9.8 ms (recheck_20261205, n=2) | +0.5 ms (+5.4 %) | within range |
+| WS5 render load - client_render, overdraw x64 (medium, 720p60) · Y ×64 | 2888.9 ms (render_load, n=2) | 3242.6 ms (recheck_20261205, n=2) | +353.7 ms (+12.2 %) | see the runs |
+| WS5 render load - client_render, overdraw x8 (medium, 720p60) · Y ×8 | 8.9 ms (render_load, n=2) | 12.3 ms (recheck_20261205, n=2) | +3.4 ms (+37.4 %) | Y↔Z hop 2.5 → 5.2 ms |
+| WS5 super stress - All Cloud, overdraw x32 (medium, 720p60) · Y ×32 | 981.0 ms (stress_matrix, n=1) | 234.6 ms (recheck_20261205, n=2) | -746.4 ms (-76.1 %) | see the runs |
+| WS5 super stress - Offload A/B, overdraw x32 (medium, 720p60) · Y ×32 | 165.6 ms (stress_matrix, n=2) | 166.1 ms (recheck_20261205, n=2) | +0.5 ms (+0.3 %) | within range |
+| WS5 super stress - Offload C, overdraw x32 (medium, 720p60) · Y ×32 | 73.6 ms (client_load, n=2) | 71.1 ms (recheck_20261205, n=2) | -2.6 ms (-3.5 %) | within range |
+| WS5 super stress - client renderer x12 (medium, 720p60, Y at x1) · Z ×12 | 12.3 ms (client_load, n=2) | 12.9 ms (recheck_20261205, n=2) | +0.5 ms (+4.0 %) | Y↔Z hop 5.3 → 7.3 ms |
+| WS5 super stress - client renderer x16 (medium, 720p60, Y at x1) · Z ×16 | 15.4 ms (client_load, n=2) | 13.9 ms (recheck_20261205, n=2) | -1.5 ms (-9.7 %) | Y↔Z hop 5.4 → 10.4 ms |
+| WS5 super stress - client renderer x32 (medium, 720p60, Y at x1) · Z ×32 | 16.6 ms (client_load, n=2) | 15.1 ms (recheck_20261205, n=2) | -1.5 ms (-9.3 %) | Y↔Z hop 3.8 → 6.5 ms |
+| WS5 super stress - client renderer x4 (medium, 720p60, Y at x1) · Z ×4 | 8.7 ms (client_load, n=2) | 10.0 ms (recheck_20261205, n=2) | +1.3 ms (+15.2 %) | see the runs |
+| WS5 super stress - client renderer x48 (medium, 720p60, Y at x1) · Z ×48 | 32.3 ms (client_load, n=2) | 114.3 ms (recheck_20261205, n=2) | +82.0 ms (+253.9 %) | see the runs |
+| WS5 super stress - client renderer x64 (medium, 720p60, Y at x1) · Z ×64 | 1952.2 ms (client_load, n=2) | 3216.1 ms (recheck_20261205, n=2) | +1263.8 ms (+64.7 %) | see the runs |
+| WS5 super stress - client renderer x8 (medium, 720p60, Y at x1) · Z ×8 | 11.9 ms (client_load, n=2) | 10.7 ms (recheck_20261205, n=2) | -1.3 ms (-10.7 %) | see the runs |
+| WS5 tails - All Cloud (medium, 720p60) + 300 ms spike for 5 s at t=25 | 77.3 ms (campaign_v3_b, n=3) | 81.0 ms (recheck_20261205, n=3) | +3.7 ms (+4.8 %) | Y↔Z hop 5.8 → 7.7 ms |
+| WS5 tails - All Edge (medium, 720p60) + 300 ms spike for 5 s at t=25 | 21.3 ms (campaign_v3_b, n=3) | 22.6 ms (recheck_20261205, n=3) | +1.3 ms (+6.1 %) | Y↔Z hop 13.3 → 15.5 ms |
+| WS5 tails - client_render (medium, 720p60) + 300 ms spike for 5 s at t=25 | 11.9 ms (campaign_v3_b, n=3) | 9.0 ms (recheck_20261205, n=3) | -2.9 ms (-24.4 %) | see the runs |
+| WS5 tails - legacy whole-pipeline (medium, 720p60) + 300 ms spike for 5 s at t=2 | 20.6 ms (campaign_v3_b, n=3) | 20.5 ms (recheck_20261205, n=3) | -0.1 ms (-0.5 %) | Y↔Z hop 6.0 → 11.0 ms |
+| WS5 weak client - All Edge at 1080p30 (30 Hz presentation budget) | 35.3 ms (campaign_v3_b, n=3) | 41.9 ms (recheck_20261205, n=3) | +6.6 ms (+18.7 %) | see the runs |
 
 <!-- generated: end recheck -->
 
-Read the table in two halves. The **WAN-side cells reproduce to within a few
-percent** — the placement result is a property of the pipeline and the injected
-100 ms, not of the evening. The **edge-side cells move**, and they move *with the
-Y↔Z hop*: All Edge, which pushes every video frame across that hop, tracks it
-almost one-for-one, while client render, which pushes only state, moves by about
-a third as much. That is a second, unplanned demonstration of §5.4: what a
-crossing costs depends on what crosses it.
+Read the table in two halves. The **WAN-side cells reproduce**: All Cloud −1.2 %,
+Offload A/B −1.9 %, Offload C +3.6 %, Offload A/B at ×32 +0.3 % — the placement
+result belongs to the pipeline and the injected 100 ms, not to the evening. The
+**edge-side cells move**, and they move *with the Y↔Z hop*: All Edge +34.5 % and
+client render +28.8 % in the first session's direction, with the hop's own
+`rtt_zy` rising in the rows that have both probes. All Edge moves about 2.5× as
+far as client render, and not because it carries more per tick — its video frame
+is smaller than the client-render state snapshot (§3) — but because the video path
+is *paced* by that hop: a frame that arrives late is a frame the viewer waits for,
+while a state message that arrives late is superseded by the next tick. That is
+the same lesson as §5.4 from the other end: what a crossing costs depends on what
+waits for it.
+
+Two rows are exceptions worth naming rather than smoothing. **All Cloud at ×32**
+does not reproduce (40.1 fps / 981 ms against 58.9 fps / 235 ms) although both
+sessions recorded the same X render and encode times — §5.7 explains why that cell
+sits on the boundary. And **Client render ×48** went from 32 ms to 114 ms, which
+is the same knife-edge on the client side: at 14 ms of render per frame it is one
+step from the cliff at ×64.
+
+**One caveat about "one build".** The three tiers were not restarted for this
+session, so they ran the code they had been started with; the working tree
+advanced with documentation commits while the session ran, and each manifest
+records the tree commit at its own matrix (`30f45c7`, `30d12f0`, `4d33111`,
+`71b29c0`, `5101ce3`). None of those commits touches the pipeline — the only code
+change that session was which module owns a data-quality rule — but the honest
+statement is that the *processes* were one build, not that the tree stood still.
 
 The re-measurement also settles the one field that had looked stale. `present` on
 the client reads 1.4 ms with the window visible and 0.1–0.3 ms in the sessions
@@ -1002,8 +1064,9 @@ the path, so it costs ≈1.6 cores *somewhere* whichever tier renders, and the t
 that must render **and** encode saturates at about **half** the render load of a
 client that only renders (All Edge leaves 60 fps between ×16 and ×32; client
 render holds to ×32 and fails at ×64). Under a load both can attempt, the ranking
-inverts: at ×32, client render and Offload A/B hold 60 fps where All Cloud falls
-to 40.1.
+inverts: at ×32 client render and Offload A/B hold 60.0 fps and All Edge falls to
+52, while All Cloud sits *on* the boundary — 58.9 fps in one session, 40.1 in
+another, from the same per-frame cost.
 
 The rule the data supports is therefore not "stream" or "render locally" but
 three separate decisions: **put the render where the headroom is**, **prefer

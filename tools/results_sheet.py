@@ -321,11 +321,19 @@ RECHECK_DIR = "recheck_20261205"
 
 
 def _cell_key(report):
-    """What identifies a cell across sessions: the plan and the two load knobs."""
+    """What identifies a cell across sessions: the plan and the two load knobs.
+
+    ``client_overdraw`` mirrors ``render_overdraw`` on plans that load both tiers,
+    and older runs recorded it as 1 while newer ones record xN; normalising the
+    mirrored case keeps the two sessions comparable.
+    """
     env = report.get("environment") or {}
+    render_overdraw = int(env.get("render_overdraw") or 1)
+    client_overdraw = int(env.get("client_overdraw") or 1)
+    if client_overdraw == render_overdraw:
+        client_overdraw = 1
     return ((report.get("plan") or {}).get("name") or "—",
-            int(env.get("render_overdraw") or 1),
-            int(env.get("client_overdraw") or 1))
+            render_overdraw, client_overdraw)
 
 
 def recheck_lines(official, recheck):
@@ -343,7 +351,26 @@ def recheck_lines(official, recheck):
             cells.setdefault(_cell_key(report), []).append((entry, row))
         return cells
 
-    now, before = group(recheck), group(official)
+    def first_session(cells):
+        """Per cell, the *one* dataset with most runs — not a pool across sessions.
+
+        A cell can appear in several archived folders (the same plan re-run in
+        another session); averaging those together would invent a number no
+        session measured. The largest single-dataset group wins, ties broken by
+        the dataset order above, and the row names it.
+        """
+        order = {name: i for i, (name, _f) in enumerate(DATASETS)}
+        picked = {}
+        for key, entries in cells.items():
+            by_dataset = {}
+            for entry, row in entries:
+                by_dataset.setdefault(entry["dataset"], []).append((entry, row))
+            best = sorted(by_dataset.items(),
+                          key=lambda kv: (-len(kv[1]), order.get(kv[0], 99)))[0]
+            picked[key] = best
+        return picked
+
+    now, before = group(recheck), first_session(group(official))
     lines = []
     if not now:
         return [f"_No runs in `{RECHECK_DIR}/` yet._", ""]
@@ -365,19 +392,24 @@ def recheck_lines(official, recheck):
                          f"({new_dataset}, n={len(new_rows)}) | — "
                          f"| first measured here |")
             continue
-        old_e2e = statistics.median([r["e2e_p50"] for _e, r in old])
+        old_name, old_rows = old
+        old_e2e = statistics.median([r["e2e_p50"] for _e, r in old_rows])
         delta = new_e2e - old_e2e
         pct = (delta / old_e2e * 100) if old_e2e else 0
-        rtt_old = _median([r.get("rtt_zy_p50") for _e, r in old])
+        rtt_old = _median([r.get("rtt_zy_p50") for _e, r in old_rows])
         rtt_new = _median([r.get("rtt_zy_p50") for _e, r in new_rows])
-        if rtt_old and rtt_new and abs(rtt_new - rtt_old) > 1.5:
+        # Only attribute a change to the hop when both probes are plausible: an
+        # overloaded client reports a rtt_zy of seconds, which is a symptom of the
+        # cell, not the cause of the difference.
+        if (rtt_old and rtt_new and rtt_old < 50 and rtt_new < 50
+                and abs(rtt_new - rtt_old) > 1.5):
             reason = f"Y↔Z hop {dash(rtt_old)} → {dash(rtt_new)} ms"
         elif abs(pct) >= 10:
             reason = "see the runs"
         else:
             reason = "within range"
         lines.append(
-            f"| {name} | {old_e2e:.1f} ms ({old[0][0]['dataset']}, n={len(old)}) "
+            f"| {name} | {old_e2e:.1f} ms ({old_name}, n={len(old_rows)}) "
             f"| {dash(new_e2e)} ms ({new_dataset}, n={len(new_rows)}) "
             f"| {delta:+.1f} ms ({pct:+.1f} %) | {reason} |")
     lines.append("")

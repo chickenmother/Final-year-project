@@ -18,6 +18,10 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot) | Out-Null
 
+# "-File script.ps1 -Copy a=b,c=d" arrives as ONE string, so split it here rather
+# than failing on a 200-character "file name".
+$Copy = @($Copy | ForEach-Object { $_ -split "," } | Where-Object { $_ })
+
 $dest = "docs\reports\$Dataset"
 if (-not (Test-Path $dest)) { throw "$dest does not exist (create it with its README first)" }
 
@@ -34,8 +38,8 @@ foreach ($entry in $Copy) {
             if (-not $WhatIf) { Copy-Item $from $to -Force }
         }
     }
-    # report ids appear in the tables as `20261205-172233`
-    foreach ($m in Select-String -Path $md -Pattern '`(\d{8}-\d{6})`' -AllMatches) {
+    # report ids appear in the tables as 20261205-172233, quoted or bare
+    foreach ($m in Select-String -Path $md -Pattern '\b(\d{8}-\d{6})\b' -AllMatches) {
         foreach ($hit in $m.Matches) {
             if (-not $ids.Contains($hit.Groups[1].Value)) { $ids.Add($hit.Groups[1].Value) }
         }

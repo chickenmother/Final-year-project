@@ -1,0 +1,108 @@
+{
+  "started": "2026-12-05T17:40:25",
+  "finished": "2026-12-05T17:43:51",
+  "commit": "4d33111",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 3,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_offload_c",
+      "path": "tools\\plans\\ws5_offload_c.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261205-174028",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_offload_c",
+      "path": "tools\\plans\\ws5_offload_c.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261205-174137",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_offload_c",
+      "path": "tools\\plans\\ws5_offload_c.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261205-174246",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261205-174028",
+    "20261205-174137",
+    "20261205-174246"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\campaign_v3_b_offload_c.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_offload_c.json"
+  ]
+}
