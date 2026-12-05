@@ -1226,8 +1226,13 @@ class TestRunner:
         send_x_control({"t": "render", "overdraw": applied_overdraw})
         # WS5: the client's own renderer can be loaded independently, so a weak
         # client (no GPU path / a 3D title) can be compared against streaming on
-        # the same scene. Defaults to Y's value when the plan does not say.
+        # the same scene. A plan that only sets render_overdraw loads every
+        # renderer, which is what the first sweep's plans do - so fall back to it
+        # when client_overdraw is left at 1 (otherwise those plans silently stop
+        # loading End Z, which they did for one run and read 1.4 ms instead of 10).
         client_overdraw = int(getattr(plan, "client_overdraw", 1) or 1)
+        if client_overdraw == 1:
+            client_overdraw = applied_overdraw
         state["client_overdraw"] = client_overdraw
         send_to_z(json.dumps({"t": "render", "overdraw": client_overdraw}))
         if applied_overdraw != 1 or client_overdraw != 1:
