@@ -174,8 +174,7 @@ def _median(values):
 
 def provenance_lines(runs):
     """§0: per dataset, the commit it was measured on and how many runs it has."""
-    lines = ["<!-- generated: provenance -->",
-             "| dataset | commit | runs | patterns |", "|---|---|---|---|"]
+    lines = ["| dataset | commit | runs | patterns |", "|---|---|---|---|"]
     for dataset, _folder in DATASETS:
         mine = [r for r in runs if r["dataset"] == dataset]
         if not mine:
@@ -360,7 +359,7 @@ def replace_region(text, name, block):
         raise SystemExit(f"{name}: marker pair missing from the document")
     head, rest = text.split(begin, 1)
     tail = rest.split(end, 1)[1]
-    return f"{head}{begin}\n{block}\n{end}{tail}"
+    return f"{head}{begin}\n{block}\n\n{end}{tail}"
 
 
 def read_region(text, name):

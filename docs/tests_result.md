@@ -90,7 +90,6 @@ build; the sheets in §4 pool the datasets by pattern and always name the datase
 on the row, so a reader can see which session a number came from.
 
 <!-- generated: begin provenance -->
-<!-- generated: provenance -->
 | dataset | commit | runs | patterns |
 |---|---|---|---|
 | `campaign_v3/` | 27f4c97 | 30 | all_cloud, all_edge, client_render, offload_ab |
@@ -103,7 +102,7 @@ on the row, so a reader can see which session a number came from.
 | `local_floor/` | see README | 3 | local |
 
 Deliberately **not** tabulated: `campaign_3machine/` (campaign v1, superseded by v3); `campaign_v2/` (superseded by v3); `client_render/` (the early n=2 matched pair, superseded by v3); `stress_set/` (superseded by render_load; its 1080p conclusion was corrected).
-<!-- generated: end provenance -->
+
 <!-- generated: end provenance -->
 
 Older datasets are kept in the repository because the report references them
@@ -697,6 +696,7 @@ _2 run(s) excluded: the plan declared a render load the tier did not apply (meas
 | `20261201-151554` | — / — / — | — / — / — | — / — / — | — / — / — / — | — / — | — / — | — | — |
 
 <!-- generated: end sheet local -->
+
 <!-- generated: end sheets -->
 
 

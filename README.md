@@ -748,7 +748,10 @@ together.
 
 Every table in this WS4.2 section is archived — with its `.csv`, the report ids and the exact
 regeneration command — in **[docs/reports/](docs/reports/)**; that folder also says which table to
-quote for which claim.
+quote for which claim. The WS5 result sheets (one per placement pattern, every run with its
+conditions, timings and per-tier costs) are in **[docs/tests_result.md](docs/tests_result.md)**;
+they are generated from the archived reports by `tools/results_sheet.py`, and
+`--check` fails if a table stops matching them.
 
 **What the numbers are made of (WS4.2.1).** `e2e` in an old report is the *EMA* Z sent for the
 dashboard, which damps p90/p99 and smears every delay step. Since WS4.2.1 Z also sends `e2e_raw`
