@@ -72,7 +72,22 @@ async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
-    ensure_visible(screen)          # WS5: never start life off-screen
+    ensure_visible(screen, centre=True)   # WS5: never start life off-screen or off-centre
+    try:
+        import pygame as _pg
+        _hwnd = _pg.display.get_wm_info().get("window")
+        import ctypes as _ct
+        import ctypes.wintypes as _wt
+        _r, _w = _wt.RECT(), _wt.RECT()
+        _u = _ct.windll.user32
+        if _u.GetWindowRect(_hwnd, _ct.byref(_r)) and \
+                _u.SystemParametersInfoW(0x0030, 0, _ct.byref(_w), 0):
+            print(f"[{time.strftime('%X')}] window: {_r.left},{_r.top} "
+                  f"{_r.right - _r.left}x{_r.bottom - _r.top} "
+                  f"| work area {_w.left},{_w.top}-{_w.right},{_w.bottom} "
+                  f"| visible={bool(_u.IsWindowVisible(_hwnd))}")
+    except Exception:
+        pass
     # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
     # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
     # scales every frame (the old behaviour, useful to measure a limited client).

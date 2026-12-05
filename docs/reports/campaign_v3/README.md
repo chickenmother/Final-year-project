@@ -65,8 +65,8 @@ link moves. (The table computes this from the two medians; per run it is 5.4 / 7
 6. **The state channel scales with entities, not with pixels.** Measured **8,958 B/message at 720p and
    8,959 B at 1080p** (byte-identical, 3,902 vs 3,901 messages) — 537 KB/s at 60 Hz — against
    **21,814 B/message** for the heavy profile (1.31 MB/s). The achieved video rates in the same session
-   are **120 KB/s** for All Edge (4.0 KB/frame at 30 fps) and **414 KB/s** for All Cloud (6.9 KB/frame
-   at 60 fps), so at 720p the state stream is **~4.5× more bytes** than the edge codec and only wins as
+   are **240 KB/s** for All Edge (4.0 KB/frame at 60 fps) and **414-420 KB/s** for All Cloud (6.9-7.0 KB/frame
+   at 60 fps), so at 720p the state stream is **~2.2× more bytes** than the edge codec and only wins as
    resolution climbs — the codec's cost is proportional to pixels, the state's is not.
 
 ## Caveats to quote with it

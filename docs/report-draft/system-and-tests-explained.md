@@ -319,9 +319,9 @@ that would bound the claim empirically, and the reason it is written as a condit
 **The bandwidth axis scales the other way.** The state channel is **O(entities), not O(pixels)**: measured
 **8,958 bytes per message at 720p and 8,959 bytes at 1080p** (3,902 vs 3,901 messages — byte-identical
 traffic), i.e. **537 KB/s** at 60 Hz and **1.31 MB/s** under the heavy workload (10× entities → 2.4×
-bytes). The codec's *achieved* rate in the same session was **120 KB/s** for All Edge (4.0 KB/frame at
+bytes). The codec's *achieved* rate in the same session was **240 KB/s** for All Edge (4.0 KB/frame at
 30 fps) and **414 KB/s** for All Cloud (6.9 KB/frame at 60 fps), so at 720p the state stream is
-**~4.5× more bytes** than the edge codec; it only wins as the resolution climbs, because the codec's
+**~2.2× more bytes** than the edge codec; it only wins as the resolution climbs, because the codec's
 cost is proportional to pixels and the state's is not. Cosmetic effects are the asymmetric case:
 particles never enter the snapshot, so they cost the state channel **zero bytes** and the codec both
 encode time and bits. Two axes, two answers — which is the honest shape of the result:
@@ -329,7 +329,7 @@ encode time and bits. Two axes, two answers — which is the honest shape of the
 | | favours client rendering | favours the codec |
 |---|---|---|
 | **CPU** | a light renderer (ours: 1.9 vs 7.4 ms per frame) | a heavy per-pixel renderer, or a hardware decoder |
-| **bandwidth** | high resolution (flat 537 KB/s at 720p *and* 1080p) | low resolution and a light scene (120 KB/s at 720p30) |
+| **bandwidth** | high resolution (flat 537 KB/s at 720p *and* 1080p) | low resolution and a light scene (240 KB/s at 720p60) |
 
 Archive: `docs/reports/campaign_v3/` (table, CSV, figure, session manifest, 30 raw reports).
 

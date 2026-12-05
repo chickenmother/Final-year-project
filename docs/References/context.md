@@ -1,4 +1,4 @@
-﻿# Project context
+# Project context
 
 - 3-tier: Cloud X → Edge Y → Client Z. Input Z→Y→X; video X→Y→Z.
 - Runtime: X runs A–E + render/stream; Y is the decision proxy + fallback and holds the task
@@ -219,8 +219,8 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
   is **O(entities), not O(pixels)** — measured **8,958 B/message at 720p and 8,959 B at 1080p** (3,902 vs
   3,901 messages: byte-identical traffic) = **537 KB/s at 60 Hz**, while `heavy` costs **21,814 B/msg
   (1.31 MB/s)**, i.e. 10× entities → 2.4× bytes. The codec's *achieved* rate that session was
-  **120 KB/s** for All Edge (4.0 KB/frame at 30 fps) and **414 KB/s** for All Cloud (6.9 KB/frame at
-  60 fps), so at 720p the state stream is **~4.5× more bytes** than the edge codec; it only wins as
+  **240 KB/s** for All Edge (4.0 KB/frame at 60 fps) and **414 KB/s** for All Cloud (6.9 KB/frame at
+  60 fps), so at 720p the state stream is **~2.2× more bytes** than the edge codec; it only wins as
   resolution climbs, because its curve is flat while the codec's is proportional to pixels. Particles
   are excluded from the snapshot by
   design, so cosmetic effects cost the state channel **0 bytes** and the codec both encode time and bits.
