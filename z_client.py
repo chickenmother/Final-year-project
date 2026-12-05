@@ -74,7 +74,8 @@ async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
-    ensure_visible(screen, centre=True, insist=True)   # WS5: show it, centre it, raise it
+    ensure_visible(screen, centre=True, insist=True,
+                   expect=screen.get_size())   # WS5: show it, size it, raise it
     print(f"[{time.strftime('%X')}] {window_report()}")
     # WS5: in test mode the client is the thing being watched, so keep it above
     # the console it was launched from (that was the "it disappeared, still in
@@ -121,13 +122,13 @@ async def main():
             # now, and keep checking the next few frames: Windows re-creates the
             # window asynchronously, so the wrong position often lands *after*
             # this call returns.
-            ensure_visible(screen, centre=True)
+            ensure_visible(screen, centre=True, expect=target)
             display["verify"] = 5
         elif display.get("verify"):
             # Windows re-creates the window asynchronously, so a wrong position
             # can land *after* the resize call returned. Re-check for a few
             # frames (five, then stop - this must never run per frame for long).
-            ensure_visible(screen, centre=display["verify"] == 5)
+            ensure_visible(screen, centre=display["verify"] == 5, expect=target)
             display["verify"] -= 1
         return target
 
@@ -182,10 +183,11 @@ async def main():
                 if not st["test_mode"]:
                     pending_space = True    # a tap between two ticks must not be lost
             if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
-                # WS5: manual recall. If the window ever hides itself, this shows
-                # and re-centres it without restarting the client (and prints the
-                # diagnostic so the cause is recorded in the console).
-                ensure_visible(screen, centre=True, insist=True)
+                # WS5: manual recall. If the window ever hides itself, this shows,
+                # sizes and re-centres it without restarting the client (and prints
+                # the diagnostic so the cause is recorded in the console).
+                ensure_visible(screen, centre=True, insist=True,
+                               expect=(display.get("size") or screen.get_size()))
                 print(f"[{time.strftime('%X')}] {window_report()}")
         return running
 
@@ -434,11 +436,14 @@ async def main():
                 elif kind == "test":
                     cmd = m.get("cmd")
                     if cmd == "start":
-                        # WS5: the operator watched the window vanish at exactly
-                        # this moment - the window was fine, the console had just
-                        # taken the foreground. Re-show and re-pin it here.
+                        # WS5: this is where the window was found 17x40 - a
+                        # *minimised* window's icon rect, which centring turned
+                        # into a tiny invisible window. Restore it at the right
+                        # size and keep it above the console.
                         if stay_on_top:
-                            ensure_visible(screen, centre=True, insist=True)
+                            ensure_visible(screen, centre=True, insist=True,
+                                           expect=(display.get("size")
+                                                   or screen.get_size()))
                             keep_on_top(True)
                         test_config = game_config
                         if m.get("safe"):

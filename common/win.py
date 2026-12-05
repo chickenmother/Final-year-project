@@ -29,22 +29,23 @@ def hires_timer():
         pass
 
 
-def ensure_visible(screen=None, centre=False, insist=False):
-    """Make the current window visible and keep it inside the work area.
+def ensure_visible(screen=None, centre=False, insist=False, expect=None):
+    """Make the current window visible, the right size, and inside the work area.
 
-    WS5: switching between a borderless window (a stream as big as the screen)
-    and a normal one makes SDL/Windows re-create the window *asynchronously*, and
-    it can come back hidden — present in the taskbar, drawn nowhere — or parked
-    off-screen at -32000.  Called after every resize (not per frame), this
-    restores it and puts it back where it can be seen.
+    WS5 history: three distinct failures looked identical ("in the taskbar, not on
+    screen").  A NOFRAME<->windowed switch can park the window off-screen; a
+    background process cannot raise itself with SetForegroundWindow; and a
+    *minimised* window reports a 17x40 icon rect, so centring it produces a tiny
+    window that is invisible in practice.  This handles all three:
 
-    ``centre`` also re-centres a window that is merely in a silly place.
-    ``insist`` stops trusting the window state: it re-shows and raises the window
-    unconditionally (SWP_SHOWWINDOW + a TOPMOST round-trip), which is what fixes
-    the case where Windows reports a window as visible while nothing is painted.
+    - ``IsIconic`` -> ``ShowWindow(SW_RESTORE)``;
+    - if ``expect`` (the size the stream wants) differs from the real rect, the
+      size is re-applied explicitly - SDL will not have restored it;
+    - ``centre`` moves a window that is merely badly placed;
+    - ``insist`` re-shows, re-sizes and raises (TOPMOST round-trip, no focus
+      rights needed).
 
-    Returns True when the window was moved or shown. Never raises: a display
-    problem must not kill the client.
+    Returns True when anything was changed. Never raises.
     """
     try:
         import ctypes
@@ -61,24 +62,40 @@ def ensure_visible(screen=None, centre=False, insist=False):
         changed = False
         hidden = bool(user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd))
         if hidden or insist:
-            user32.ShowWindow(hwnd, 9 if hidden else 5)   # SW_RESTORE / SW_SHOW
+            # SW_RESTORE (9) is what un-minimises; SW_SHOW (5) does not.
+            user32.ShowWindow(hwnd, 9 if hidden else 5)
             changed = True
         rect = ctypes.wintypes.RECT()
         if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
             return changed
-        size = (rect.right - rect.left, rect.bottom - rect.top)
+        client = ctypes.wintypes.RECT()
+        if not user32.GetClientRect(hwnd, ctypes.byref(client)):
+            return changed
+        # Compare the CLIENT area (what SDL draws into) and keep the border
+        # delta, so "expect = 1280x720" does not shrink the window by its frame.
+        client_size = (client.right - client.left, client.bottom - client.top)
+        border = (rect.right - rect.left - client_size[0],
+                  rect.bottom - rect.top - client_size[1])
         work = ctypes.wintypes.RECT()
         # SPI_GETWORKAREA = 0x0030: the desktop minus the taskbar.
         if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0):
             return changed
         area = (work.left, work.top, work.right, work.bottom)
         position = (rect.left, rect.top)
-        if centre or insist or display_policy.is_off_screen(position, size, area):
-            x, y = display_policy.visible_position(size, area)
-            if insist or (x, y) != position:
-                # SWP_NOSIZE | SWP_SHOWWINDOW
-                user32.SetWindowPos(hwnd, 0, int(x), int(y), 0, 0,
-                                    0x0001 | 0x0040)
+        # A window that just came back from minimised still reports its icon
+        # size for a few milliseconds; re-apply the size we want instead of
+        # trusting it (this is what produced a 17x40 "visible" window).
+        wanted = tuple(int(v) for v in expect) if expect else client_size
+        win_size = (wanted[0] + border[0], wanted[1] + border[1])
+        wrong_size = (abs(client_size[0] - wanted[0]) > 2
+                      or abs(client_size[1] - wanted[1]) > 2)
+        if centre or insist or wrong_size or display_policy.is_off_screen(
+                position, win_size, area):
+            x, y = display_policy.visible_position(win_size, area)
+            if insist or wrong_size or (x, y) != position:
+                # SWP_SHOWWINDOW only (size is applied explicitly)
+                user32.SetWindowPos(hwnd, 0, int(x), int(y),
+                                    int(win_size[0]), int(win_size[1]), 0x0040)
                 changed = True
         if insist:
             # A TOPMOST round-trip raises the window even when Windows refuses
@@ -90,8 +107,8 @@ def ensure_visible(screen=None, centre=False, insist=False):
             user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)
             user32.SetForegroundWindow(hwnd)
         if changed:
-            print(f"[ensure_visible] window {size[0]}x{size[1]} at "
-                  f"{position} -> shown/positioned inside {area}"
+            print(f"[ensure_visible] window {client_size[0]}x{client_size[1]} at "
+                  f"{position} -> {wanted[0]}x{wanted[1]} inside {area}"
                   f"{' (insisted)' if insist else ''}")
         return changed
     except Exception:
