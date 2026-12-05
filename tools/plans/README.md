@@ -1,6 +1,7 @@
 # Test plans — the matrix, the canonical set, and what a re-run costs
 
-70 plan files, of which **37 have archived results**. This file is the index the WS5 plan called W6: it says
+70 plan files: **46 canonical** in this folder, **24 historical** in `archive/` (kept so archived reports stay
+reproducible; `tools/check_plans.py` validates both). This file is the index the WS5 plan called W6: it says
 which plan is canonical for each configuration, what result it produced, which plans are history, and how much
 machine time a full re-run needs.
 
@@ -77,7 +78,13 @@ A plan is JSON: `placement` (+ `placement_tasks` for `custom`), `workload`, `y_v
 | WS3.5 chain exploration | `ws3_5_*` (8 plans) | superseded by `ws4_2_chain_100ms_*` / `ws4_2_wan_chain_*` |
 | WS5 stress set | `ws5_stress_*` (5 plans) | superseded by the `ws5_ovd*` sweep — the overdraw knob isolates render cost; those changed several things at once |
 | WS5 capacity gate | `ws4_3_z_capacity` | superseded by `ws5_stress_capacity` → `ws5_1080p30_all_edge` |
-| WS5 client_render pair | `ws5_client_render`, `ws5_client_render_all_edge` | duplicates of `ws4_2_wan_100ms_client_render` / `_all_edge` |
+
+These 24 now live in `archive/`. They are still loadable and still referenced by archived reports, so nothing
+is deleted; `tools/check_plans.py` validates them alongside the canonical set.
+
+**Kept deliberately** (not history, although they look like it): `ws5_client_render` and
+`ws5_client_render_all_edge` are the matched pair behind `docs/reports/client_render/client_vs_edge.md`;
+`ws4_2_chain_100ms_*` and `ws4_2_wan_chain_*` back the chain tables.
 
 ## 3. Cost of a full re-run (one commit, one session)
 
