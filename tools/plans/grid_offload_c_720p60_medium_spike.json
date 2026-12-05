@@ -1,0 +1,35 @@
+{
+  "name": "Grid - Offload C (A,B,C on X, D,E on Y) - 720p60, medium, 300 ms spike (5 s at t=25)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "input_pattern": "strafe",
+  "x_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "y_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "placement_tasks": {
+    "A": "X",
+    "B": "X",
+    "C": "X",
+    "D": "Y",
+    "E": "Y",
+    "L": "X"
+  },
+  "events": [
+    {
+      "at_s": 25,
+      "kind": "delay",
+      "delay_ms": 300,
+      "hold_s": 5
+    }
+  ]
+}

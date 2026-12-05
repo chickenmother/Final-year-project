@@ -1,5 +1,14 @@
 # WS5 W5 — `client_render`: render on the client, no encoder at all
 
+> **Status: superseded - runs kept locally.** This folder keeps the published tables and the
+> session manifest. The raw run folders (one `.json` / `.csv` / `.png` per report) are **not** in
+> the repository, because `logs/` is git-ignored; they are on the measurement machine at
+> `logs/reports/archive/client_render/runs/`.
+>
+> Every number the report quotes comes from [docs/tests_result.md](../../tests_result.md), which
+> uses one session on one build (`docs/reports/recheck_20261205/`). What this dataset measured,
+> and what changed since, is recorded in [docs/test_history.md](../../test_history.md).
+
 Same three machines as the campaign (X lab over Tailscale, Y home PC, Z the laptop on the LAN),
 **medium workload, 720p60, 5 s warm-up + 60 s window, 2 repeats per plan, no injected delay**.
 

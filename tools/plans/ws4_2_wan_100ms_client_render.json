@@ -8,6 +8,15 @@
   "video_preset": "current",
   "placement": "client_render",
   "input_pattern": "strafe",
-  "y_video": {"size": "1280x720", "fps": 60},
-  "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]
+  "y_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "events": [
+    {
+      "at_s": 0,
+      "kind": "delay",
+      "delay_ms": 100
+    }
+  ]
 }

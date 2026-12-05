@@ -1,0 +1,166 @@
+# Test history
+
+`docs/tests_result.md` quotes **one** measurement per cell: the newest verified
+session. This file is the record around it — what was measured when, what changed
+between sessions, what the audit corrected in the report, and what is still to be
+measured. Every retired dataset's raw runs are still on the measurement machine
+(`logs/reports/archive/<dataset>/runs/`); they are not in the repository because
+`logs/` is git-ignored, and 26 MB of per-run JSON does not belong in a checkout.
+
+## Current and kept datasets
+
+Datasets whose runs are in the repository. Everything in the results document is
+regenerated from these; `--check` fails if it drifts.
+
+<!-- generated: begin catalogue -->
+| dataset | measured | commit | runs | cells | verdict | status |
+|---|---|---|---|---|---|---|
+| `recheck_20261205/` | 2026-12-05 | `5101ce3` | 98 | 98 | 98/98 ok | current |
+| `hardware_codec/` | 2026-12-05 | `bba4d1a` | 13 | 12 | 12/12 ok | kept (cannot be re-measured) |
+| `legacy_fallback/` | 2026-12-01 | `see README` | 2 | — | — | kept (cannot be re-measured) |
+| `local_floor/` | 2026-12-01 | `see README` | 3 | — | — | kept (cannot be re-measured) |
+
+<!-- generated: end catalogue -->
+
+The three "kept" datasets are the exception to the one-current-dataset rule: their
+cells cannot be measured on the current build (a different encoder/decoder, a
+fallback threshold set through the environment, and a single machine with no
+tiers), so removing them would leave those findings without evidence.
+
+## Retired datasets (runs kept locally)
+
+| dataset | measured | runs | what it showed | why it was replaced |
+|---|---|---|---|---|
+| `campaign_v3/` | 2026-12-03 | 30 | the ladder with per-tier resources: 185.8 / 159.4 / 16.8 / 8.0 ms | re-measured with the client window visible and the load verified |
+| `campaign_v3_b/` | 2026-12-04 | 18 | the 300 ms transient, the Offload-C gap, 1080p30 | same cells re-measured; its legacy rows behaved differently |
+| `render_load/` | 2026-12-04 | 24 | the render-load curve, 20 s windows | unified to 60 s windows |
+| `client_load/` | 2026-12-05 | 28 | the client-load crossover, four sessions | one session, 60 s windows, one protocol |
+| `stress_matrix/` | 2026-12-05 | 14 | every pattern at ×32 | two cells predate the load reaching the rendering tier |
+| `client_render/` | 2026-12-01 | 6 | the first matched pair (11.05 vs 19.55 ms, n=2) | superseded by the campaign cells |
+| `campaign_v2/` | 2026-12-01 | 20 | 4 patterns × 5 repeats | superseded by campaign v3 |
+| `campaign_3machine/` | 2026-11-30 | 9 | campaign v1: 3 repeats, 3 patterns | superseded by campaign v2 |
+| `stress_set/` | 2026-11-30 | 13 | the first heavy/1080p attempt | its 1080p60 conclusion was corrected by `campaign_v3_b` |
+
+## What the re-measurement changed
+
+The whole matrix was measured twice: first across five sessions (2026-12-01 to 12-05), then again
+in one session on 2026-12-05. The second session is what the results document quotes. The
+differences are the reason this file exists — the "first session" numbers come from the retired
+datasets, whose runs are now local.
+
+| cell | first session | re-measured | Δ | why |
+|---|---|---|---|---|
+| All Cloud, 720p60, 100 ms | 185.8 ms (campaign_v3, n=5) | 183.6 ms (n=5) | −2.2 ms (−1.2 %) | within range |
+| Offload A/B, 720p60, 100 ms | 159.4 ms (campaign_v3, n=5) | 156.4 ms (n=5) | −3.0 ms (−1.9 %) | within range |
+| Offload C, 720p60, no injection | 56.5 ms (campaign_v3_b, n=3) | 58.5 ms (n=3) | +2.0 ms (+3.6 %) | within range |
+| All Edge, 720p60, 100 ms | 16.8 ms (campaign_v3, n=5) | 22.6 ms (n=7) | +5.8 ms (+34.5 %) | Y↔Z hop 5.5 → 11.9 ms |
+| client render, 720p60, 100 ms | 8.0 ms (campaign_v3, n=5) | 10.3 ms (n=5) | +2.3 ms (+28.8 %) | same hop, state only |
+| client render, 1080p60 | 13.3 ms (campaign_v3, n=5) | 14.5 ms (n=5) | +1.2 ms (+9.0 %) | within range |
+| client render, heavy 720p60 | 13.2 ms (campaign_v3, n=5) | 10.7 ms (n=5) | −2.5 ms (−18.9 %) | see the runs; its spread is 58 % |
+| All Edge ×32 | 66.0 ms (render_load, n=2) | 73.0 ms (n=4) | +7.0 ms (+10.6 %) | same hop, under load |
+| client render ×32 | 15.5 ms (render_load, n=2) | 16.0 ms (n=4) | +0.5 ms (+3.4 %) | within range |
+| Offload A/B ×32 | 165.6 ms (stress_matrix, n=2) | 166.1 ms (n=2) | +0.5 ms (+0.3 %) | within range |
+| Offload C ×32 | 73.6 ms (stress_matrix, n=2) | 71.1 ms (n=2) | −2.6 ms (−3.5 %) | within range |
+| **All Cloud ×32** | **981.0 ms, 40.1 fps** (stress_matrix, n=1) | **234.6 ms, 58.9 fps** (n=2) | −746.4 ms (−76.1 %) | **does not reproduce** — see below |
+| client render ×48 | 32.3 ms (client_load, n=2) | 114.3 ms (n=2) | +82.0 ms | one step from the ×64 cliff |
+| client render ×64 | 1,952.2 ms (client_load, n=2) | 3,216.1 ms (n=2) | +1,263.8 ms | both past the cliff |
+
+Three things this table is used for:
+
+1. **The WAN-side cells reproduce** (−1.9 % to +3.6 %), so the placement result belongs to the
+   pipeline and the injected 100 ms, not to the evening.
+2. **The edge-side cells move with the LAN hop.** All Edge moves ~2.5× as far as client render, and
+   not because it carries more per tick — its video frame is smaller than the client-render state
+   snapshot — but because the video path is *paced* by that hop: a frame that arrives late is a
+   frame the viewer waits for, while a late state message is superseded by the next tick.
+3. **All Cloud ×32 sits on the boundary.** 40.1 fps in one session and 58.9 in the other, with
+   *identical* stage costs (X render 9.0 ms, encode 15.0 ms in both). Below ~41 fps the video queue
+   stops draining, so a 30 % difference in frame rate becomes a 4× difference in latency (981 →
+   235 ms). The results document calls that cell a boundary, not a collapse.
+
+The same comparison for the transient block (those plans carry no baseline injection, so they are
+comparable only with each other):
+
+| spike cell (720p60, medium, 300 ms for 5 s) | first session (campaign_v3_b, n=3) | re-measured (n=3) | note |
+|---|---|---|---|
+| All Cloud | 77.4 ms p50 / 170.7 ms p90 | 81.0 / 194.2 | pays the spike |
+| All Edge | 21.3 / 24.0 | 22.6 / 25.9 | never crosses the leg |
+| client render | 11.9 / 13.3 | 9.0 / 10.4 | never crosses the leg |
+| legacy auto | 20.6 / 23.6, X already idle | 20.5 / 81.3, X still at 0.56 | **the fallback did not switch the second time** — same plan, different link |
+
+## What the audit changed in the report
+
+Before this document was written the numbers came from several sessions, and an audit of the fields
+found four things that had been read as measurement when they were not:
+
+1. **`present` was session-dependent, not stale.** It reads 1.4 ms with the client window visible
+   and 0.1–0.3 ms when the window sits behind the console (a hidden window's flip returns
+   immediately). The load sweeps had been measured with the window hidden, which is why they looked
+   inconsistent with the campaign. The recheck was measured with the window visible; the
+   hardware-codec session keeps its 0.1–0.3 ms floor and says so.
+2. **Two ×32 cells had been measured before the load reached the tier that renders** — the plan
+   asked for 32 raster passes and the tier drew once. One rule now excludes such rows from every
+   average (`common.compare.load_applied`), and they print `⚠` instead of quietly lowering a median.
+3. **Offload C was described as shipping "one JPEG per tick".** The reports record
+   `state_msgs 972`, `pixel_msgs 0`: what crosses is the *state*, and what it costs is a tick rate
+   (flow control at 1/RTT), not bandwidth. The finding was rewritten around that.
+4. **The legacy fallback row is not repeatable.** With its shipped thresholds it moved the pipeline
+   before one session's window opened, and never switched in the other. It is now quoted as a policy
+   with the state it spent the window in, not as a placement.
+
+Also fixed along the way: a **minimised client window** (a 17×40 icon rectangle) was being centred
+by `ensure_visible` instead of restored, which is why one session's `present` was wrong.
+
+Measured, not guessed: **what a dashboard panel costs.** Two panels were connected part-way through
+the recheck, so the same cell has runs with and without them. Y's own CPU moved 0.06 → 0.07–0.08
+cores and `e2e` did not move outside its repeat spread — a panel is its own process and does not
+enter any tier's CPU. That is why the protocol says "dashboard closed" and the boundary note says
+the effect is bounded.
+
+## Backlog
+
+The target grid is 5 placements (legacy excluded) × 2 video × 3 load × 2 conditions = 54 runnable
+combinations (client render has no spike variants — it never crosses the injected leg). **12 are
+measured; the other 42 already exist as plan files** (`tools/plans/grid_*.json`, generated by
+`tools/make_grid_plans.py` and validated like the rest of the library), so filling the grid is a
+run, not a design exercise.
+
+`tools/plans/grid_order.txt` lists those 42 in priority order. `tools/rerun_all.ps1` runs the first
+eleven as `grid_tier1` and the remainder as `grid_rest`.
+
+| tier | cells | what it adds | runs × 3 | time |
+|---|---|---|---|---|
+| **1** | 11 | 720p60 heavy × four streaming patterns · Offload C with the 100 ms baseline (finally comparable on latency) · 720p60 spike × Offload A/B and Offload C · 1080p60 medium × four streaming patterns | 33 | ~40 min |
+| **2** | 14 | 1080p60 heavy and ×32 for every placement, including client render | 42 | ~50 min |
+| **3** | 16 | every streaming cell under a spike **while the renderer is loaded** (heavy and ×32) — the realistic bad case | 48 | ~1 h |
+| **also** | 25 plans | re-run the load sweeps at 60 s, so no cell in the table is a 20 s window | 50 | ~55 min |
+
+Still open beyond the grid:
+
+- **reduced client capacity** (`FYP_Z_CPUS=0,1`): the missing half of the crossover — we vary the
+  client's *demand* but never its *capacity*. ~10 lines in `z_client.py` + 6 cells × 3.
+- **a VM sensitivity check** (optional): the same cell on the host and in a VM, to show the
+  virtualisation penalty is a constant offset rather than a reordering. 2 runs.
+
+**Blocked at the time of writing (2026-12-05 19:40):** X's link closed at 18:16 and the tier
+processes have been idle since, so the grid cannot be measured until X is restarted and Y and Z are
+brought up again. Nothing else is outstanding.
+
+## Reproduce
+
+```powershell
+# the plan files for the rest of the grid (idempotent; writes tools/plans/grid_order.txt)
+.\venv\Scripts\python.exe tools\make_grid_plans.py
+
+# one session, one build, dashboard dropped first (5 s + 60 s per run)
+powershell -ExecutionPolicy Bypass -File tools\rerun_all.ps1                 # everything
+powershell -ExecutionPolicy Bypass -File tools\rerun_all.ps1 -Only grid_tier1 # just tier 1
+
+# archive a re-measured dataset from its aggregate tables + manifest
+.\tools\archive_dataset.ps1 -Dataset recheck_20261205 -Copy "campaign_v3=comparison_campaign"
+
+# keep the two documents honest
+.\venv\Scripts\python.exe tools\results_sheet.py --check
+.\venv\Scripts\python.exe tools\results_sheet.py --full    # per-run evidence, on demand
+```
+

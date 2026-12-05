@@ -1,0 +1,34 @@
+{
+  "name": "Grid - Offload C (A,B,C on X, D,E on Y) - 1080p60, heavy, 100 ms injected",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "heavy",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "input_pattern": "strafe",
+  "x_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "placement_tasks": {
+    "A": "X",
+    "B": "X",
+    "C": "X",
+    "D": "Y",
+    "E": "Y",
+    "L": "X"
+  },
+  "events": [
+    {
+      "at_s": 0,
+      "kind": "delay",
+      "delay_ms": 100
+    }
+  ]
+}

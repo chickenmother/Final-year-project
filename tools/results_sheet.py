@@ -1,14 +1,18 @@
-"""Generate the data sheets of docs/tests_result.md from the archived reports.
+﻿"""Generate the tables of docs/tests_result.md and docs/test_history.md.
 
-The document's prose is written by hand; everything between a pair of
-``<!-- generated: ... -->`` markers is produced here, so a number can never drift
-from the report it claims to quote.
+The prose in both documents is hand-written; every table between a pair of
+``<!-- generated: ... -->`` markers is produced here, so a number cannot drift
+from the run it claims to quote.
 
-  python tools/results_sheet.py --write        # refresh docs/tests_result.md
-  python tools/results_sheet.py --check        # fail if the file is out of date
+  python tools/results_sheet.py --check    # fail if either document is out of date
+  python tools/results_sheet.py --write    # refresh both
+  python tools/results_sheet.py --full     # also write the per-run sheets
 
-Rows come from ``docs/reports/<dataset>/runs/<id>/<id>.json``; validity is
-recomputed with ``common.compare`` so the verdict column matches the archive.
+Only one dataset is current (``LATEST``): the newest session, the one the report
+quotes. Three more keep their runs in the repository because they cannot be
+re-measured on a software-codec build. Everything older is a record - its runs
+live outside the repository - so it is listed in the history document as text and
+not read here.
 """
 import argparse
 import json
@@ -24,37 +28,20 @@ import common.compare as cmp          # noqa: E402
 import common.report as report_mod    # noqa: E402
 
 DOC = ROOT / "docs" / "tests_result.md"
+HISTORY = ROOT / "docs" / "test_history.md"
 
-# In scope: the datasets whose numbers the report quotes (see §0 of the document).
-DATASETS = (
-    ("campaign_v3", "campaign_v3"),
-    ("campaign_v3_b", "campaign_v3_b"),
-    ("render_load", "render_load"),
-    ("client_load", "client_load"),
-    ("stress_matrix", "stress_matrix"),
-    ("hardware_codec", "hardware_codec"),
-    ("legacy_fallback", "legacy_fallback"),
-    ("local_floor", "local_floor"),
-)
-OUT_OF_SCOPE = (
-    ("campaign_3machine", "campaign v1, superseded by v3"),
-    ("campaign_v2", "superseded by v3"),
-    ("client_render", "the early n=2 matched pair, superseded by v3"),
-    ("stress_set", "superseded by render_load; its 1080p conclusion was corrected"),
-)
+LATEST = "recheck_20261205"
+KEPT = ("hardware_codec", "legacy_fallback", "local_floor")
 
-# Sheets are per pattern (option A): every run of a pattern, from every dataset.
-PATTERNS = (
-    ("all_cloud", "4.1 All Cloud"),
-    ("offload_ab", "4.2 Offload A/B"),
-    ("offload_c", "4.3 Offload C (A,B,C on X · D,E on Y)"),
-    ("all_edge", "4.4 All Edge"),
-    ("client_render", "4.5 client render (D,E on Z)"),
-    ("legacy", "4.6 Legacy whole-pipeline fallback"),
-    ("local", "4.7 Local play — the floor (no network)"),
-)
-
-OFFLOAD_C_TASKS = {"A": "X", "B": "X", "C": "X", "D": "Y", "E": "Y", "L": "X"}
+PLACEMENTS = {
+    "all_cloud": "All Cloud",
+    "offload_ab": "Offload A/B",
+    "custom": "Offload C",
+    "all_edge": "All Edge",
+    "client_render": "client render",
+    "legacy": "legacy auto",
+}
+ORDER = ["All Cloud", "Offload A/B", "Offload C", "All Edge", "client render", "legacy auto"]
 
 
 def dash(value, digits=1):
@@ -67,405 +54,340 @@ def dash(value, digits=1):
         return str(value)
 
 
-def pattern_of(report, dataset=""):
-    """Placement from the report, with a custom table resolved to its name."""
-    plan = report.get("plan") or {}
-    placement = (plan.get("placement") or "").lower()
-    if dataset == "local_floor" or placement == "local":
-        return "local"
-    if not placement:
-        placement = "legacy"
-    if placement != "custom":
-        return placement
-    tasks = (plan.get("placement_tasks")
-             or (report.get("environment") or {}).get("placement_table") or {})
-    return "offload_c" if dict(tasks) == OFFLOAD_C_TASKS else "custom"
+def median(values):
+    clean = [v for v in values if v is not None]
+    return statistics.median(clean) if clean else None
 
 
-def load_applied(report):
-    """True unless the plan asked for a render load the tier did not apply.
-
-    The rule itself lives in `common.compare` so the sheets and the per-tier cost
-    table cannot disagree about which rows are quotable.
-    """
-    return cmp.load_applied(report)
+def placement_of(report):
+    placement = ((report.get("plan") or {}).get("placement") or "").lower()
+    return PLACEMENTS.get(placement, placement or "—")
 
 
-
-def injection(report):
-    """``300 ms @ 25s for 5s`` per delay event — the injected latency timeline."""
-    parts = []
-    for event in (report.get("plan") or {}).get("events") or []:
-        if event.get("kind") != "delay":
-            continue
-        text = (f"{int(event.get('delay_ms') or 0)} ms @ "
-                f"{float(event.get('at_s') or 0):g}s")
-        if event.get("hold_s") is not None:
-            text += f" for {float(event['hold_s']):g}s"
-        parts.append(text)
-    return "; ".join(parts) or "none"
-
-
-def resolution(report):
-    """``1280x720@60`` from what the tier actually applied, not what was asked."""
+def video_of(report):
+    """``1280x720 @ 60 Hz`` from what the encoder applied, not what was asked."""
     env = report.get("environment") or {}
     for block in (env.get("video_applied_y"), env.get("video_applied")):
         if block and block.get("size"):
             size = block["size"]
             fps = block.get("fps")
-            head = f"{int(size[0])}x{int(size[1])}"
-            return f"{head}@{int(fps)}Hz" if fps else head
+            text = f"{int(size[0])}x{int(size[1])}"
+            return f"{text} @ {int(fps)} Hz" if fps else text
     return "—"
 
 
-def task(env, name, tier):
-    return (((env.get("task_stats") or {}).get(name) or {}).get(tier) or {}).get("p50")
+def condition_of(report):
+    """``100 ms injected`` / ``300 ms spike (5 s @ t=25 s)`` / ``none (real link)``."""
+    events = [e for e in ((report.get("plan") or {}).get("events") or [])
+              if e.get("kind") == "delay"]
+    if not events:
+        return "none (real link)"
+    spikes = [e for e in events if e.get("hold_s")]
+    if spikes:
+        e = spikes[0]
+        return (f"{int(e.get('delay_ms') or 0)} ms spike "
+                f"({float(e['hold_s']):g} s @ t={float(e.get('at_s') or 0):g} s)")
+    base = max(int(e.get("delay_ms") or 0) for e in events)
+    return f"{base} ms injected"
 
 
-def collect():
-    """Every in-scope run, tagged with its dataset, commit and pattern."""
-    runs = []
-    for dataset, folder in DATASETS:
-        base = ROOT / "docs" / "reports" / folder
-        if not base.is_dir():
-            continue
-        commits = set()
-        for manifest in sorted(base.glob("*manifest*.json")):
-            try:
-                commits.add(json.loads(manifest.read_text(encoding="utf-8")).get("commit"))
-            except Exception:
-                pass
-        commit = " + ".join(sorted(c for c in commits if c)) or "see README"
-        for path in sorted(base.glob("runs/*/*.json")):
-            try:
-                report = report_mod.load(str(path.parent), path.stem)
-            except Exception:
-                continue
-            row = cmp.summarise(report)
-            problems = cmp.validity(row)
-            row["valid"] = not problems
-            row["invalid_reason"] = "; ".join(problems)
-            runs.append({"dataset": dataset, "commit": commit, "report": report,
-                         "row": row, "pattern": pattern_of(report, dataset)})
-    return runs
-
-
-def _median(values):
-    clean = [v for v in values if v is not None]
-    return statistics.median(clean) if clean else None
-
-
-def provenance_lines(runs):
-    """§0: per dataset, the commit it was measured on and how many runs it has."""
-    lines = ["| dataset | commit | runs | patterns |", "|---|---|---|---|"]
-    for dataset, _folder in DATASETS:
-        mine = [r for r in runs if r["dataset"] == dataset]
-        if not mine:
-            continue
-        commits = sorted({r["commit"] for r in mine})
-        patterns = sorted({r["pattern"] for r in mine})
-        lines.append(f"| `{dataset}/` | {' + '.join(commits)} | {len(mine)} "
-                     f"| {', '.join(patterns)} |")
-    lines += ["", "Deliberately **not** tabulated: " + "; ".join(
-        f"`{name}/` ({why})" for name, why in OUT_OF_SCOPE) + ".", ""]
-    return lines
-
-
-def sheet_lines(pattern, label, runs):
-    """One pattern's sheet: per-cell aggregate, then the two run tables."""
-    all_mine = [r for r in runs if r["pattern"] == pattern]
-    lines = [f"<!-- generated: sheet {pattern} -->", f"### {label}", ""]
-    if not all_mine:
-        lines += ["_No runs in the in-scope datasets._", "",
-                  f"<!-- generated: end sheet {pattern} -->", ""]
-        return lines
-    mine = [r for r in all_mine if load_applied(r["report"])]
-    skipped = len(all_mine) - len(mine)
-    if skipped:
-        lines += [f"_{skipped} run(s) excluded: the plan declared a render load "
-                  f"the tier did not apply (measured before the knob reached it; "
-                  f"they are listed below, marked ⚠)._", ""]
-
-    cells = {}
-    for entry in mine:
-        row = entry["row"]
-        # A legacy run is not a repeat of another legacy run: they differ by the
-        # fallback thresholds (an env var the report does not record), so each is
-        # its own line. Everything else groups by dataset + plan.
-        identity = (entry["report"].get("id") if pattern == "legacy"
-                    else "")
-        key = (entry["dataset"], row.get("plan") or "—", row.get("placement"),
-               identity)
-        cells.setdefault(key, []).append(row)
-    lines += ["**Per cell** — median of the repeats, validity recomputed; "
-              "rows whose declared render load was not applied are excluded "
-              "from the averages", "",
-              "| dataset | cell | placement | n | e2e p50 | min–max | spread | "
-              "e2e − n·rtt | ticks/s | Z fps | CPU core % X/Y/Z | verdict |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for (dataset, cell, placement, identity), rows in sorted(cells.items()):
-        e2e = sorted(r["e2e_p50"] for r in rows if r.get("e2e_p50") is not None)
-        if not e2e:
-            continue
-        median = statistics.median(e2e)
-        spread = (e2e[-1] - e2e[0]) / median * 100 if median else 0
-        first = rows[0]
-        legs = cmp._legs(first)
-        rtt = _median([r.get("rtt_p50") for r in rows])
-        if first.get("render_tier") and str(first["render_tier"]).upper() == "Z":
-            rtt = _median([r.get("rtt_zy_p50") for r in rows])
-        beyond = (median - legs * rtt) if legs and rtt else None
-        cpu = " / ".join(dash(_median([r.get(c) for r in rows]), 2)
-                         for c in ("cpu_x", "cpu_y", "cpu_z"))
-        ticks = _median([r.get("ticks_per_s") for r in rows])
-        bad = sorted({r["invalid_reason"] for r in rows if not r["valid"]})
-        if not bad:
-            verdict = "ok"
-        else:
-            gates = sorted({reason.split(" ")[0] for reason in bad})
-            verdict = f"✗ {', '.join(gates)} ({len(bad)}/{len(rows)})"
-        label = cell if not identity else f"{cell} (`{identity}`)"
-        lines.append(
-            f"| {dataset} | {label} | {placement} | {len(rows)} "
-            f"| {dash(median)} ms | {dash(e2e[0])}–{dash(e2e[-1])} "
-            f"| {dash(spread, 1)} % | {dash(beyond)} ms | {dash(ticks)} "
-            f"| {dash(_median([r.get('z_fps') for r in rows]))} | {cpu} | {verdict} |")
-    lines.append("")
-    lines += sheet_runs_table(all_mine)
-    lines += sheet_resources(all_mine)
-    lines += [f"<!-- generated: end sheet {pattern} -->", ""]
-    return lines
-
-
-def sheet_runs_table(mine):
-    """Table A: one row per run — timing, network, and the conditions it ran under."""
-    lines = ["**Runs — timing and network**", "",
-              "| date | time | report | dataset | cell | warmup+dur | res@Hz | "
-              "overdraw Y/Z | injection | e2e p50 | p90 | max | rtt xy | rtt yz | "
-              "e2e − n·rtt | ticks/s | Z fps | verdict |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for entry in sorted(mine, key=lambda e: (e["dataset"], e["report"].get("id") or "")):
-        report, row = entry["report"], entry["row"]
-        plan = report.get("plan") or {}
-        env = report.get("environment") or {}
-        e2e = (report.get("summary") or {}).get("e2e_raw") or {}
-        legs = cmp._legs(row)
-        rtt = cmp._leg_rtt(row, row.get("rtt_p50"))
-        beyond = (row["e2e_p50"] - legs * rtt) if legs and rtt and row.get("e2e_p50") else None
-        over = (f"x{env.get('render_overdraw', 1)}"
-                f" / x{env.get('client_overdraw', env.get('render_overdraw', 1))}")
-        if not load_applied(report):
-            verdict = "⚠ load not applied"
-        else:
-            verdict = "ok" if row["valid"] else "✗ " + (row["invalid_reason"] or "")
-        lines.append(
-            f"| {report.get('date', '—')} | {str(report.get('time', '—'))[:8]} "
-            f"| `{report.get('id')}` | {entry['dataset']} | {plan.get('name') or '—'} "
-            f"| {dash(plan.get('warmup_s'), 0)}+{dash(plan.get('duration_s'), 0)}s "
-            f"| {resolution(report)} | {over} | {injection(report)} "
-            f"| {dash(row.get('e2e_p50'))} | {dash(row.get('e2e_p90'))} "
-            f"| {dash(e2e.get('max'))} | {dash(row.get('rtt_p50'))} "
-            f"| {dash(row.get('rtt_zy_p50'))} | {dash(beyond)} "
-            f"| {dash(row.get('ticks_per_s'))} | {dash(row.get('z_fps'))} "
-            f"| {verdict} |")
-    lines.append("")
-    return lines
-
-
-def sheet_resources(mine):
-    """The second run table: CPU/RSS per tier and the per-frame stage costs."""
-    lines = ["**Runs — resources and stages**", "",
-             "| report | CPU cores X/Y/Z | machine % X/Y/Z | RSS X/Y/Z MB | "
-             "Z decode/copy/present/render ms | Y render/encode ms | X fps "
-             "| codec Y enc / Z dec | wire | stalls |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
-    for entry in sorted(mine, key=lambda e: (e["dataset"], e["report"].get("id") or "")):
-        report, row = entry["report"], entry["row"]
-        env = report.get("environment") or {}
-        res = env.get("resources") or {}
-        logical = ((res.get("x") or {}).get("logical_cpus"),
-                   (res.get("y") or {}).get("logical_cpus"),
-                   (res.get("z") or {}).get("logical_cpus"))
-        cores = [row.get("cpu_x"), row.get("cpu_y"), row.get("cpu_z")]
-        machine = [round(c * 100.0 / n, 1) if c is not None and n else None
-                   for c, n in zip(cores, logical)]
-        channels = env.get("channels") or {}
-        if channels.get("state_msgs"):
-            wire = f"{round(channels['state_bytes'] / channels['state_msgs'])} B/msg"
-        else:
-            kb = env.get("frame_kb") or {}
-            wire = " / ".join(f"{k} {dash(v, 1)} KB" for k, v in sorted(kb.items())
-                              if v) or "—"
-        # Only the viewer reports its decoder backend; a tier that encodes does not
-        # name its encoder in the report, so that half is usually an em dash.
-        encoder = ((res.get("x") or {}).get("encoder")
-                   or (res.get("y") or {}).get("encoder"))
-        decoder = (res.get("z") or {}).get("decoder")
-        codec = f"{encoder or '—'} / {decoder or '—'}"
-        x_fps = ((report.get("summary") or {}).get("x_fps") or {}).get("p50")
-        lines.append(
-            f"| `{report.get('id')}` "
-            f"| {' / '.join(dash(c, 2) for c in cores)} "
-            f"| {' / '.join(dash(m, 1) for m in machine)} "
-            f"| {' / '.join(dash(row.get(k), 0) for k in ('rss_x', 'rss_y', 'rss_z'))} "
-            f"| {' / '.join(dash(row.get(k), 1) for k in ('z_decode_p50', 'copy', 'present', 'z_render'))} "
-            f"| {' / '.join(dash(task(env, n, 'Y'), 1) for n in ('render', 'encode'))} "
-            f"| {dash(x_fps, 0)} "
-            f"| {codec} | {wire} "
-            f"| {row.get('stalls') if row.get('stalls') is not None else '—'} |")
-    lines.append("")
-    return lines
-
-
-RECHECK_DIR = "recheck_20261205"
-
-
-def _cell_key(report):
-    """What identifies a cell across sessions: the plan and the two load knobs.
-
-    ``client_overdraw`` mirrors ``render_overdraw`` on plans that load both tiers,
-    and older runs recorded it as 1 while newer ones record xN; normalising the
-    mirrored case keeps the two sessions comparable.
-    """
+def load_of(report):
     env = report.get("environment") or {}
-    render_overdraw = int(env.get("render_overdraw") or 1)
-    client_overdraw = int(env.get("client_overdraw") or 1)
-    if client_overdraw == render_overdraw:
-        client_overdraw = 1
-    return ((report.get("plan") or {}).get("name") or "—",
-            render_overdraw, client_overdraw)
+    return max(int(env.get("render_overdraw") or 1),
+               int(env.get("client_overdraw") or 1))
 
 
-def recheck_lines(official, recheck):
-    """§5.9: the same cells, measured again on a later build, side by side."""
-    def group(runs):
-        cells = {}
-        for entry in runs:
-            report, row = entry["report"], entry["row"]
-            # Drop rows whose declared load was not applied on both sides of the
-            # comparison: the same plan appears in several folders, and pooling a
-            # broken x32 row into the first-session median would attribute a
-            # measurement fault to the build.
-            if row.get("e2e_p50") is None or not cmp.load_applied(report):
-                continue
-            cells.setdefault(_cell_key(report), []).append((entry, row))
-        return cells
-
-    def first_session(cells):
-        """Per cell, the *one* dataset with most runs — not a pool across sessions.
-
-        A cell can appear in several archived folders (the same plan re-run in
-        another session); averaging those together would invent a number no
-        session measured. The largest single-dataset group wins, ties broken by
-        the dataset order above, and the row names it.
-        """
-        order = {name: i for i, (name, _f) in enumerate(DATASETS)}
-        picked = {}
-        for key, entries in cells.items():
-            by_dataset = {}
-            for entry, row in entries:
-                by_dataset.setdefault(entry["dataset"], []).append((entry, row))
-            best = sorted(by_dataset.items(),
-                          key=lambda kv: (-len(kv[1]), order.get(kv[0], 99)))[0]
-            picked[key] = best
-        return picked
-
-    now, before = group(recheck), first_session(group(official))
-    lines = []
-    if not now:
-        return [f"_No runs in `{RECHECK_DIR}/` yet._", ""]
-    lines += ["| cell | first session | re-measured | Δ | why it moved |",
-              "|---|---|---|---|---|"]
-    for key in sorted(now, key=lambda k: (k[0], k[1], k[2])):
-        plan, render_overdraw, client_overdraw = key
-        new_rows = now[key]
-        new_e2e = statistics.median([r["e2e_p50"] for _e, r in new_rows])
-        new_dataset = new_rows[0][0]["dataset"]
-        name = plan
-        if render_overdraw > 1:
-            name += f" · Y ×{render_overdraw}"
-        if client_overdraw > 1:
-            name += f" · Z ×{client_overdraw}"
-        old = before.get(key)
-        if not old:
-            lines.append(f"| {name} | — | {dash(new_e2e)} ms "
-                         f"({new_dataset}, n={len(new_rows)}) | — "
-                         f"| first measured here |")
-            continue
-        old_name, old_rows = old
-        old_e2e = statistics.median([r["e2e_p50"] for _e, r in old_rows])
-        delta = new_e2e - old_e2e
-        pct = (delta / old_e2e * 100) if old_e2e else 0
-        rtt_old = _median([r.get("rtt_zy_p50") for _e, r in old_rows])
-        rtt_new = _median([r.get("rtt_zy_p50") for _e, r in new_rows])
-        # Only attribute a change to the hop when both probes are plausible: an
-        # overloaded client reports a rtt_zy of seconds, which is a symptom of the
-        # cell, not the cause of the difference.
-        if (rtt_old and rtt_new and rtt_old < 50 and rtt_new < 50
-                and abs(rtt_new - rtt_old) > 1.5):
-            reason = f"Y↔Z hop {dash(rtt_old)} → {dash(rtt_new)} ms"
-        elif abs(pct) >= 10:
-            reason = "see the runs"
-        else:
-            reason = "within range"
-        lines.append(
-            f"| {name} | {old_e2e:.1f} ms ({old_name}, n={len(old_rows)}) "
-            f"| {dash(new_e2e)} ms ({new_dataset}, n={len(new_rows)}) "
-            f"| {delta:+.1f} ms ({pct:+.1f} %) | {reason} |")
-    lines.append("")
-    return lines
+def workload_of(report):
+    """The load axis as one value: ``medium``, ``heavy`` or ``stress (raster xN)``."""
+    load = load_of(report)
+    if load > 1:
+        return f"stress (raster ×{load})"
+    return ((report.get("plan") or {}).get("workload") or "medium").lower()
 
 
-def collect_dir(folder):
-    """Every run in one dataset folder, tagged the same way as ``collect``."""
-    base = ROOT / "docs" / "reports" / folder
+def run_row(report):
+    summary = report.get("summary") or {}
+    problems = cmp.validity(cmp.summarise(report))
+    return {
+        "e2e": (summary.get("e2e_raw") or {}).get("p50"),
+        "p90": (summary.get("e2e_raw") or {}).get("p90"),
+        "max": (summary.get("e2e_raw") or {}).get("max"),
+        "z_fps": (summary.get("z_fps") or {}).get("p50"),
+        "ticks": (summary.get("ticks_per_s") or {}).get("p50")
+                 or (report.get("environment") or {}).get("ticks_per_s"),
+        "cpu_x": (summary.get("cpu_x") or {}).get("p50"),
+        "cpu_y": (summary.get("cpu_y") or {}).get("p50"),
+        "cpu_z": (summary.get("cpu_z") or {}).get("p50"),
+        "valid": not problems,
+        "reason": "; ".join(problems),
+    }
+
+
+def collect(dataset):
+    """Every run of one archived dataset, with the fields the tables need."""
+    base = ROOT / "docs" / "reports" / dataset / "runs"
     runs = []
     if not base.is_dir():
         return runs
-    for path in sorted(base.glob("runs/*/*.json")):
+    for path in sorted(base.glob("*/*.json")):
         try:
-            report = report_mod.load(str(path.parent), path.stem)
+            report = report_mod.load(str(base), path.stem)
         except Exception:
             continue
-        row = cmp.summarise(report)
-        problems = cmp.validity(row)
-        row["valid"] = not problems
-        row["invalid_reason"] = "; ".join(problems)
-        runs.append({"dataset": folder, "commit": "see README", "report": report,
-                     "row": row, "pattern": pattern_of(report, folder)})
+        if not cmp.load_applied(report):
+            continue                       # the declared render load was not applied
+        runs.append({"id": report.get("id") or path.stem, "report": report,
+                     "row": run_row(report)})
     return runs
 
 
-def generated_regions(runs):
-    """The parts of the document that come from the reports.
+def combinations(runs):
+    """One row per combination: placement x video x workload x condition.
 
-    Separate regions because handwritten text sits between them: §0 provenance
-    opens the document, §4 sheets follow the method sections, §5.9 compares the
-    re-measurement with the first session.
+    Only the ×32 raster level counts as the ``stress`` value; the other levels
+    (×2 … ×64) are points on the load curves, not combinations of their own.
     """
-    provenance = "\n".join(provenance_lines(runs)).strip()
-    sheets = []
-    for pattern, label in PATTERNS:
-        sheets += sheet_lines(pattern, label, runs)
-    recheck = "\n".join(recheck_lines(runs, collect_dir(RECHECK_DIR))).strip()
-    return {"provenance": provenance, "sheets": "\n".join(sheets).strip(),
-            "recheck": recheck}
+    cells = {}
+    for entry in runs:
+        report = entry["report"]
+        load = load_of(report)
+        if load not in (1, 32):
+            continue
+        key = (placement_of(report), video_of(report), workload_of(report),
+               condition_of(report))
+        cells.setdefault(key, []).append(entry)
+    return cells
 
 
-REGIONS = ("provenance", "sheets", "recheck")
+def combination_lines(runs):
+    """Table 1: the combination grid, grouped by latency condition."""
+    cells = combinations(runs)
+    lines = []
+    for condition in ("100 ms injected", "none (real link)"):
+        block = {k: v for k, v in cells.items() if k[3] == condition}
+        if not block:
+            continue
+        lines += [f"**Condition: {condition}**", "",
+                  "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
+                  "| p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for key in sorted(block, key=lambda k: (ORDER.index(k[0]) if k[0] in ORDER else 99,
+                                                k[1], k[2])):
+            placement, video, workload, cond = key
+            entries = block[key]
+            rows = [e["row"] for e in entries]
+            z_fps = median([r["z_fps"] for r in rows])
+            bad = "" if all(r["valid"] for r in rows) else " ✗"
+            cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
+                             for t in ("x", "y", "z"))
+            lines.append(
+                f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
+                f"| {dash(median([r['e2e'] for r in rows]))} "
+                f"| {dash(median([r['p90'] for r in rows]))} "
+                f"| {dash(z_fps)}{bad} | {cpu} |")
+        lines.append("")
+    # spikes last: they are a different question (transient response, not latency)
+    block = {k: v for k, v in cells.items() if k[3].startswith("300 ms spike")}
+    if block:
+        lines += ["**Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**", "",
+                  "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
+                  "| p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for key in sorted(block, key=lambda k: ORDER.index(k[0]) if k[0] in ORDER else 99):
+            placement, video, workload, cond = key
+            rows = [e["row"] for e in block[key]]
+            bad = "" if all(r["valid"] for r in rows) else " ✗"
+            cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
+                             for t in ("x", "y", "z"))
+            lines.append(
+                f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
+                f"| {dash(median([r['e2e'] for r in rows]))} "
+                f"| {dash(median([r['p90'] for r in rows]))} "
+                f"| {dash(median([r['z_fps'] for r in rows]))}{bad} | {cpu} |")
+        lines.append("")
+    return lines
+
+
+def _stage(env, name, tier):
+    return ((((env.get("task_stats") or {}).get(name) or {}).get(tier) or {})
+            .get("p50"))
+
+
+def _render_cost(report):
+    """What the tier that renders pays per frame (render + encode, or render + present)."""
+    summary = report.get("summary") or {}
+    env = report.get("environment") or {}
+    placement = placement_of(report)
+    if placement == "client render":
+        return ((summary.get("z_render") or {}).get("p50") or 0) + \
+               ((summary.get("present") or {}).get("p50") or 0)
+    return (_stage(env, "render", "Y") or 0) + (_stage(env, "encode", "Y") or 0)
+
+
+def curve_lines(runs):
+    """Tables 2 and 3: the two load curves (demand on the renderer, capacity on Z)."""
+    render_load, client_load = {}, {}
+    for entry in runs:
+        report = entry["report"]
+        name = ((report.get("plan") or {}).get("name") or "")
+        load = load_of(report)
+        if load <= 1:
+            continue
+        if "client renderer" in name and int((report.get("environment") or {})
+                                             .get("client_overdraw") or 1) > 1:
+            client_load.setdefault(load, []).append(entry)
+        elif "render load" in name or "super stress" in name:
+            render_load.setdefault((placement_of(report), load), []).append(entry)
+
+    lines = ["**Render load — the renderer draws the same frame N times** "
+             "(`render_overdraw`): ", "",
+             "| raster passes (×) | client render: Z render + present (ms) "
+             "| client render: Z fps (1/s) | All Edge: Y render + encode (ms) "
+             "| All Edge: Z fps (1/s) |",
+             "|---|---|---|---|---|"]
+    levels = sorted({load for (_p, load) in render_load})
+    for level in levels:
+        client = [e for (p, l), v in render_load.items() if l == level and p == "client render"
+                  for e in v]
+        edge = [e for (p, l), v in render_load.items() if l == level and p == "All Edge"
+                for e in v]
+        lines.append(
+            f"| ×{level} "
+            f"| {dash(median([_render_cost(e['report']) for e in client])) if client else '—'} "
+            f"| {dash(median([e['row']['z_fps'] for e in client])) if client else '—'} "
+            f"| {dash(median([_render_cost(e['report']) for e in edge])) if edge else '—'} "
+            f"| {dash(median([e['row']['z_fps'] for e in edge])) if edge else '—'} |")
+    lines.append("")
+
+    lines += ["**Client load — only End Z's renderer is loaded** "
+              "(`client_overdraw`, Y stays at ×1):", "",
+              "| client raster passes (×) | Z render + present (ms) | Z CPU (cores) "
+              "| Z fps (1/s) | client render e2e p50 (ms) |",
+              "|---|---|---|---|---|"]
+    for level in sorted(client_load):
+        entries = client_load[level]
+        rows = [e["row"] for e in entries]
+        lines.append(
+            f"| ×{level} "
+            f"| {dash(median([_render_cost(e['report']) for e in entries]))} "
+            f"| {dash(median([r['cpu_z'] for r in rows]), 2)} "
+            f"| {dash(median([r['z_fps'] for r in rows]))} "
+            f"| {dash(median([r['e2e'] for r in rows]))} |")
+    lines.append("")
+    return lines
+
+
+def exception_lines():
+    """Table 4: the cells the current session cannot cover, and why."""
+    lines = ["| raster passes (×) | All Edge: e2e p50 (ms) | All Edge: Z fps (1/s) "
+             "| client render: e2e p50 (ms) | client render: Z fps (1/s) "
+             "| Z decoder |",
+             "|---|---|---|---|---|---|"]
+    hardware = collect("hardware_codec")
+    for level in (16, 32, 64):
+        cells = []
+        for pattern in ("All Edge", "client render"):
+            entries = [e for e in hardware
+                       if load_of(e["report"]) == level
+                       and placement_of(e["report"]) == pattern]
+            cells.append([e["row"] for e in entries])
+        edge, client = cells
+        decoders = set()
+        for entry in hardware:
+            if load_of(entry["report"]) == level:
+                resources = (entry["report"].get("environment") or {}).get("resources") or {}
+                decoders.add((resources.get("z") or {}).get("decoder") or "—")
+        decoder = (decoders.pop() if len(decoders) == 1
+                   else "mixed: " + ", ".join(sorted(decoders)))
+        lines.append(
+            f"| ×{level} "
+            f"| {dash(median([r['e2e'] for r in edge])) if edge else '—'} "
+            f"| {dash(median([r['z_fps'] for r in edge])) if edge else '—'} "
+            f"| {dash(median([r['e2e'] for r in client])) if client else '—'} "
+            f"| {dash(median([r['z_fps'] for r in client])) if client else '—'} "
+            f"| `{decoder}` |")
+    lines += ["", "| run | conditions | n (runs) | e2e p50 (ms) | Z fps (1/s) "
+              "| why it is not a grid row |",
+              "|---|---|---|---|---|---|"]
+    for entry in collect("legacy_fallback"):
+        report = entry["report"]
+        x_fps = ((report.get("summary") or {}).get("x_fps") or {}).get("p50")
+        moved = "pipeline moved to Y" if (x_fps or 0) < 5 else "pipeline stayed on X"
+        lines.append(
+            f"| legacy fallback, calibrated | 720p60, medium, 200 ms for 15 s, {moved} | 1 "
+            f"| {dash(entry['row']['e2e'])} | {dash(entry['row']['z_fps'])} "
+            f"| the thresholds are environment settings, not a plan field |")
+    local = collect("local_floor")
+    if local:
+        rows = [e["row"] for e in local]
+        lines.append(
+            f"| local play (floor) | one machine, no network, 720p60, medium | {len(rows)} "
+            f"| {dash(median([r['e2e'] for r in rows]), 2)} "
+            f"| {dash(median([r['z_fps'] for r in rows]))} "
+            f"| `tools/local_bench.py`: no placement, no tier to attribute |")
+    lines.append("")
+    return lines
+
+
+def _first_date(base):
+    """Earliest report date in a dataset, for folders that predate manifests.
+
+    The date comes from the run id (``20261201-150445``) because those reports do
+    not carry a ``date`` field of their own.
+    """
+    dates = []
+    for path in (base / "runs").glob("*/*.json"):
+        stem = path.stem
+        if len(stem) >= 8 and stem[:8].isdigit():
+            dates.append(f"{stem[:4]}-{stem[4:6]}-{stem[6:8]}")
+    return min(dates) if dates else "—"
+
+
+def catalogue_lines():
+    """The history document's catalogue: what is current, what is kept."""
+    lines = ["| dataset | measured | commit | runs | cells | verdict | status |",
+             "|---|---|---|---|---|---|---|"]
+    for dataset in (LATEST,) + KEPT:
+        base = ROOT / "docs" / "reports" / dataset
+        if not base.is_dir():
+            continue
+        runs_dir = base / "runs"
+        runs = len(list(runs_dir.glob("*/*.json"))) if runs_dir.is_dir() else 0
+        started, commit, ok, bad = "—", None, 0, 0
+        for manifest_path in sorted(base.glob("*manifest*.json")):
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if started == "—":
+                started = str(manifest.get("started") or "—")[:10]
+            commit = manifest.get("commit") or commit
+            for cell in manifest.get("cells") or []:
+                if cell.get("ok"):
+                    ok += 1
+                else:
+                    bad += 1
+        if started == "—":
+            started = _first_date(base)
+        cells = ok + bad
+        verdict = (f"{ok}/{cells} ok" + (f", {bad} failed" if bad else "")) if cells else "—"
+        status = "current" if dataset == LATEST else "kept (cannot be re-measured)"
+        lines.append(f"| `{dataset}/` | {started} | `{commit or 'see README'}` | {runs} "
+                     f"| {cells or '—'} | {verdict} | {status} |")
+    lines.append("")
+    return lines
+
+
+REGIONS = {
+    DOC: ("combinations", "curves", "exceptions"),
+    HISTORY: ("catalogue",),
+}
+
+FULL_SHEET = ROOT / "docs" / "reports" / LATEST / "sheets.md"
+
 
 def region_markers(name):
     return (f"<!-- generated: begin {name} -->", f"<!-- generated: end {name} -->")
-
-
-def replace_region(text, name, block):
-    """Swap one generated region, leaving every other byte of the file alone."""
-    begin, end = region_markers(name)
-    if begin not in text or end not in text:
-        raise SystemExit(f"{name}: marker pair missing from the document")
-    head, rest = text.split(begin, 1)
-    tail = rest.split(end, 1)[1]
-    return f"{head}{begin}\n{block}\n\n{end}{tail}"
 
 
 def read_region(text, name):
@@ -475,43 +397,95 @@ def read_region(text, name):
     return text.split(begin, 1)[1].split(end, 1)[0].strip()
 
 
+def replace_region(text, name, block):
+    begin, end = region_markers(name)
+    if begin not in text or end not in text:
+        raise SystemExit(f"{name}: marker pair missing from the document")
+    head, rest = text.split(begin, 1)
+    tail = rest.split(end, 1)[1]
+    return f"{head}{begin}\n{block}\n\n{end}{tail}"
+
+
+def build_regions():
+    """Everything the two documents get from the runs."""
+    runs = collect(LATEST)
+    if not runs:
+        raise SystemExit(f"no runs found in docs/reports/{LATEST}/runs")
+    return {
+        "combinations": "\n".join(combination_lines(runs)).strip(),
+        "curves": "\n".join(curve_lines(runs)).strip(),
+        "exceptions": "\n".join(exception_lines()).strip(),
+        "catalogue": "\n".join(catalogue_lines()).strip(),
+    }
+
+
+def full_sheets(runs):
+    """The per-run evidence, written on request instead of living in the document."""
+    lines = [f"# Per-run evidence — `{LATEST}`", "",
+             "Generated by `tools/results_sheet.py --full`. Every row here is one run;",
+             "the documents quote the medians.", ""]
+    for key in sorted(combinations(runs), key=lambda k: (ORDER.index(k[0])
+                                                         if k[0] in ORDER else 99,
+                                                         k[1], k[2], k[3])):
+        placement, video, workload, condition = key
+        entries = (e for e in runs
+                   if (placement_of(e["report"]), video_of(e["report"]),
+                       workload_of(e["report"]), condition_of(e["report"])) == key)
+        lines += [f"## {placement} · {video} · {workload} · {condition}", "",
+                  "| report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) "
+                  "| ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for entry in entries:
+            report, row = entry["report"], entry["row"]
+            cpu = " / ".join(dash(row[f"cpu_{t}"], 2) for t in ("x", "y", "z"))
+            verdict = "ok" if row["valid"] else "✗ " + row["reason"]
+            lines.append(
+                f"| `{entry['id']}` | {report.get('date', '—')} "
+                f"| {dash(row['e2e'])} | {dash(row['p90'])} | {dash(row['max'])} "
+                f"| {dash(row['z_fps'])} | {dash(row['ticks'])} | {cpu} | {verdict} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="update the document")
+    parser.add_argument("--write", action="store_true", help="update both documents")
     parser.add_argument("--check", action="store_true",
-                        help="exit 1 if the document is out of date")
-    parser.add_argument("--out", default=str(DOC))
+                        help="exit 1 if either document is out of date")
+    parser.add_argument("--full", action="store_true",
+                        help=f"also write the per-run sheets to {FULL_SHEET.name}")
     args = parser.parse_args(argv)
 
-    runs = collect()
-    if not runs:
-        print("no in-scope runs found under docs/reports/")
-        return 1
-    regions = generated_regions(runs)
-    doc = pathlib.Path(args.out)
-    if not doc.exists():
-        print(f"{doc} does not exist yet (use --write to create it)")
-        return 1
-    text = doc.read_text(encoding="utf-8")
+    regions = build_regions()
+    texts, stale = {}, []
+    for path, names in REGIONS.items():
+        if not path.exists():
+            raise SystemExit(f"{path.name} does not exist")
+        texts[path] = path.read_text(encoding="utf-8")
+        stale += [name for name in names
+                  if read_region(texts[path], name) != regions[name].strip()]
 
-    stale = [name for name in REGIONS
-             if read_region(text, name) != regions[name].strip()]
     if args.check or not args.write:
         if stale:
-            print(f"{doc.name} is out of date in: {', '.join(stale)}")
+            print(f"out of date in: {', '.join(stale)}")
             print("run tools/results_sheet.py --write")
             return 1
-        print(f"{doc.name}: up to date ({len(runs)} runs)")
+        print(f"both documents up to date ({sum(1 for _ in REGIONS)} files, "
+              f"{len(collect(LATEST))} runs)")
         return 0
 
-    for name in REGIONS:
-        text = replace_region(text, name, regions[name])
-    doc.write_text(text, encoding="utf-8")
-    print(f"wrote {doc.name}: {len(runs)} runs, refreshed {', '.join(stale) or 'nothing'}")
+    for path, names in REGIONS.items():
+        text = texts[path]
+        for name in names:
+            text = replace_region(text, name, regions[name])
+        path.write_text(text, encoding="utf-8")
+    print(f"wrote {DOC.name} and {HISTORY.name}: refreshed {', '.join(stale) or 'nothing'}")
+    if args.full or FULL_SHEET.exists():
+        runs = collect(LATEST)
+        FULL_SHEET.write_text(full_sheets(runs), encoding="utf-8")
+        print(f"wrote {FULL_SHEET.relative_to(ROOT)} ({len(runs)} runs)")
     return 0
-
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

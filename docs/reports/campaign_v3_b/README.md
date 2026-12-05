@@ -1,5 +1,14 @@
 # Campaign v3, batch B — transients, the third hybrid, and the definition the testbed can afford
 
+> **Status: superseded - runs kept locally.** This folder keeps the published tables and the
+> session manifest. The raw run folders (one `.json` / `.csv` / `.png` per report) are **not** in
+> the repository, because `logs/` is git-ignored; they are on the measurement machine at
+> `logs/reports/archive/campaign_v3_b/runs/`.
+>
+> Every number the report quotes comes from [docs/tests_result.md](../../tests_result.md), which
+> uses one session on one build (`docs/reports/recheck_20261205/`). What this dataset measured,
+> and what changed since, is recorded in [docs/test_history.md](../../test_history.md).
+
 Three machines as always (X lab, Y home, Z laptop), medium workload, 720p60 unless stated, 5 s warm-up.
 **18/18 runs valid, 0 retries.** Two halves: the **tail set** (4 spikes + the Offload-C placement gap, 3
 repeats each) and the **1080p30** cell (3 repeats, `--min-z-fps 29` because the plan declares 30 fps).

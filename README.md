@@ -205,8 +205,9 @@ FYP/
 │   └── test_compare.py          # WS4.2 comparison logic
 ├── docs/
 │   ├── test-panel.md            # test protocol, reports, panel guide
-│   ├── tests_result.md          # WS5 matrix, variables, per-pattern result sheets
-│   ├── reports/                 # archived tables + run folders per dataset
+│   ├── tests_result.md          # the results: one table per test combination (generated)
+│   ├── test_history.md          # what was measured when, and what changed
+│   ├── reports/                 # archived datasets (current one holds the runs)
 │   ├── plans/                   # WS5 method, plan index
 │   ├── notes/
 │   │   ├── .gitkeep
@@ -751,10 +752,11 @@ together.
 
 Every table in this WS4.2 section is archived — with its `.csv`, the report ids and the exact
 regeneration command — in **[docs/reports/](docs/reports/)**; that folder also says which table to
-quote for which claim. The WS5 result sheets (one per placement pattern, every run with its
-conditions, timings and per-tier costs) are in **[docs/tests_result.md](docs/tests_result.md)**;
-they are generated from the archived reports by `tools/results_sheet.py`, and
-`--check` fails if a table stops matching them.
+quote for which claim. **The WS5 results are in [docs/tests_result.md](docs/tests_result.md)**:
+one line per test combination (placement × video × load × latency condition) with its measured
+data, generated from the newest archived session by `tools/results_sheet.py` (`--check` fails if a
+table stops matching the runs). What was measured on earlier builds, and what changed between
+sessions, is in [docs/test_history.md](docs/test_history.md).
 
 **What the numbers are made of (WS4.2.1).** `e2e` in an old report is the *EMA* Z sent for the
 dashboard, which damps p90/p99 and smears every delay step. Since WS4.2.1 Z also sends `e2e_raw`

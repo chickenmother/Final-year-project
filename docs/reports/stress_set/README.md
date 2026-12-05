@@ -1,5 +1,14 @@
 # Stress set (does compute ever matter?)
 
+> **Status: superseded - runs kept locally.** This folder keeps the published tables and the
+> session manifest. The raw run folders (one `.json` / `.csv` / `.png` per report) are **not** in
+> the repository, because `logs/` is git-ignored; they are on the measurement machine at
+> `logs/reports/archive/stress_set/runs/`.
+>
+> Every number the report quotes comes from [docs/tests_result.md](../../tests_result.md), which
+> uses one session on one build (`docs/reports/recheck_20261205/`). What this dataset measured,
+> and what changed since, is recorded in [docs/test_history.md](../../test_history.md).
+
 Same three machines as the campaign (X lab over Tailscale, Y home, Z laptop), X↔Y delayed 100 ms,
 but the **load** is turned up. Two attempts, one usable and one that found the testbed's cliff.
 

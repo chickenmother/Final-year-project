@@ -1,0 +1,27 @@
+{
+  "name": "Grid - All Cloud - 1080p60, heavy, 300 ms spike (5 s at t=25)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "heavy",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_cloud",
+  "input_pattern": "strafe",
+  "x_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "events": [
+    {
+      "at_s": 25,
+      "kind": "delay",
+      "delay_ms": 300,
+      "hold_s": 5
+    }
+  ]
+}

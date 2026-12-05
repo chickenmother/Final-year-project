@@ -1,5 +1,14 @@
 # Stress matrix — every pattern at the same render load (overdraw ×32)
 
+> **Status: superseded - runs kept locally.** This folder keeps the published tables and the
+> session manifest. The raw run folders (one `.json` / `.csv` / `.png` per report) are **not** in
+> the repository, because `logs/` is git-ignored; they are on the measurement machine at
+> `logs/reports/archive/stress_matrix/runs/`.
+>
+> Every number the report quotes comes from [docs/tests_result.md](../../tests_result.md), which
+> uses one session on one build (`docs/reports/recheck_20261205/`). What this dataset measured,
+> and what changed since, is recorded in [docs/test_history.md](../../test_history.md).
+
 One cell per pattern on the test matrix, all at the **same** scene load (the renderer draws each frame 32×, the
 pixels unchanged), same machines, same 100 ms injection, medium workload, 720p60, 20 s, 2 repeats.
 Purpose: verify that the stress knob reaches *whichever tier renders* — and compare the patterns under it.
