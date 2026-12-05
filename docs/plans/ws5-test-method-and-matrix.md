@@ -191,34 +191,27 @@ than the transform they replace; QSV decode ran at **18 fps** against software's
 dominated by host↔device copies. The software baseline is therefore the correct one for this report, and a
 zero-copy pipeline is recorded as future work. The prediction in the report draft is marked **falsified**.
 
-### W12 — The results document (`docs/tests_result.md`)
+### W12 — The results document (`docs/tests_result.md`) and the test history
 
-- [x] Aim, prerequisite, matrix, variables (**formula + unit + the way each
-      column can mislead**), one sheet per pattern, findings, conclusion,
-      boundaries.
-- [x] Sheets are **generated** from the archived run folders by
-      `tools/results_sheet.py` between marker pairs (`--check` fails on drift, so
-      no number can disagree with the run it quotes); `tools/tier_costs.py`
-      prints the who-pays table the dataset READMEs used to build by hand.
-- [x] **Staleness audit** before writing: `e2e`, `rtt`, `fps` and `cpu_x` were
-      never stale (today's re-check falls inside the recorded ranges). `present`,
-      `cpu_z`, `z_render` and `copy` are *session*-dependent: the client's
-      `present` is 1.4 ms with the window visible and 0.1–0.3 ms with it behind
-      the console, which is what made the campaign and the load sweeps look
-      inconsistent.
-- [x] **Re-measured the whole matrix** on one build (`docs/reports/recheck_20261205/`,
-      98 runs, panels closed, window visible) as a reproducibility check rather
-      than a replacement: the WAN-side cells reproduce within a few percent, the
-      edge-side cells moved with the Y↔Z hop (5–6 → 10–14 ms RTT between
-      sessions), and All Edge tracks that hop almost one-for-one while client
-      render moves about a third as much.
-- [x] Two archive bugs surfaced by the audit and fixed: a *minimised* client
-      window (17×40 icon rect) being centred by `ensure_visible`, and the
-      `x32`-load cells measured before the knob reached the tier that renders
-      (those rows are now marked ⚠ and excluded from every average, by one rule
-      in `common.compare` that both the sheets and the cost table use).
+- [x] One line per **test combination** (placement × video × load × latency condition) with its
+      measured data, plus the two load curves and a block for the cells that cannot be re-measured.
+- [x] **`docs/test_history.md`**: the dataset catalogue, the cell-by-cell comparison with the first
+      session, what the audit corrected in the report, and the backlog of combinations still to run.
+- [x] Tables are **generated** from the current dataset's run folders by `tools/results_sheet.py`
+      (`--check` covers both documents; `--full` writes the per-run evidence on demand), so no
+      number can disagree with the run it quotes.
+- [x] **Only the newest session is in the repository**: the nine superseded datasets keep their
+      published tables and manifests, and their raw runs moved to `logs/reports/archive/<dataset>/`
+      (25.6 MB out of the checkout). `hardware_codec/`, `legacy_fallback/` and `local_floor/` keep
+      their runs because they cannot be re-measured on this build.
+- [x] **Protocol unified to 5 s + 60 s** in every plan (24 plans changed), so the next session
+      needs no edits.
+- [x] Staleness audit: `e2e`, `rtt`, `fps` and `cpu_x` were never stale; `present` (1.4 ms visible vs
+      0.1–0.3 ms hidden) and `cpu_z` were session-dependent. Two archive bugs fixed: a minimised
+      client window, and ×32 cells measured before the load reached the rendering tier (now marked
+      ⚠ and excluded by one rule in `common.compare`).
 
-**Acceptance:** every number in the document traces to an archived run, and
+**Acceptance:** every number in either document traces to an archived run, and
 `python tools/results_sheet.py --check` is green.
 
 ## Progress log
@@ -233,7 +226,7 @@ zero-copy pipeline is recorded as future work. The prediction in the report draf
 | W7 | campaign v2 | **done 2026-12-01**: 20/20 runs valid, **0 retries**, one session. All Cloud **178.65** · Offload A/B **156.80** (−12.2 %) · All Edge **19.70** (−89.0 %) · Client render **9.30 ms** (−94.8 %); `e2e − n·rtt` 16.85 / 14.80 / — / 6.00 ms; spread 3.3 / 3.5 / 21.3 / 36.6 %. Archived: `docs/reports/campaign_v2/` | |
 
 | W8 | resource instrumentation | **done 2026-12-03 (WS5 G)**: per-tier CPU/RSS in the report, table and panel; `CPU core % X/Y/Z` column; the client's cost split into decode/copy/present/render; four stale-cache leaks fixed (a quiet tier used to report the previous run's numbers); `frame_kb` records the *achieved* pixel size. Campaign v3 batch A: **6 cells × 5 repeats, 30/30 valid, 0 retries** — All Cloud **185.80** · Offload **159.40** · All Edge **16.80** · client_render 720p **8.00** · 1080p **13.30** · heavy **13.20 ms**, with `X/Y/Z` core % `85/6/69` · `93/8/68` · `0/90/68` · `0/6/19` · `0/6/41` · `0/11/25`. The aggregate's resource columns are medians of the repeats (they were the first run's until `AGG_METRICS` was fixed). Archived: `docs/reports/campaign_v3/` | |
-| W12 | results document | **done 2026-12-05**: `docs/tests_result.md` — §0 provenance, §1 matrix, §2 patterns, §3 variables (formula/unit/caveat), §4.1–4.7 one sheet per pattern, §5.1–5.9 findings, §6 conclusion, §7 boundaries. Generated regions: `tools/results_sheet.py --check`; who-pays table: `tools/tier_costs.py`. Re-measurement: `docs/reports/recheck_20261205/` (98 runs) — WAN-side cells reproduce, edge-side cells track the Y↔Z hop, `present` 1.4 ms vs the 0.1–0.3 ms hidden-window floor |
+| W12 | results + history | **done 2026-12-05**: `docs/tests_result.md` (one line per test combination, generated) and `docs/test_history.md` (catalogue, session comparison, audit, backlog); only the newest session's runs are in the repo, the rest moved to `logs/reports/archive/`; every plan unified to 5 s + 60 s |
 
 
 ## Risks / open questions

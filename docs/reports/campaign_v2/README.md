@@ -1,5 +1,14 @@
 # Campaign v2 — the official dataset (5 repeats, four patterns)
 
+> **Status: superseded - runs kept locally.** This folder keeps the published tables and the
+> session manifest. The raw run folders (one `.json` / `.csv` / `.png` per report) are **not** in
+> the repository, because `logs/` is git-ignored; they are on the measurement machine at
+> `logs/reports/archive/campaign_v2/runs/`.
+>
+> Every number the report quotes comes from [docs/tests_result.md](../../tests_result.md), which
+> uses one session on one build (`docs/reports/recheck_20261205/`). What this dataset measured,
+> and what changed since, is recorded in [docs/test_history.md](../../test_history.md).
+
 Three physical machines: **Cloud X** on the lab PC (over Tailscale), **Middle Y** on the home PC,
 **End Z** on the laptop (LAN), X↔Y delayed a fixed **100 ms**. Medium workload, **720p60** everywhere,
 5 s warm-up + 60 s window, **5 repeats per pattern, run round-robin**. `--require-valid` enforced.

@@ -8,6 +8,15 @@
   "video_preset": "A1",
   "placement": "offload_ab",
   "input_pattern": "strafe",
-  "x_video": {"size": "1280x720", "fps": 60},
-  "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]
+  "x_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "events": [
+    {
+      "at_s": 0,
+      "kind": "delay",
+      "delay_ms": 100
+    }
+  ]
 }

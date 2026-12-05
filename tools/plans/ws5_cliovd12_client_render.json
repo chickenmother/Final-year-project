@@ -1,1 +1,23 @@
-{"name": "WS5 super stress - client renderer x12 (medium, 720p60, Y at x1)", "warmup_s": 5, "duration_s": 20, "seed": 12345, "workload": "medium", "mode": "auto", "video_preset": "current", "placement": "client_render", "input_pattern": "strafe", "y_video": {"size": "1280x720", "fps": 60}, "client_overdraw": 12, "events": [{"at_s": 0, "kind": "delay", "delay_ms": 100}]}
+{
+  "name": "WS5 super stress - client renderer x12 (medium, 720p60, Y at x1)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "client_render",
+  "input_pattern": "strafe",
+  "y_video": {
+    "size": "1280x720",
+    "fps": 60
+  },
+  "client_overdraw": 12,
+  "events": [
+    {
+      "at_s": 0,
+      "kind": "delay",
+      "delay_ms": 100
+    }
+  ]
+}

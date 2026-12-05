@@ -8,6 +8,9 @@
   "video_preset": "current",
   "placement": "client_render",
   "input_pattern": "strafe",
-  "y_video": {"size": "1920x1080", "fps": 60},
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
   "events": []
 }

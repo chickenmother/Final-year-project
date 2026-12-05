@@ -1,5 +1,14 @@
 # Render load — where local rendering stops being viable, and who breaks first
 
+> **Status: superseded - runs kept locally.** This folder keeps the published tables and the
+> session manifest. The raw run folders (one `.json` / `.csv` / `.png` per report) are **not** in
+> the repository, because `logs/` is git-ignored; they are on the measurement machine at
+> `logs/reports/archive/render_load/runs/`.
+>
+> Every number the report quotes comes from [docs/tests_result.md](../../tests_result.md), which
+> uses one session on one build (`docs/reports/recheck_20261205/`). What this dataset measured,
+> and what changed since, is recorded in [docs/test_history.md](../../test_history.md).
+
 **Question.** Campaign v3 showed `client_render` (the client draws the game, the server ships state) beating
 every codec-based pattern on a 2D sprite workload. That is only half an argument: a codec exists because the
 *client* is the weak end. So — how heavy must the renderer be before local rendering stops holding 60 fps, and
