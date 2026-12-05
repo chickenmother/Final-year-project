@@ -77,7 +77,7 @@ async def main():
     # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
     # scales every frame (the old behaviour, useful to measure a limited client).
     display = {"mode": C.WIN_MODE, "size": tuple(screen.get_size()),
-               "fixed": (C.WIN_W, C.WIN_H)}
+               "fixed": (C.WIN_W, C.WIN_H), "verify": 0}
 
     def apply_display(stream_size):
         """Resize the window for an incoming frame; returns the blit target."""
@@ -105,9 +105,18 @@ async def main():
                   f"{int(stream_size[0])}x{int(stream_size[1])}"
                   f"{', borderless' if oversized else ''})")
             # WS5: the NOFRAME <-> windowed switch can leave the window hidden
-            # (in the taskbar, drawn nowhere) or parked off-screen. Put it back
-            # where it can be seen - once per size change, not every frame.
-            ensure_visible(screen)
+            # (in the taskbar, drawn nowhere) or parked off-screen. Centre it
+            # now, and keep checking the next few frames: Windows re-creates the
+            # window asynchronously, so the wrong position often lands *after*
+            # this call returns.
+            ensure_visible(screen, centre=True)
+            display["verify"] = 5
+        elif display.get("verify"):
+            # Windows re-creates the window asynchronously, so a wrong position
+            # can land *after* the resize call returned. Re-check for a few
+            # frames (five, then stop - this must never run per frame for long).
+            ensure_visible(screen, centre=display["verify"] == 5)
+            display["verify"] -= 1
         return target
 
     font = pygame.font.SysFont("consolas", max(18, int(C.WIN_H / 36)))

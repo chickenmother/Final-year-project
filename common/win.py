@@ -7,14 +7,19 @@ def hires_timer():
         pass
 
 
-def ensure_visible(screen=None):
+def ensure_visible(screen=None, centre=False):
     """Make the current window visible and keep it inside the work area.
 
     WS5: switching between a borderless window (a stream as big as the screen)
-    and a normal one makes SDL/Windows re-create the window, and it can come back
-    hidden - present in the taskbar, drawn nowhere - or parked off-screen at
-    -32000.  Called after every resize (not per frame), this restores it, shows
-    it, and centres it only when it would otherwise be unusable.
+    and a normal one makes SDL/Windows re-create the window *asynchronously*, and
+    it can come back hidden — present in the taskbar, drawn nowhere — or parked
+    off-screen at -32000.  Called after every resize (not per frame), this
+    restores it and puts it back where it can be seen.
+
+    ``centre`` also re-centres a window that is merely in a silly place (the
+    operator's "the window is not at the center" report); without it the window
+    is only moved when it would be unusable, so a window the user positioned
+    themselves is left alone.
 
     Returns True when the window was moved or shown. Never raises: a display
     problem must not kill the client.
@@ -47,15 +52,17 @@ def ensure_visible(screen=None):
             return changed
         area = (work.left, work.top, work.right, work.bottom)
         position = (rect.left, rect.top)
-        if display_policy.is_off_screen(position, size, area):
+        if centre or display_policy.is_off_screen(position, size, area):
             x, y = display_policy.visible_position(size, area)
-            # SWP_NOSIZE | SWP_NOZORDER
-            user32.SetWindowPos(hwnd, 0, int(x), int(y), 0, 0, 0x0001 | 0x0004)
-            changed = True
+            if (x, y) != position:
+                # SWP_NOSIZE | SWP_NOZORDER
+                user32.SetWindowPos(hwnd, 0, int(x), int(y), 0, 0,
+                                    0x0001 | 0x0004)
+                changed = True
         if changed:
             user32.SetForegroundWindow(hwnd)
             print(f"[ensure_visible] window {size[0]}x{size[1]} at "
-                  f"{position} -> shown/repositioned inside {area}")
+                  f"{position} -> shown/positioned inside {area}")
         return changed
     except Exception:
         return False
