@@ -15,7 +15,8 @@ try:
     from common.video import H264Decoder
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
-from common.win import ensure_visible, hires_timer
+from common.win import (dpi_aware, ensure_visible, hires_timer,
+                        window_report)
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
@@ -63,6 +64,7 @@ async def fetch_leaderboard(top=10, timeout=4.0):
 
 
 async def main():
+    dpi_aware()          # WS5: before pygame.init - window sizes must be real pixels
     if os.environ.get("FYP_DEBUG_WS"):
         # FYP_DEBUG_WS=1 shows websockets' own close/ping logging, which is the
         # only way to see *why* a session ended when no message caused it.
@@ -72,22 +74,8 @@ async def main():
     pygame.init()
     screen = pygame.display.set_mode((C.WIN_W, C.WIN_H))
     pygame.display.set_caption("Z - end node (WASD + SPACE)")
-    ensure_visible(screen, centre=True)   # WS5: never start life off-screen or off-centre
-    try:
-        import pygame as _pg
-        _hwnd = _pg.display.get_wm_info().get("window")
-        import ctypes as _ct
-        import ctypes.wintypes as _wt
-        _r, _w = _wt.RECT(), _wt.RECT()
-        _u = _ct.windll.user32
-        if _u.GetWindowRect(_hwnd, _ct.byref(_r)) and \
-                _u.SystemParametersInfoW(0x0030, 0, _ct.byref(_w), 0):
-            print(f"[{time.strftime('%X')}] window: {_r.left},{_r.top} "
-                  f"{_r.right - _r.left}x{_r.bottom - _r.top} "
-                  f"| work area {_w.left},{_w.top}-{_w.right},{_w.bottom} "
-                  f"| visible={bool(_u.IsWindowVisible(_hwnd))}")
-    except Exception:
-        pass
+    ensure_visible(screen, centre=True, insist=True)   # WS5: show it, centre it, raise it
+    print(f"[{time.strftime('%X')}] {window_report()}")
     # WS5: window policy. "auto" follows the stream size (no per-frame scaling),
     # "fit" clamps to the desktop and scales, "fixed" keeps FYP_WIN_SIZE and
     # scales every frame (the old behaviour, useful to measure a limited client).
@@ -184,6 +172,12 @@ async def main():
             if e.type == pygame.KEYDOWN and e.key == pygame.K_SPACE:
                 if not st["test_mode"]:
                     pending_space = True    # a tap between two ticks must not be lost
+            if e.type == pygame.KEYDOWN and e.key == pygame.K_F11:
+                # WS5: manual recall. If the window ever hides itself, this shows
+                # and re-centres it without restarting the client (and prints the
+                # diagnostic so the cause is recorded in the console).
+                ensure_visible(screen, centre=True, insist=True)
+                print(f"[{time.strftime('%X')}] {window_report()}")
         return running
 
     async def input_loop(ws):
