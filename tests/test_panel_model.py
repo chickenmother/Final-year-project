@@ -149,6 +149,36 @@ class PlanEditingTests(unittest.TestCase):
                                      300, 160)
         self.assertFalse(geometry["empty"])
 
+    def test_load_decoder_and_gates_cells(self):
+        """WS5: the panel must show the load, the codec path and the gates.
+
+        Each of these has cost us a run: a stress row is unreadable without its
+        overdraw, a run was believed to be on NVENC while the encoder had fallen
+        back to software, and invalid cells were only discovered at archive time.
+        """
+        state = {"render_overdraw": 32, "client_overdraw": 8,
+                 "z_decoder": "h264_qsv", "y_frame_kb": 4.1,
+                 "rtt": 104.0, "z_connected": True, "stalls": 0,
+                 "z_stats": {"fps": 60.0}}
+        self.assertEqual(pm.load_cell(state), "x32 / x8")
+        self.assertEqual(pm.load_cell({}), "x1 / x1")
+        self.assertEqual(pm.decoder_cell(state), "h264_qsv (hw)")
+        self.assertEqual(pm.decoder_cell({"z_decoder": "h264"}), "h264 (sw)")
+        self.assertEqual(pm.decoder_cell({}), "-")
+        self.assertEqual(pm.gates_cell(state), "ok")
+
+        # ... and each failure mode is named, not just flagged
+        self.assertIn("rtt 0", pm.gates_cell(dict(state, rtt=0.0)))
+        self.assertIn("z_fps", pm.gates_cell(dict(state, z_stats={"fps": 41.0})))
+        self.assertIn("stalls", pm.gates_cell(dict(state, stalls=3)))
+        self.assertIn("no Z", pm.gates_cell(dict(state, z_connected=False)))
+        self.assertEqual(pm.panels_cell({"panels": 1}), "1")
+        self.assertTrue(pm.panels_cell({"panels": 2}).startswith("2"))
+        # the live metrics dict carries them (the panel binds these keys)
+        live = pm.metrics(state)
+        for key in ("load", "decoder", "y_kb", "gates", "panels"):
+            self.assertIn(key, live)
+
     def test_save_graph_writes_a_png(self):
         report = {"id": "live", "samples": [{"t": 0, "e2e": 10},
                                             {"t": 1, "e2e": 20}],

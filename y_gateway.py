@@ -1772,6 +1772,7 @@ async def z_handler(ws):
 
 async def dash_handler(ws):
     panel = False
+    state["panels"] = int(state.get("panels") or 0) + 1   # WS5: warn on a 2nd panel
 
     async def tx():
         while True:
@@ -1915,6 +1916,7 @@ async def dash_handler(ws):
                     print(f"dashboard command failed ({cmd}): {exc}")
     finally:
         t.cancel()
+        state["panels"] = max(0, int(state.get("panels") or 1) - 1)
 
 
 async def x_session():
