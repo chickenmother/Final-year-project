@@ -148,8 +148,8 @@ rate is a finding about the testbed, and §4 prints it with a ✗.
   codec or the resolution that this rig cannot afford (`campaign_v3_b`, 30 fps).
 - **The transient** separates a fallback that reacts from one that filters: a
   pattern that never crosses the disturbed leg should not notice it.
-- **Offload C** prices one pixel crossing per tick — the gap between "state
-  crosses" and "everything crosses".
+- **Offload C** prices a *flow-controlled* crossing — the gap between a pattern
+  that never waits for the far side and one that must, at the same RTT.
 - **Render load** finds the point where drawing locally stops holding 60 fps,
   which is the only honest way to say *when* streaming is worth it.
 - **Client load** asks the same of Z alone, because a weak client cannot move
@@ -179,7 +179,8 @@ Two consequences matter for reading §4. A **pipelined** pattern keeps 60 tick/s
 at any RTT and pays in latency; its cost is `e2e`. A **flow-controlled** pattern
 runs at `1/(round trip)` and pays in tick rate; its cost is `ticks/s` and the
 per-tick `e2e`, and quoting `e2e` alone would flatter a chain that is barely
-running. Both columns are therefore printed on every row.
+running. Both columns are therefore printed on every row — with `—` where a
+pipelined preset does not record a tick rate, because it has none to report.
 
 `client render` is the only pattern with **no codec in the path at all**: Z
 receives the state (`{"t":"state","tick","seq","size","s"}`, ~9 KB) and draws the
