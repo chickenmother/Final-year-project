@@ -964,7 +964,7 @@ behaviour described in §3 — not a change in the build. Every absolute number 
 §5 is therefore quoted from the session whose window state is known, and the load
 sweeps are read for their *relative* results only.
 
-
+## 6. Conclusion
 
 **Placement is the dominant variable, and each step of the ladder removes
 something different.** On a 100 ms link, moving the pipeline off the cloud box
