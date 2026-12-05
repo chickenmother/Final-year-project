@@ -61,6 +61,24 @@ Run-Dataset "campaign_v3" @(
     "ws4_2_wan_100ms_all_edge", "ws4_2_wan_100ms_client_render",
     "ws5_client_render_1080p", "ws5_heavy_client_render") 5 @("--require-valid")
 
+# The rest of the test grid, in priority order (tools/plans/grid_order.txt, written
+# by tools/make_grid_plans.py). Tier 1 fills the 720p60 gaps and the comparable
+# Offload-C row; the tail is every cell under a spike while the renderer is loaded.
+$gridOrder = @()
+if (Test-Path "tools\plans\grid_order.txt") {
+    $gridOrder = Get-Content "tools\plans\grid_order.txt" | Where-Object { $_ }
+}
+if ($gridOrder.Count) {
+    $tier1 = $gridOrder[0..([Math]::Min(10, $gridOrder.Count - 1))]
+    Run-Dataset "grid_tier1" $tier1 3
+    if ($gridOrder.Count -gt 11) {
+        Run-Dataset "grid_rest" $gridOrder[11..($gridOrder.Count - 1)] 3
+    }
+} else {
+    "no tools\plans\grid_order.txt: run tools\make_grid_plans.py first" |
+        Tee-Object -FilePath $log -Append
+}
+
 # 1080p30 declares 30 fps, so the 57 fps client gate does not apply to it.
 Run-Dataset "campaign_v3_b_spikes" @(
     "ws5_spike_all_cloud", "ws5_spike_all_edge",
