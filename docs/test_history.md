@@ -162,6 +162,40 @@ Still open beyond the grid:
 processes have been idle since, so the grid cannot be measured until X is restarted and Y and Z are
 brought up again. Nothing else is outstanding.
 
+## State at the end of 2026-12-06
+
+The session of that evening ran the whole of option B in one go: 132 runs, 45 cells, no
+failed cells and no retries. `campaign_v3` (30 plus the 70 s smoke run), the eleven
+`grid_tier1` combinations (33), the four spike cells (12), Offload C (3), 1080p30 (3),
+`render_load` (24), `client_load` (16) and `stress_matrix` (10).
+
+**Where the data is.** The runs are in `logs/reports/20261206-1*` - **git-ignored**, so they
+live only on this machine until they are archived. Nothing is committed yet.
+
+**What the session changed in the report.**
+
+* `present` reads **0.3 ms** on this build with the client window foreground (the 1.4 ms in the
+  older rows was the pre-1:1-sizing build), so the client-render cells moved by -26 %.
+* `super stress - All Cloud x32` held **60.0 fps / 162 ms** here, against 58.9 / 235 last session
+  and 40.1 / 981 before that: the knife-edge cell now has three observations, which is the
+  boundary claim, not a contradiction.
+* The 1080p60 streaming cells fail as predicted - All Cloud 4.1 fps and 6.8 s of backlog,
+  Offload A/B 4.5 fps with **no latency measured at all** (the client never showed a frame),
+  Offload C 6.5 fps with a state rollback - and each is now labelled instead of giving a number.
+* `client renderer x48` / `x64` read 286-319 ms and 7.6-7.7 s, against 114 ms and 3.2 s last
+  session: those cells are backlog-dominated, so the range is the honest form.
+
+**Two tooling faults were found by comparing, and fixed** (`5ae916d`): a negative tick rate
+(`-60.4/s`, the net advance after a rollback) and `0.0 ms` for latency that was never measured.
+
+**Resume here:**
+
+1. archive `logs/reports/20261206-1*` as the new `docs/reports/session_20261206/`, switch
+   `LATEST` in `tools/results_sheet.py` to it, and let `--write` rebuild both documents;
+2. add the n=8 note for the `All Edge 720p60` cell (the smoke run and the two `client_load`
+   baselines share that plan name);
+3. optionally run grid tiers 2-3 (31 cells, ~1 h 50 min) - the only coverage still missing.
+
 ## Reproduce
 
 ```powershell
