@@ -29,7 +29,15 @@ $fail = @()
 $Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 
 function Free-Panels {
-    # Panels add machine load on Y's host and inflate its CPU (WS5 audit).
+    # Panels add machine load on Y's host and inflate its CPU (WS5 audit). They are
+    # closed by default; a session that WANTS one to watch (the owner asked to see
+    # the panel while it runs) drops logs\keep_panel.flag first, and the cost is then
+    # recorded in machine.y like any other process.
+    if (Test-Path "logs\keep_panel.flag") {
+        "panel kept by request (logs\keep_panel.flag); its cost lands in machine.y" |
+            Tee-Object -FilePath $log -Append
+        return
+    }
     Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
         Where-Object { $_.CommandLine -like "*test_panel*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
