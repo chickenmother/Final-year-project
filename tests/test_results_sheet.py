@@ -98,6 +98,34 @@ class CombinationTests(unittest.TestCase):
         self.assertIn("40.0 ✗", text)
 
 
+class WireTests(unittest.TestCase):
+    def test_x_rendered_patterns_report_the_wan_leg(self):
+        rep = report(placement="all_cloud")
+        rep["environment"]["frame_kb"] = {"x": 6.9, "y": 8.8}
+        mbps = rs.wire_mbps(rep, {"z_fps": 60.0, "ticks": None})
+        self.assertAlmostEqual(mbps, 6.9 * 8.192 * 60, places=1)   # frame_kb.x, not y
+
+    def test_all_edge_reports_the_lan_leg(self):
+        rep = report(placement="all_edge")
+        rep["environment"]["frame_kb"] = {"x": None, "y": 4.1}
+        self.assertAlmostEqual(rs.wire_mbps(rep, {"z_fps": 60.0, "ticks": None}),
+                               4.1 * 8.192 * 60, places=1)
+
+    def test_client_render_reports_state_per_tick(self):
+        rep = report(placement="client_render")
+        rep["environment"]["frame_kb"] = {"x": None, "y": 0.0}
+        rep["environment"]["channels"] = {"state_msgs": 100, "state_bytes": 895800}
+        kbit = rs.wire_mbps(rep, {"z_fps": 60.0, "ticks": None})
+        self.assertAlmostEqual(kbit, 8958 * 8 * 60 / 1e3, places=1)
+
+    def test_a_chain_uses_its_tick_rate_not_its_fps(self):
+        rep = report(placement="custom")
+        rep["environment"]["frame_kb"] = {"x": None, "y": 3.4}
+        rep["environment"]["channels"] = {"state_msgs": 100, "state_bytes": 6700}
+        kbit = rs.wire_mbps(rep, {"z_fps": 16.8, "ticks": 16.0})
+        self.assertAlmostEqual(kbit, 67 * 8 * 16.0 / 1e3, places=3)
+
+
 class CurveTests(unittest.TestCase):
     def test_both_curves_are_printed_in_ascending_level_order(self):
         def run(level, name, placement="all_edge", client=1):

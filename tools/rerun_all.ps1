@@ -11,7 +11,11 @@
 # sessions is what produced the "is this stale?" audit in the first place.
 param(
     [string[]]$Only = @(),
-    [switch]$SkipCampaign
+    [switch]$SkipCampaign,
+    # Cloud X's address, used for the outside-view link probe that lands in
+    # each session manifest (the field was always empty because the flag was
+    # never passed). Empty string disables it.
+    [string]$XHost = '100.110.89.20'
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,6 +43,7 @@ function Run-Dataset([string]$name, [string[]]$plans, [int]$repeat, [string[]]$e
     $args += @("--repeat", "$repeat", "--aggregate")
     $args += @("--out", "logs\reports\$name.md", "--csv", "logs\reports\$name.csv",
                "--png", "logs\reports\$name.png")
+    if ($XHost) { $args += @("--x-host", $XHost) }   # manifest link probe
     $args += $extra
     "=== $name  ($($plans.Count) plans x $repeat)  $(Get-Date -Format HH:mm:ss)" |
         Tee-Object -FilePath $log -Append

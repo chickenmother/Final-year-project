@@ -41,6 +41,7 @@ each one break? Four questions, one table each:
 | `CPU X/Y/Z` | cores of **one process** | Task Manager shows a percentage of the whole machine: divide by 12 / 16 / 8 |
 | `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread |
 | `machine` load | whole-machine CPU busy (%), RAM, and the three busiest processes over the run | % / MB / names | recorded from 2026-12-05: every run of the grid session carries it, the 12 cells measured earlier record each tier's own CPU only. The tiers themselves appear in `top` as `python.exe` |
+| `wire` | kbit/s on the leg the pattern pays for - X->Y for All Cloud and Offload A/B (`frame_kb.x`), Y->Z for All Edge, state down for client render, state up for Offload C | kbit/s | derived from the achieved frame size x the rate, **not** the configured bitrate; a chain's state rate is its tick rate, so its figure is small |
 
 ## 1. Combinations
 
@@ -51,35 +52,35 @@ bitrate and state are unchanged and only raster cost scales.
 <!-- generated: begin combinations -->
 **Condition: 100 ms injected**
 
-| placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |
-|---|---|---|---|---|---|---|---|---|
-| All Cloud | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 183.6 | 257.8 | 60.0 | 0.87 / 0.07 / 0.70 |
-| All Cloud | — | stress (raster ×32) | 100 ms injected | 2 | 234.6 | 612.1 | 58.9 | 1.43 / 0.06 / 0.66 |
-| Offload A/B | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 156.4 | 203.7 | 60.0 | 0.93 / 0.10 / 0.68 |
-| Offload A/B | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 166.1 | 186.8 | 60.0 | 1.35 / 0.08 / 0.68 |
-| All Edge | 1280x720 @ 60 Hz | medium | 100 ms injected | 7 | 22.6 | 26.6 | 60.0 | 0.00 / 0.92 / 0.67 |
-| All Edge | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 4 | 73.0 | 84.7 | 51.7 ✗ | 0.00 / 1.41 / 0.63 |
-| client render | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 10.3 | 12.0 | 60.0 | 0.00 / 0.08 / 0.20 |
-| client render | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 6 | 15.8 | 18.1 | 60.0 | 0.00 / 0.06 / 0.74 |
+| placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) |
+|---|---|---|---|---|---|---|---|---|---|
+| All Cloud | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 183.6 | 257.8 | 60.0 | 3391 | 0.87 / 0.07 / 0.70 |
+| All Cloud | — | stress (raster ×32) | 100 ms injected | 2 | 234.6 | 612.1 | 58.9 | 3282 | 1.43 / 0.06 / 0.66 |
+| Offload A/B | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 156.4 | 203.7 | 60.0 | 3391 | 0.93 / 0.10 / 0.68 |
+| Offload A/B | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 166.1 | 186.8 | 60.0 | 3318 | 1.35 / 0.08 / 0.68 |
+| All Edge | 1280x720 @ 60 Hz | medium | 100 ms injected | 7 | 22.6 | 26.6 | 60.0 | 2015 | 0.00 / 0.92 / 0.67 |
+| All Edge | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 4 | 73.0 | 84.7 | 51.7 ✗ | 1712 | 0.00 / 1.41 / 0.63 |
+| client render | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 10.3 | 12.0 | 60.0 | 4300 | 0.00 / 0.08 / 0.20 |
+| client render | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 6 | 15.8 | 18.1 | 60.0 | 4300 | 0.00 / 0.06 / 0.74 |
 
 **Condition: none (real link)**
 
-| placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |
-|---|---|---|---|---|---|---|---|---|
-| Offload C | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 58.5 | 112.4 | 16.8 | 0.01 / 0.32 / 0.30 |
-| Offload C | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 2 | 71.1 | 131.8 | 15.9 | 0.01 / 0.45 / 0.28 |
-| All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 41.9 | 47.8 | 30.0 ✗ | 0.00 / 1.10 / 0.71 |
-| client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 10.7 | 12.4 | 60.0 | 0.00 / 0.14 / 0.24 |
-| client render | 1920x1080 @ 60 Hz | medium | none (real link) | 5 | 14.5 | 16.0 | 60.0 | 0.00 / 0.07 / 0.44 |
+| placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) |
+|---|---|---|---|---|---|---|---|---|---|
+| Offload C | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 58.5 | 112.4 | 16.8 | 9 | 0.01 / 0.32 / 0.30 |
+| Offload C | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 2 | 71.1 | 131.8 | 15.9 | 8 | 0.01 / 0.45 / 0.28 |
+| All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 41.9 | 47.8 | 30.0 ✗ | 1991 | 0.00 / 1.10 / 0.71 |
+| client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 10.7 | 12.4 | 60.0 | 10471 | 0.00 / 0.14 / 0.24 |
+| client render | 1920x1080 @ 60 Hz | medium | none (real link) | 5 | 14.5 | 16.0 | 60.0 | 4300 | 0.00 / 0.07 / 0.44 |
 
 **Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**
 
-| placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |
-|---|---|---|---|---|---|---|---|---|
-| All Cloud | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 81.0 | 194.2 | 60.0 | 0.89 / 0.08 / 0.70 |
-| All Edge | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 22.6 | 25.9 | 60.0 | 0.00 / 1.02 / 0.68 |
-| client render | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 9.0 | 10.4 | 60.0 | 0.00 / 0.08 / 0.18 |
-| legacy auto | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 20.5 | 81.3 | 60.0 | 0.56 / 0.43 / 0.67 |
+| placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) |
+|---|---|---|---|---|---|---|---|---|---|
+| All Cloud | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 81.0 | 194.2 | 60.0 | 3429 | 0.89 / 0.08 / 0.70 |
+| All Edge | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 22.6 | 25.9 | 60.0 | 2015 | 0.00 / 1.02 / 0.68 |
+| client render | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 9.0 | 10.4 | 60.0 | 4300 | 0.00 / 0.08 / 0.18 |
+| legacy auto | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 20.5 | 81.3 | 60.0 | 2 | 0.56 / 0.43 / 0.67 |
 
 <!-- generated: end combinations -->
 

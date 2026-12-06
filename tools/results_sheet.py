@@ -159,6 +159,40 @@ def combinations(runs):
     return cells
 
 
+def wire_mbps(report, row):
+    """kbit/s on the link the pattern actually pays for - derived, not configured.
+
+    Which leg that is depends on the placement, so the figure is only comparable
+    between rows that cross the same link:
+
+    * All Cloud / Offload A/B - the **WAN**, ``frame_kb.x``, the stream X produces;
+    * All Edge - the **LAN to the viewer**, ``frame_kb.y``;
+    * client render - **state down** to Z, ~9 KB per tick;
+    * Offload C - **state up** to Y, a few tens of bytes per tick (the render moved,
+      so nothing large crosses).
+  
+    Bytes are what arrived, not what the plan asked for: the video preset is a
+    cap, and the encoder may sit well under it.
+    """
+    env = report.get("environment") or {}
+    placement = placement_of(report)
+    fps = row.get("z_fps") or 0.0
+    frames = env.get("frame_kb") or {}
+    if placement in ("All Cloud", "Offload A/B") and frames.get("x"):
+        return frames["x"] * 8.192 * fps
+    if placement == "All Edge" and frames.get("y"):
+        return frames["y"] * 8.192 * fps
+    channels = env.get("channels") or {}
+    messages = channels.get("state_msgs") or 0
+    if messages:
+        per_message = channels.get("state_bytes", 0) / messages
+        rate = row.get("ticks") or fps      # a chain's state rate is its tick rate
+        return per_message * 8 * rate / 1e3
+    if frames.get("y"):
+        return frames["y"] * 8192 * fps / 1e6
+    return None
+
+
 def combination_lines(runs):
     """Table 1: the combination grid, grouped by latency condition."""
     cells = combinations(runs)
@@ -169,8 +203,8 @@ def combination_lines(runs):
             continue
         lines += [f"**Condition: {condition}**", "",
                   "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
-                  "| p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |",
-                  "|---|---|---|---|---|---|---|---|---|"]
+                  "| p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
         for key in sorted(block, key=lambda k: (ORDER.index(k[0]) if k[0] in ORDER else 99,
                                                 k[1], k[2])):
             placement, video, workload, cond = key
@@ -184,15 +218,17 @@ def combination_lines(runs):
                 f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
                 f"| {dash(median([r['e2e'] for r in rows]))} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
-                f"| {dash(z_fps)}{bad} | {cpu} |")
+                f"| {dash(z_fps)}{bad} "
+                f"| {dash(median([wire_mbps(e['report'], r) for e, r in zip(entries, rows)]), 0)} "
+                f"| {cpu} |")
         lines.append("")
     # spikes last: they are a different question (transient response, not latency)
     block = {k: v for k, v in cells.items() if k[3].startswith("300 ms spike")}
     if block:
         lines += ["**Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**", "",
                   "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
-                  "| p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |",
-                  "|---|---|---|---|---|---|---|---|---|"]
+                  "| p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) |",
+                  "|---|---|---|---|---|---|---|---|---|---|"]
         for key in sorted(block, key=lambda k: ORDER.index(k[0]) if k[0] in ORDER else 99):
             placement, video, workload, cond = key
             rows = [e["row"] for e in block[key]]
@@ -203,7 +239,9 @@ def combination_lines(runs):
                 f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
                 f"| {dash(median([r['e2e'] for r in rows]))} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
-                f"| {dash(median([r['z_fps'] for r in rows]))}{bad} | {cpu} |")
+                f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
+                f"| {dash(median([wire_mbps(e['report'], e['row']) for e in block[key]]), 0)} "
+                f"| {cpu} |")
         lines.append("")
     return lines
 
