@@ -20,6 +20,7 @@ from common.win import (dpi_aware, ensure_visible, hires_timer, keep_on_top,
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
 from common.machine import MachineSampler     # WS6: what else shared the machine
+from common.build import commit as build_commit   # WS6: which commit this process is
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
@@ -160,6 +161,7 @@ async def main():
     machine_sampler = MachineSampler()           # WS6: the box itself
     res_at = [0.0, {"cpu": 0.0, "rss": None}]   # [last sample time, last values]
     st["cpus"] = resources.sample().get("cpus")  # WS5 G: sent once per session
+    st["build"] = build_commit()                 # WS6: a stale pull is visible here
     st["decoder_changed"] = True                 # so the first message carries it
 
     def resource_sample():
@@ -269,6 +271,7 @@ async def main():
             if st.pop("decoder_changed", False):  # report the codec once, not 120x/s
                 msg["decoder"] = st.get("decoder")
                 msg["cpus"] = st.get("cpus")      # WS5 G: logical CPUs, once
+                msg["build"] = st.get("build")    # WS6: the commit Z runs, once
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
                 msg["pts"] = time.monotonic()
             await ws.send(json.dumps(msg))

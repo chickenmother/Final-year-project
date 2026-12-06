@@ -27,6 +27,7 @@ from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
                              stream_every as _stream_every)
 from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
 from common.machine import MachineSampler     # WS6: what else shared the machine
+from common.build import commit as build_commit   # WS6: which commit this process is
 from common.win import hires_timer
 hires_timer()
 Y_RESOURCES = ResourceSampler()
@@ -1563,6 +1564,11 @@ class TestRunner:
                            "bad_count": C.BAD_COUNT,
                            "recover_s": C.RECOVER_S},
             "y_version": sys.version.split()[0],
+            # WS6: the commit each tier was STARTED from. A pull without a restart
+            # leaves a stale process, and that is invisible in every other field.
+            "builds": {"y": build_commit(),
+                       "x": (state.get("x_stats") or {}).get("build"),
+                       "z": state.get("z_build")},
             "video_preset": self.plan.video_preset,
             "video_runtime": ("applied (WS2.3)" if self.video_applied
                               else "current (fixed)"),
@@ -1745,6 +1751,8 @@ async def z_handler(ws):
                 state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
             if m.get("cpus"):
                 state["z_cpus"] = m["cpus"]           # WS5 G: Z's logical CPUs
+            if m.get("build"):
+                state["z_build"] = m["build"]      # WS6: which commit Z started from
             if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
                                     "decode": float(m.get("decode", 0.0)),

@@ -13,6 +13,7 @@ from common.placement import (
 )
 from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
 from common.machine import MachineSampler     # WS6: what else shared the machine
+from common.build import commit as build_commit   # WS6: which commit this process is
 from common.pipeline import Chain, ChannelStats
 from common.win import hires_timer
 from common.testplan import stream_every as _stream_every
@@ -20,6 +21,7 @@ from common.xstats import FrameStats
 hires_timer()
 X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
 X_MACHINE = MachineSampler()              # WS6: the box itself, sampled with it
+X_BUILD = build_commit()                  # WS6: advertised in every stats message
 quiet_handshake_errors()
 from game.simulation import Game
 try:
@@ -175,6 +177,7 @@ async def handler(ws):
                 if chain is not None:
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
                 payload["machine"] = X_MACHINE.summary()   # WS6
+                payload["build"] = X_BUILD                  # WS6: stale-check
                 await send(json.dumps(payload))
             elif chain is not None:
                 # A chain whose E lives on Y never streams from here, so the

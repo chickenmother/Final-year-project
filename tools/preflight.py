@@ -15,6 +15,7 @@ cell, so a clean run counts as its first repeat rather than being wasted.
 """
 import argparse
 import json
+import re
 import pathlib
 import subprocess
 import sys
@@ -43,6 +44,16 @@ def inspect(report_dir, report_id, plan_stem=None):
     env = report.get("environment") or {}
     row = rs.run_row(report)
     ok = True
+
+    # 0. every tier must run the same commit - a pull without a restart leaves a
+    # stale process that is otherwise invisible (it shows up as a missing field
+    # three checks later, after a session's worth of runs)
+    builds = env.get("builds") or {}
+    have = {tier: builds.get(tier) for tier in ("y", "x", "z")}
+    same = len({b for b in have.values() if b}) == 1 and all(have.values())
+    ok &= check(same, "build identity",
+                " / ".join(f"{tier}={have[tier] or 'missing'}" for tier in ("y", "x", "z"))
+                + ("" if same else " - pull and restart the differing tier(s)"))
 
     # 1. the machine block - the whole reason this gate exists
     machine = env.get("machine") or {}
@@ -111,15 +122,12 @@ def run_smoke(plan_stem, y_uri):
         sys.stderr.write(proc.stderr[-2000:])
         print(f"  -> smoke run failed (exit {proc.returncode})")
         return None
-    report_id = None
-    for line in proc.stdout.splitlines():
-        if "report" in line and "logs" in line:
-            report_id = line.strip().split("\\")[-1].split("/")[-1]
-    if not report_id:
+    # tools/test_cli.py ends with:  report 20261206-163739 2026-12-06 16:37:39 ...
+    found = re.search(r"report\s+(\d{8}-\d{6})", proc.stdout)
+    if not found:
         print("  -> could not find the report id in the run output")
         return None
-    report_id = report_id.replace(".json", "").replace(".csv", "")
-    return ROOT / "logs" / "reports", report_id, plan_stem
+    return ROOT / "logs" / "reports", found.group(1), plan_stem
 
 
 def main(argv=None):
