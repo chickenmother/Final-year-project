@@ -12,12 +12,14 @@ from common.placement import (
     validate as validate_placement,
 )
 from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
+from common.machine import MachineSampler     # WS6: what else shared the machine
 from common.pipeline import Chain, ChannelStats
 from common.win import hires_timer
 from common.testplan import stream_every as _stream_every
 from common.xstats import FrameStats
 hires_timer()
 X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
+X_MACHINE = MachineSampler()              # WS6: the box itself, sampled with it
 quiet_handshake_errors()
 from game.simulation import Game
 try:
@@ -164,6 +166,7 @@ async def handler(ws):
                 # frames - an idle X (All Edge) must show its own idle cost, not
                 # the previous run's stale value. Encoder fields only when there
                 # is something to say.
+                X_MACHINE.sample()          # WS6: machine-wide, same 1 Hz cadence
                 payload = {"t": "x_stats", **X_RESOURCES.sample()}
                 if stats.mature():
                     payload.update(stats.snapshot())
@@ -171,12 +174,15 @@ async def handler(ws):
                     payload["fps"] = 0.0
                 if chain is not None:
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
+                payload["machine"] = X_MACHINE.summary()   # WS6
                 await send(json.dumps(payload))
             elif chain is not None:
                 # A chain whose E lives on Y never streams from here, so the
                 # encoder stats are idle; the crossing counters still matter.
+                X_MACHINE.sample()          # WS6
                 await send(json.dumps({"t": "x_stats",
                                        "chain": chain_stats.snapshot(),
+                                       "machine": X_MACHINE.summary(),
                                        **X_RESOURCES.sample()}))
 
     async def run_chain(stage, keys, seq, snapshot):
@@ -358,6 +364,7 @@ async def handler(ws):
                 # WS5 G: Y re-bases every tier at test start, so the CPU
                 # averages and peaks describe the run, not the process lifetime.
                 X_RESOURCES.reset()
+                X_MACHINE.reset()          # WS6: per-run machine load
                 continue
             if t == "render":
                 # WS5 H: the plan's render load. Y and Z already honour it; X

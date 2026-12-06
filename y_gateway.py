@@ -26,9 +26,11 @@ from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
                              parse_size as _parse_size,
                              stream_every as _stream_every)
 from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
+from common.machine import MachineSampler     # WS6: what else shared the machine
 from common.win import hires_timer
 hires_timer()
 Y_RESOURCES = ResourceSampler()
+Y_MACHINE = MachineSampler()   # whole-machine load + the busiest programs
 quiet_handshake_errors()
 from game.simulation import Game
 from game.settings import SAFE_TEST_CONFIG      # WS3.4.1 overlay, shared with the bench
@@ -1196,6 +1198,7 @@ class TestRunner:
         # lifetime (a long-lived Y diluted a 60 s run to 0.6 %), so every tier
         # re-bases its sampler here, before the start is sent.
         Y_RESOURCES.reset()
+        Y_MACHINE.reset()        # WS6: the machine's own load, per run
         state["cpu_y"] = 0.0
         # WS5 G: clear the per-run caches. A tier that reports nothing during a
         # run (X in All Edge stops stepping *and* streaming) used to leave the
@@ -1423,6 +1426,7 @@ class TestRunner:
         x_stats = state.get("x_stats") or {}
         game_state = state.get("game") or {}
         y_res = Y_RESOURCES.sample()             # WS5 G: Y's own cost, 5 Hz
+        Y_MACHINE.sample()                       # WS6: machine-wide, same cadence
         # WS5 G: when D lives on the client there is no codec in the path, so a
         # decode/copy figure would be a leftover from some earlier video frame.
         # Record nothing instead of a number the run never paid.
@@ -1567,6 +1571,11 @@ class TestRunner:
             "video_applied_y": self.video_applied_y,
             "z_display": state.get("z_display") or {},
             "resources": self.resource_summary(),
+            # WS6: what the machine itself was doing, so a reader can judge
+            # whether another program could explain an odd number.
+            "machine": {"y": Y_MACHINE.summary(),
+                        "x": (state.get("x_stats") or {}).get("machine"),
+                        "z": (state.get("z_stats") or {}).get("machine")},
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1746,7 +1755,9 @@ async def z_handler(ws):
                                     "present": m.get("present"),
                                     "copy": m.get("copy"),
                                     "cpu": m.get("cpu"),
-                                    "rss": m.get("rss")}
+                                    "rss": m.get("rss"),
+                                    # WS6: the machine itself (sent ~1 Hz)
+                                    "machine": m.get("machine")}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback

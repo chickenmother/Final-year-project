@@ -40,6 +40,7 @@ each one break? Four questions, one table each:
 | `Z fps` | frames/s | a client at 60.0 fps can still be seconds behind — read it with `e2e` |
 | `CPU X/Y/Z` | cores of **one process** | Task Manager shows a percentage of the whole machine: divide by 12 / 16 / 8 |
 | `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread |
+| `machine` load | whole-machine CPU busy (%), RAM, and the three busiest processes over the run | % / MB / names | recorded from 2026-12-05: every run of the grid session carries it, the 12 cells measured earlier record each tier's own CPU only. The tiers themselves appear in `top` as `python.exe` |
 
 ## 1. Combinations
 
@@ -212,6 +213,7 @@ the authoritative state, and a backpressure rule this implementation does not ye
 - **One game, one seed**, 2D sprites: the boundary in §4.3 is a boundary of this renderer.
 - **CPU codecs only.** The one attempt to leave that path (§4.8) made things worse.
 - **60 Hz ceiling.** A cell at 60.0 fps has unknown headroom; only the stage costs say how much.
+- **What else ran on the machines** is recorded only from 2026-12-05 (`environment.machine`: busy %, RAM and the busiest three processes per tier). The earlier cells cannot be backfilled, and one of them - All Cloud at x32, 40.1 fps against 58.9 with identical stage costs - is exactly the case that field explains.
 - **Small n.** 2–7 runs per combination; a difference smaller than the recorded range is not
   claimed as an ordering.
 

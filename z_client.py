@@ -19,6 +19,7 @@ from common.win import (dpi_aware, ensure_visible, hires_timer, keep_on_top,
                         window_report)
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
+from common.machine import MachineSampler     # WS6: what else shared the machine
 from common.inputs import pattern_keys   # deterministic test input (WS4.3)
 hires_timer()
 
@@ -156,6 +157,7 @@ async def main():
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
     resources = ResourceSampler()
+    machine_sampler = MachineSampler()           # WS6: the box itself
     res_at = [0.0, {"cpu": 0.0, "rss": None}]   # [last sample time, last values]
     st["cpus"] = resources.sample().get("cpus")  # WS5 G: sent once per session
     st["decoder_changed"] = True                 # so the first message carries it
@@ -167,7 +169,8 @@ async def main():
             view = resources.sample()
             res_at[0] = now
             res_at[1] = {"cpu": view.get("cpu_avg") or 0.0,
-                         "rss": view.get("rss_mb")}
+                         "rss": view.get("rss_mb"),
+                         "machine": machine_sampler.summary()}
         return res_at[1]
 
     def pump_events():
@@ -258,6 +261,9 @@ async def main():
                    "rss": res["rss"],
                    "display": {"mode": display["mode"],
                                "size": list(display["size"] or display["fixed"])}}
+            if seq % 60 == 0:                    # WS6: machine load at ~1 Hz - it
+                msg["machine"] = res.get("machine")   # would otherwise inflate
+                                                     # the state-channel byte count
             if st.pop("want_idr", False):        # the decoder lost its reference
                 msg["want_idr"] = True
             if st.pop("decoder_changed", False):  # report the codec once, not 120x/s
@@ -390,6 +396,7 @@ async def main():
                 elif kind == "reset_resources":
                     # WS5 G: averages must cover the run, not the process life
                     resources.reset()
+                    machine_sampler.reset()   # WS6
                     res_at[0] = 0.0
                 elif kind == "render":
                     # WS5 render load: N x the raster work per frame, same pixels.

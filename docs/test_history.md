@@ -108,6 +108,8 @@ found four things that had been read as measurement when they were not:
    before one session's window opened, and never switched in the other. It is now quoted as a policy
    with the state it spent the window in, not as a placement.
 
+5. **Machine-wide load was never recorded.** Every report says what each tier's own process used; none says what else shared the box. That is why the one case where an outside program appears to have mattered - All Cloud at x32, 40.1 fps in one session against 58.9 in the next, with identical stage costs (X render 9.0 ms, encode 15.0 ms) - could not be confirmed or attributed. `common/machine.py` now samples the whole machine per run (CPU busy, RAM, and the three busiest processes by CPU) and all three tiers report it as `environment.machine`; the earlier runs cannot be backfilled, so the grid session re-measures those cells with the field present. The sampler already names what it finds: on the measurement host during this work it was `Code.exe` at 1.29 cores and `chrome.exe` at 0.89 on a machine 19.5 % busy.
+
 Also fixed along the way: a **minimised client window** (a 17×40 icon rectangle) was being centred
 by `ensure_visible` instead of restored, which is why one session's `present` was wrong.
 
