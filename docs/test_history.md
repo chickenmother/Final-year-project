@@ -93,11 +93,16 @@ comparable only with each other):
 Before this document was written the numbers came from several sessions, and an audit of the fields
 found four things that had been read as measurement when they were not:
 
-1. **`present` was session-dependent, not stale.** It reads 1.4 ms with the client window visible
-   and 0.1–0.3 ms when the window sits behind the console (a hidden window's flip returns
-   immediately). The load sweeps had been measured with the window hidden, which is why they looked
-   inconsistent with the campaign. The recheck was measured with the window visible; the
-   hardware-codec session keeps its 0.1–0.3 ms floor and says so.
+1. **`present` did not mean what it was first thought to mean - twice.** The first reading was
+   that the client pays 1.4 ms with its window visible and 0.1-0.3 ms when it sits behind the
+   console, which made the load sweeps look inconsistent with the campaign. A controlled run on
+   2026-12-06 settled it: with the window **foreground** (`z_foreground: true`) the current build
+   reads **0.3 ms**. The 1.4 ms belonged to the build before the client started sizing its window
+   1:1 (DPI-aware, `SW_RESTORE`, client area measured instead of the frame). So the number moved
+   with the *build*, not only with the window state; both effects exist, and neither can be read
+   without knowing which build produced the row. `environment.builds` and `environment.z_foreground`
+   now travel with it, and the pre-flight gate records `present` as a note rather than failing.
+
 2. **Two ×32 cells had been measured before the load reached the tier that renders** — the plan
    asked for 32 raster passes and the tier drew once. One rule now excludes such rows from every
    average (`common.compare.load_applied`), and they print `⚠` instead of quietly lowering a median.

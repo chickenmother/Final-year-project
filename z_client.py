@@ -170,6 +170,8 @@ async def main():
         if now - res_at[0] >= 0.25:
             view = resources.sample()
             res_at[0] = now
+            machine_sampler.sample()                 # WS6: tick it, or summary()
+                                                     # reports samples=0 and no busy %
             res_at[1] = {"cpu": view.get("cpu_avg") or 0.0,
                          "rss": view.get("rss_mb"),
                          "machine": machine_sampler.summary()}
