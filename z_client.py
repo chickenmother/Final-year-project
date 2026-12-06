@@ -175,6 +175,22 @@ async def main():
                          "machine": machine_sampler.summary()}
         return res_at[1]
 
+    _hwnd = [None]
+
+    def is_foreground():
+        """True when Z has keyboard focus - present is ~1.4 ms then, ~0.3 without.
+
+        Cheap: one GetForegroundWindow call, at ~1 Hz.
+        """
+        try:
+            import ctypes
+            if _hwnd[0] is None:
+                _hwnd[0] = pygame.display.get_wm_info().get("window") or 0
+            return bool(_hwnd[0]) and bool(
+                ctypes.windll.user32.GetForegroundWindow() == _hwnd[0])
+        except Exception:
+            return None
+
     def pump_events():
         """Returns False once the window was closed."""
         nonlocal pending_space, running
@@ -263,6 +279,8 @@ async def main():
                    "rss": res["rss"],
                    "display": {"mode": display["mode"],
                                "size": list(display["size"] or display["fixed"])}}
+            if seq % 60 == 0:                    # WS6: at ~1 Hz, with the machine
+                msg["focus"] = is_foreground()  # block: focus explains present
             if seq % 60 == 0:                    # WS6: machine load at ~1 Hz - it
                 msg["machine"] = res.get("machine")   # would otherwise inflate
                                                      # the state-channel byte count

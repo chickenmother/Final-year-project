@@ -1576,6 +1576,9 @@ class TestRunner:
             "video_requested": self.video_requested,
             "video_applied_y": self.video_applied_y,
             "z_display": state.get("z_display") or {},
+            # WS6: a foreground client pays ~1.4 ms in present; a background one
+            # ~0.3, so the flag travels with the number.
+            "z_foreground": state.get("z_focus"),
             "resources": self.resource_summary(),
             # WS6: what the machine itself was doing, so a reader can judge
             # whether another program could explain an odd number.
@@ -1751,6 +1754,8 @@ async def z_handler(ws):
                 state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
             if m.get("cpus"):
                 state["z_cpus"] = m["cpus"]           # WS5 G: Z's logical CPUs
+            if "focus" in m:
+                state["z_focus"] = bool(m["focus"])   # WS6: is its window foreground?
             if m.get("build"):
                 state["z_build"] = m["build"]      # WS6: which commit Z started from
             if "fps" in m or "decode" in m or "render" in m:
@@ -1764,8 +1769,11 @@ async def z_handler(ws):
                                     "copy": m.get("copy"),
                                     "cpu": m.get("cpu"),
                                     "rss": m.get("rss"),
-                                    # WS6: the machine itself (sent ~1 Hz)
-                                    "machine": m.get("machine")}
+                                    # WS6: the machine itself (sent ~1 Hz, so a
+                                    # message without it must NOT erase it)
+                                    "machine": (m.get("machine")
+                                                or (state.get("z_stats") or {})
+                                                .get("machine"))}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback

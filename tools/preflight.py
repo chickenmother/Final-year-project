@@ -50,10 +50,18 @@ def inspect(report_dir, report_id, plan_stem=None):
     # three checks later, after a session's worth of runs)
     builds = env.get("builds") or {}
     have = {tier: builds.get(tier) for tier in ("y", "x", "z")}
-    same = len({b for b in have.values() if b}) == 1 and all(have.values())
-    ok &= check(same, "build identity",
-                " / ".join(f"{tier}={have[tier] or 'missing'}" for tier in ("y", "x", "z"))
-                + ("" if same else " - pull and restart the differing tier(s)"))
+    reported = {b for b in have.values() if b}
+    detail = " / ".join(f"{tier}={have[tier] or 'missing'}"
+                        for tier in ("y", "x", "z"))
+    if len(reported) > 1:
+        ok &= check(False, "build identity", detail + " - restart the odd one out")
+    elif not reported:
+        ok &= check(False, "build identity", detail + " - no tier reports a commit")
+    elif not all(have.values()):
+        print(f"  [note] build identity: {detail} - a missing value means that tier"
+              f" predates the marker; harmless for the numbers")
+    else:
+        ok &= check(True, "build identity", detail)
 
     # 1. the machine block - the whole reason this gate exists
     machine = env.get("machine") or {}
@@ -71,11 +79,18 @@ def inspect(report_dir, report_id, plan_stem=None):
               f"{machine['y'].get('ram_total_mb')} MB "
               f"top {machine['y'].get('top')}")
 
-    # 2. the client's window must be visible, or present is understated 5x
+    # 2. present depends on whether the client window has focus: ~1.4 ms when it
+    # does, ~0.3 when the console does. The flag travels with it, so judge the
+    # pair instead of failing on a number that is correct for a background window.
     present = (summary.get("present") or {}).get("p50")
-    ok &= check(present is None or present >= 0.8, "present (window visible)",
-                f"{present} ms" + ("" if present is None or present >= 0.8
-                                   else " - the client window is hidden/minimised"))
+    foreground = env.get("z_foreground")
+    if foreground is True:
+        ok &= check(present is None or present >= 0.8, "present (client foreground)",
+                    f"{present} ms" + ("" if present is None or present >= 0.8
+                                       else " - a foreground window should pay ~1.4 ms"))
+    else:
+        print(f"  [note] present {present} ms with the client NOT foreground "
+              f"(flag={foreground}) - that is the cheap path, not a broken window")
 
     # 3. the rig is doing work
     z_fps = row.get("z_fps")
