@@ -14,6 +14,8 @@ import io
 import json
 from pathlib import Path
 
+from common import pipeline as P   # tick rate: forward steps only (see tick_stats)
+
 PLACEMENT_ORDER = {"legacy": 0, "all_cloud": 1, "offload_ab": 2, "all_edge": 3,
                    "local": 4}
 CHAIN_STAGES = ("A", "B", "C", "D", "E")
@@ -92,7 +94,9 @@ def summarise(report):
         "mode_final": env.get("mode_final"),
         "duration_s": report.get("duration_s"),
         "samples": len(report.get("samples") or []),
-        "e2e_p50": metric(e2e_key),
+        # A run whose client never presented a frame has hundreds of samples and
+        # no latency in any of them. 0.0 ms would be a lie, so it is absent.
+        "e2e_p50": (metric(e2e_key) or None),
         "e2e_p90": metric(e2e_key, "p90"),
         "e2e_p99": metric(e2e_key, "p99"),
         "e2e_source": "raw" if has_raw else "ema",
@@ -130,7 +134,11 @@ def summarise(report):
         # counters live in environment (they are per run, not per sample).
         "chain": chain_label(plan.get("placement_tasks")),
         "render_tier": env.get("render_tier"),
-        "ticks_per_s": env.get("ticks_per_s"),
+        # Reports written before the forward-only fix can hold a negative rate
+        # (a rollback made the net advance negative). Tick rates are >= 0, so
+        # recompute from the samples rather than quote a number like -60.4.
+        "ticks_per_s": (env.get("ticks_per_s") if (env.get("ticks_per_s") or 0) >= 0
+                         else P.tick_stats(report.get("samples"))[0]),
         "tick_backwards": env.get("tick_backwards"),
         "chain_timeouts": env.get("chain_timeouts"),
         "crossings": env.get("crossings"),
@@ -274,6 +282,10 @@ def validity(row, min_z_fps=MIN_Z_FPS):
     problems = []
     if not row.get("samples"):
         problems.append("no samples")
+    elif row.get("e2e_source") == "raw" and row.get("e2e_p50") is None:
+        # the report carries raw latency and has none: the client never showed
+        # a new frame (1080p60 streaming, where X encodes at 20 ms/frame)
+        problems.append("e2e not measured")
     # The local floor has no network by definition, so rtt 0 is expected there.
     # Rows whose chain never crosses the WAN (edge-only, WAN-free) are equally
     # legitimately rtt-free: the gate is there to prove the link was exercised.

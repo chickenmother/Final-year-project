@@ -302,7 +302,13 @@ def tick_stats(samples):
     backwards = sum(1 for first, second in zip(points, points[1:])
                     if second[1] < first[1])
     span = points[-1][0] - points[0][0]
-    advance = points[-1][1] - points[0][1]
+    # Count the ticks that actually completed, not the net advance. A chain that
+    # rolls its state back (an older snapshot was still in flight) moves the tick
+    # number down, so the net difference produced a NEGATIVE rate - one Offload-C
+    # 1080p60 cell reported -60.4 tick/s, which measures nothing. Forward steps
+    # only; the rollbacks stay counted, and reported, separately.
+    advance = sum(second[1] - first[1] for first, second in zip(points, points[1:])
+                  if second[1] > first[1])
     rate = round(advance / span, 2) if span > 0 else None
     return rate, backwards
 
