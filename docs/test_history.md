@@ -130,6 +130,15 @@ run, not a design exercise.
 `tools/plans/grid_order.txt` lists those 42 in priority order. `tools/rerun_all.ps1` runs the first
 eleven as `grid_tier1` and the remainder as `grid_rest`.
 
+**What happens to the rows already quoted.** They are *replaced*, not patched. All 34 plans behind
+them are already in `rerun_all.ps1` (the four campaign presets, the two client-render variants,
+Offload C, 1080p30, the four spikes and both load sweeps), so a full run re-measures those cells at
+5 s + 60 s **with** `environment.machine` present; the archive is then rebuilt from that session and
+every row in `docs/tests_result.md` carries the machine's own load. The numbers in this file stay as
+the *first session* - that is the reproducibility comparison, and it is why they were kept.
+Nothing is backfilled: a run's machine load cannot be reconstructed after the fact, which is the
+whole reason the sampler exists.
+
 | tier | cells | what it adds | runs × 3 | time |
 |---|---|---|---|---|
 | **1** | 11 | 720p60 heavy × four streaming patterns · Offload C with the 100 ms baseline (finally comparable on latency) · 720p60 spike × Offload A/B and Offload C · 1080p60 medium × four streaming patterns | 33 | ~40 min |
