@@ -15,7 +15,11 @@ What it measures, per tick:
 
 Run it on the machine you want a floor for (normally End Z's laptop):
 
-    python tools/local_bench.py --window --workload medium --duration 20
+    python tools/local_bench.py --workload medium --duration 20
+
+Windowed is the default (there is no ``--window`` flag); ``--headless`` is
+for CI only. The whole baseline matrix is driven by
+``tools/local_floor_matrix.py``, which runs these configurations in order.
 
 ``--headless`` uses SDL's dummy driver (no window) for CI; those numbers are a
 lower bound on display cost, so quote windowed runs.
