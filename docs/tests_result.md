@@ -87,15 +87,15 @@ cells further down.
 |---|---|---|---|---|---|---|---|---|
 | CHICKEN_MOTHER | 1280x720 @ 60 Hz | medium | 2 | 0.9 | 1.2 | 59.0 | — | — | measured |
 | MATSLABSUNGKY | 1280x720 @ 60 Hz | medium | 1 | 0.8 | 1.0 | 58.7 | — | — | measured |
-| PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.4 | 1.9 | 58.5 | 0.9 | — | measured |
-| PC23-148D | 1280x720 @ 60 Hz | heavy | 3 | 2.3 | 3.6 | 58.6 | 1.4 | — | measured |
-| PC23-148D | 1280x720 @ 60 Hz | stress (raster ×32) | 3 | 11.3 | 13.8 | 58.6 | 10.8 | — | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | medium | 3 | 7.6 | 9.2 | 29.3 | 6.6 | — | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | heavy | 3 | 7.8 | 10.2 | 29.3 | 6.0 | — | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | stress (raster ×32) | 3 | 14.1 | 17.8 | 29.2 | 13.1 | — | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | medium | 3 | 4.8 | 6.5 | 58.6 | 3.8 | — | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | heavy | 3 | 5.4 | 6.7 | 58.6 | 4.1 | — | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | stress (raster ×32) | 3 | 13.4 | 14.0 | 58.9 | 12.4 | — | measured |
+| PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.9 | 2.0 | 58.5 | 1.2 | 0.14 | measured |
+| PC23-148D | 1280x720 @ 60 Hz | heavy | 3 | 3.9 | 4.7 | 58.6 | 2.3 | 0.24 | measured |
+| PC23-148D | 1280x720 @ 60 Hz | stress (raster ×32) | 3 | 10.0 | 11.0 | 58.6 | 9.6 | 0.62 | measured |
+| PC23-148D | 1920x1080 @ 30 Hz | medium | 3 | 7.6 | 9.1 | 29.3 | 6.5 | 0.24 | measured |
+| PC23-148D | 1920x1080 @ 30 Hz | heavy | 3 | 7.8 | 9.9 | 29.3 | 6.1 | 0.28 | measured |
+| PC23-148D | 1920x1080 @ 30 Hz | stress (raster ×32) | 3 | 13.7 | 16.3 | 29.1 | 12.8 | 0.44 | measured |
+| PC23-148D | 1920x1080 @ 60 Hz | medium | 3 | 4.9 | 6.7 | 58.6 | 4.0 | 0.33 | measured |
+| PC23-148D | 1920x1080 @ 60 Hz | heavy | 3 | 5.5 | 6.9 | 58.6 | 4.2 | 0.38 | measured |
+| PC23-148D | 1920x1080 @ 60 Hz | stress (raster ×32) | 3 | 13.6 | 14.2 | 58.1 | 12.7 | 0.83 | measured |
 
 <!-- generated: end baseline -->
 
@@ -106,6 +106,20 @@ ladder over 720p60 medium is **local 1.4 ms -> client render 11.0 ms -> All Edge
 158.2 ms**, so the price of moving work away from Z is paid on a machine that was never the problem.
 What streaming buys is the *heavier* game and the thinner client, not this one: local play holds to
 raster x32 here, and the grid's x64 rows are where this renderer finally gives way.
+
+**What it costs.** End Z has 8 logical CPUs and the game uses **0.14 of them** at 720p60 medium,
+rising to **0.83** with the raster drawn 32 times at 1080p60 - at most a tenth of the machine, while
+holding 58 fps. Read the two CPU shapes carefully: `CPU Z (cores)` is the average over the whole run,
+which measures *duty cycle* (the loop sleeps between frames), while `render p50` is the cost of one
+frame. That is why the 30 Hz rows show **fewer** cores than the 60 Hz ones (0.24 against 0.33 at
+1080p medium) and a **larger** per-frame render (6.5 against 4.0 ms): at 30 Hz the same work is done
+half as often, so the process idles more in between.
+
+**Conditions for this batch.** All 27 runs were measured with Task Manager open (0.6-0.8 cores of 8)
+and Notion or node in the background, which `machine.z.top` records per run. The same cells ran
+about 35 % faster in the earlier batch that had no CPU sampling, so the absolute `e2e` should be
+treated as +/-20 % *between sessions*; the within-session spread (1-9 %, quoted in the history file)
+is the error bar that applies to comparisons inside this table.
 
 Then the grid: one line per designed combination. `stress (raster ×32)` is the load axis
 (`render_overdraw`): the renderer draws each frame 32 times at the same positions, so pixels,
