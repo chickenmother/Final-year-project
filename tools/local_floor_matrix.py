@@ -17,6 +17,7 @@ show 1920x1080: a downscaled window would measure the downscale, not the render.
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
 import shutil
@@ -74,6 +75,8 @@ def parse_summary(text):
 def desktop_can_show(width, height):
     """Whether the panel can show that many pixels (no window, no downscale)."""
     try:
+        # importing pygame prints its banner; this is a data tool, not a game
+        os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
         import pygame
         pygame.init()
         sizes = pygame.display.get_desktop_sizes()
