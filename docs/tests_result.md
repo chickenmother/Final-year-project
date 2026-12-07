@@ -102,8 +102,11 @@ bitrate and state are unchanged and only raster cost scales.
 - `✗` **gate parameter** — the plan declares a lower rate than the gate's 57 fps default, so the
   tool flags the row and not the system: the 1080p30 cell delivers exactly the 30 Hz it asked for;
 - `—` **not measured** — the client presented no new frame at all, so there is no latency to report
-  (Offload A/B at 1080p60). A value that exists but is censored by the client's 10 s input window is
-  printed, and called out in §4.4.
+  (Offload A/B at 1080p60);
+- `≥` **a floor** — the cell had frames whose input had already aged out of the client's 10 s
+  history, so they carry no latency sample and the median is the edge of the ruler (§4.4, §6). The
+  marker and the count behind it (`environment.e2e_censored`) exist from the next session; the runs in
+  this table predate them, which is why their 1080p60 rows print the number without the sign.
 
 Three footnotes to the table above:
 
@@ -294,7 +297,9 @@ rescues it.
   video, so when seconds of frames are queued the ping queues behind them: it reads **5.7 s**
   (All Cloud 1080p60) and **13.9 s** (Offload A/B 1080p60) while the Y↔Z hop stays at 3.7 ms. It is
   also why two healthy rows show `e2e` 10–12 ms *below* their own `rtt`. Wherever a stream is
-  saturated, read this column as a queue depth, not as a network round trip.
+  saturated, read this column as a queue depth, not as a network round trip. The
+  fact is recorded per run from the next session (`environment.rtt_method`), so the
+  caveat travels with the data instead of living only here.
 - **Latency saturates at the client's 10 s input window.** Z keeps `Z_INPUT_HZ × 10` input
   timestamps; a frame whose input has aged out is never paired with it and **no sample is written**.
   The 6.8 s median and 9.9 s p90 of All Cloud 1080p60 are therefore a floor, and the 1080p60 penalty

@@ -21,7 +21,7 @@ from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
 from common.machine import MachineSampler     # WS6: what else shared the machine
 from common.build import commit as build_commit   # WS6: which commit this process is
-from common.inputs import pattern_keys   # deterministic test input (WS4.3)
+from common.inputs import pattern_keys, prune_sent   # WS4.3 input; WS6 history
 hires_timer()
 
 KEYMAP = (("w", pygame.K_w), ("a", pygame.K_a), ("s", pygame.K_s), ("d", pygame.K_d), (" ", pygame.K_SPACE))
@@ -153,7 +153,8 @@ async def main():
                     "workload": "heavy", "pause_requested": False,
                     "return_to_menu": False, "test_mode": test_mode,
                     "test_state": "ready", "pattern": "strafe",
-                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0, "render": 0.0}
+                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0, "render": 0.0,
+                    "censored": 0}
     z_game = None                            # WS5 client_render: local renderer
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
@@ -266,8 +267,14 @@ async def main():
                     keys += " "
                 pending_space = False
             seq += 1
-            sent[seq] = time.monotonic()
-            sent.pop(seq - C.Z_INPUT_HZ * 10, None)   # keep ~10 s of history
+            now_sent = time.monotonic()
+            sent[seq] = now_sent
+            # Keep the history by TIME, not by sequence count. Counting entries is only
+            # equivalent while inputs keep flowing at Z_INPUT_HZ: a stalled stream stops
+            # the sequence but not the clock, and the old rule then kept frames whose
+            # inputs were minutes old - measuring a latency that was already meaningless.
+            if seq % 64 == 0:
+                prune_sent(sent, now_sent, C.Z_INPUT_HISTORY_S)
             res = resource_sample()
             msg = {"keys": keys, "n": seq, "e2e": st["e2e"],
                    "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
@@ -277,6 +284,9 @@ async def main():
                    "render": round(st.get("render", 0.0), 1),
                    "present": round(st.get("present", 0.0), 1),
                    "copy": round(st.get("copy", 0.0), 1),
+                   # frames whose input had already left the history: their
+                   # latency was NOT measured (see the elif in paint())
+                   "censored": int(st.get("censored", 0)),
                    "cpu": round(res["cpu"], 3),
                    "rss": res["rss"],
                    "display": {"mode": display["mode"],
@@ -360,6 +370,11 @@ async def main():
                 log.writerow([round(time.time(), 3), src, codec, tick, first,
                               round(ms, 1), round(cost_ms, 1),
                               round(st["rzy"], 1)])
+            elif first:
+                # The frame arrived after its input left the history. Counting it is the
+                # difference between "latency was never measured" and a number that reads
+                # like a fast frame: a censored row is a floor, not a measurement.
+                st["censored"] = st.get("censored", 0) + 1
             nframes += 1
             fps_count += 1
             now = time.monotonic()

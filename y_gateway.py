@@ -1579,6 +1579,14 @@ class TestRunner:
             # WS6: a foreground client pays ~1.4 ms in present; a background one
             # ~0.3, so the flag travels with the number.
             "z_foreground": state.get("z_focus"),
+            # WS6: how many frames arrived after their input aged out of Z history;
+            # they are absent from every latency percentile in this report.
+            "e2e_censored": state.get("z_censored"),
+            # WS6: how the rtt column was obtained. The probe travels on the same
+            # link as the video (ping_loop -> the X socket), so when frames queue the
+            # probe queues behind them and the figure is a queue depth, not a network
+            # round trip. Recorded so no row can be read as the latter.
+            "rtt_method": "in-band (shares the X<->Y link with the video)",
             "resources": self.resource_summary(),
             # WS6: what the machine itself was doing, so a reader can judge
             # whether another program could explain an odd number.
@@ -1758,6 +1766,11 @@ async def z_handler(ws):
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
             if m.get("decoder"):
                 state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
+            if "censored" in m:
+                # WS6: frames whose input had already left Z history, so their
+                # latency was never measured. A non-zero count makes the latency
+                # a floor rather than a measurement.
+                state["z_censored"] = m["censored"]
             if m.get("cpus"):
                 state["z_cpus"] = m["cpus"]           # WS5 G: Z's logical CPUs
             if "focus" in m:

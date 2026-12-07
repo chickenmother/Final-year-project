@@ -1,4 +1,4 @@
-﻿"""Generate the tables of docs/tests_result.md and docs/test_history.md.
+"""Generate the tables of docs/tests_result.md and docs/test_history.md.
 
 The prose in both documents is hand-written; every table between a pair of
 ``<!-- generated: ... -->`` markers is produced here, so a number cannot drift
@@ -121,6 +121,7 @@ def run_row(report):
         "max": flat.get("e2e_max"),
         "z_fps": flat.get("z_fps"),
         "ticks": flat.get("ticks_per_s"),
+        "censored": flat.get("e2e_censored"),
         "cpu_x": (summary.get("cpu_x") or {}).get("p50"),
         "cpu_y": (summary.get("cpu_y") or {}).get("p50"),
         "cpu_z": (summary.get("cpu_z") or {}).get("p50"),
@@ -203,6 +204,19 @@ def wire_mbps(report, row):
     return None
 
 
+def e2e_cell(rows):
+    """The cell's e2e, prefixed with a floor sign when any of its frames were censored.
+
+    A censored frame is one whose input had aged out of the client's history, so it has
+    no latency sample at all. Printing the median bare would present the edge of the
+    ruler as if it were the measurement.
+    """
+    value = dash(median([r["e2e"] for r in rows]))
+    if value != "—" and sum((r.get("censored") or 0) for r in rows):
+        return "≥" + value
+    return value
+
+
 def combination_lines(runs):
     """Table 1: the combination grid, grouped by latency condition."""
     cells = combinations(runs)
@@ -226,7 +240,7 @@ def combination_lines(runs):
                              for t in ("x", "y", "z"))
             lines.append(
                 f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
-                f"| {dash(median([r['e2e'] for r in rows]))} "
+                f"| {e2e_cell(rows)} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
                 f"| {dash(z_fps)}{bad} "
                 f"| {dash(median([wire_mbps(e['report'], r) for e, r in zip(entries, rows)]), 0)} "
@@ -247,7 +261,7 @@ def combination_lines(runs):
                              for t in ("x", "y", "z"))
             lines.append(
                 f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
-                f"| {dash(median([r['e2e'] for r in rows]))} "
+                f"| {e2e_cell(rows)} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
                 f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
                 f"| {dash(median([wire_mbps(e['report'], e['row']) for e in block[key]]), 0)} "
@@ -322,7 +336,7 @@ def curve_lines(runs):
             f"| {dash(median([_render_cost(e['report']) for e in entries]))} "
             f"| {dash(median([r['cpu_z'] for r in rows]), 2)} "
             f"| {dash(median([r['z_fps'] for r in rows]))} "
-            f"| {dash(median([r['e2e'] for r in rows]))} |")
+            f"| {e2e_cell(rows)} |")
     lines.append("")
     return lines
 

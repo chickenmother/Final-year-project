@@ -1,4 +1,4 @@
-﻿"""WS4.2: compare test reports across placement patterns.
+"""WS4.2: compare test reports across placement patterns.
 
 The research question is "where should each task run?", so the comparison has
 to line up the same workload/video preset under All Cloud, Offload A/B and All
@@ -101,6 +101,9 @@ def summarise(report):
         "e2e_p90": metric(e2e_key, "p90") or None,
         "e2e_p99": metric(e2e_key, "p99") or None,
         "e2e_max": metric(e2e_key, "max") or None,
+        # Frames that arrived after their input aged out of Z history: they are
+        # absent from every percentile above, so the latency here is a floor.
+        "e2e_censored": env.get("e2e_censored"),
         "e2e_source": "raw" if has_raw else "ema",
         "e2e_ema_p50": metric("e2e") if has_raw else None,
         "rtt_p50": metric("rtt"),

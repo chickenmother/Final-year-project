@@ -145,3 +145,29 @@ class CurveTests(unittest.TestCase):
         self.assertLess(text.index("| ×8"), text.index("| ×16"))
         self.assertLess(text.index("| ×4"), text.index("| ×32"))
 
+
+class CensoredMarkerTests(unittest.TestCase):
+    """A row whose frames could not be timed must not print a bare median.
+
+    Those frames are missing from the percentiles because their input had aged out of
+    the client's history, so the median is the edge of the ruler. The table marks it.
+    """
+
+    def test_a_censored_cell_is_prefixed_with_a_floor_sign(self):
+        rep = report(e2e=6800.0)
+        rep["environment"]["e2e_censored"] = 41
+        text = "\n".join(rs.combination_lines([entry(rep)]))
+        self.assertIn("6800.0", text)
+        self.assertIn("≥6800.0", text)
+
+    def test_a_clean_cell_is_not_marked(self):
+        text = "\n".join(rs.combination_lines([entry(report(e2e=160.0))]))
+        self.assertIn("160.0", text)
+        self.assertNotIn("≥160.0", text)
+
+    def test_a_never_measured_cell_stays_an_em_dash(self):
+        rep = report(e2e=0.0, p90=0.0)
+        rep["environment"]["e2e_censored"] = 7
+        text = "\n".join(rs.combination_lines([entry(rep)]))
+        self.assertNotIn("≥—", text)
+

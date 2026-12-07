@@ -217,6 +217,32 @@ are named in the session README rather than papered over.
 
 
 
+## The two measuring defects, fixed (2026-12-07)
+
+The audit left two faults that could mislead a reader, and both are fixed in the code now:
+
+1. **The input history was pruned by sequence count, not by time.** Z kept `Z_INPUT_HZ x 10`
+   entries, which is 10 s only while inputs keep flowing at 120 Hz. A collapsed stream stops the
+   sequence and not the clock, so the window silently stretched to whatever the backlog was. It now
+   prunes by time (`common/inputs.prune_sent`), and every frame whose input had aged out is
+   **counted**, not silently missing from the percentiles.
+2. **Nothing recorded that latency had been censored**, and nothing said how the `rtt` column was
+   obtained. A run now carries `environment.e2e_censored` (frames that could not be timed) and
+   `environment.rtt_method` (in-band, i.e. queue-inclusive). The sheet prints `≥` before a median
+   whose cell had censored frames, so the edge of the ruler cannot be read as the measurement.
+
+What this changes for the archive: **nothing retroactively** - the 131 runs in `session_20261206`
+predate both fields, which is why their 1080p60 rows are explained in prose (§4.4 and §6 of the
+results, and the audit table above) rather than marked. What it guarantees is that the next session's
+collapsed rows carry their own caveat in the data.
+
+Confirming it end to end is three runs: the All Cloud 1080p60 cell, which should report
+`e2e_censored > 0` and print `≥ 6.8 s` instead of `6844.4`. That is the first step that needs End Z
+restarted, because `z_client.py` is one of the files that changed.
+
+
+## Session 2026-12-06 - archived, and what it settled
+
 The evening session ran the whole of option B in one go: `campaign_v3` (30), the eleven
 `grid_tier1` combinations (33), the four spike cells (12), Offload C (3), 1080p30 (3),
 `render_load` (24), `client_load` (16) and `stress_matrix` (10) - **131 quoted runs**, no failed

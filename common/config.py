@@ -108,6 +108,11 @@ RECOVER_S = float(os.environ.get("FYP_RECOVER_S", "3.0"))     # time below LOW_M
 # Z input sampling rate. 120 Hz halves the average age of a key press at the
 # next 60 Hz simulation tick (the input itself is a key state, not an event).
 Z_INPUT_HZ = max(1, int(os.environ.get("FYP_Z_INPUT_HZ", "120")))
+# How much input history End Z keeps when pairing a frame with the input that caused
+# it. This window bounds the measurable latency: a frame older than this arrives with
+# its timestamp already pruned, so no sample is written and the frame is counted as
+# censored instead (see tools/audit_session.py).
+Z_INPUT_HISTORY_S = float(os.environ.get("FYP_Z_INPUT_HISTORY_S", "10"))
 
 # Z measures the Z<->Y hop by sending {"pts": <clock>} every N input messages; Y echoes it.
 Z_PING_EVERY = int(os.environ.get("FYP_Z_PING_EVERY", "6"))
