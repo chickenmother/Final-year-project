@@ -245,6 +245,35 @@ different machines, both change the stage by ~1 ms and neither moves the collaps
 makes this a property of the code (8.1 ms of CPU-side conversion inside a ~19 ms stage) rather than
 of one box.
 
+**Decision: hardware encoding was not pursued further, and this report says why.** It was closed as a
+line of work on 2026-12-07. The measured record, so the decision can be judged rather than taken on
+trust:
+
+| arm | what changed | what it bought |
+|---|---|---|
+| Y on `h264_nvenc`, 720p60 | encode 5.0 → **4.1 ms** (−18 %) | end-to-end unchanged at 14 ms — the stage was not the limit |
+| Y on `h264_nvenc`, 1080p60 | encode 12.1 → **12.2 ms** (0 %) | the cell still delivers ~4 fps: no change to the collapse |
+| X on `h264_nvenc`, 1080p60 | encode 19.19 → **18.24 ms** (−5 %) | still ~4 fps, GTX 1070 at 14.5–15.4 % |
+| Z on `h264_qsv` (earlier, `hardware_codec/`) | hardware **decode** | **18 fps against software's 60**: PyAV copies every decoded frame back to system memory |
+
+Three reasons, in order of weight:
+
+1. **The gain is about one millisecond.** Of the ~19 ms stage at 1080p, **8.1 ms is the CPU-side
+   `RGBA → yuv420p` conversion** and ~4 ms is the transform the GPU actually replaces — the
+   accelerator attacks the smaller half and adds an upload.
+2. **It does not touch the failure that matters.** The 1080p60 collapse is unchanged on both GPUs,
+   and §4.9 identifies the removable term as the *resize*, not the codec: drawing at the delivery
+   size took the same **software** encoder from 16.76 to 11.35 ms of work and from 52.9 to **60.1
+   fps**, with no GPU involved at all.
+3. **The version that would pay is a renderer rewrite.** Zero-copy needs the frame born on the GPU
+   and handed to the encoder as a texture; PyAV cannot accept a user GPU texture for encoding, so it
+   is C/Cython interop plus a new renderer — future work, not a flag.
+
+**Correction to an earlier caveat.** The X-side arm was recorded as "End Z was degraded
+(0.1–4.2 fps)". That now has a cause: the arm alternated 1080p60 and 720p60 runs and the client kept
+a stale decoder across a resolution change (fixed 2026-12-07, `common/video.needs_resync`). The encode
+figures stand; the client-side figures from that arm were never quoted.
+
 **4.9 Why the irregular rows are irregular.** One test separates a capacity limit from
 everything else: if a tier is capacity-bound, its measured frame rate equals **1 / (its own
 per-frame work)**. It does for the ×64 cells and fails by an order of magnitude everywhere the
