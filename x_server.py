@@ -21,10 +21,30 @@ from common.xstats import FrameStats
 hires_timer()
 X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
 X_MACHINE = MachineSampler()              # WS6: the box itself, sampled with it
-# WS6: how long a FRAME send blocks on the socket. Every stage this pipeline
-# measures is fast at 1080p60 (render 6.4 + encode 19.2 ms) while the stream
-# delivers 4 fps, so the missing number is the time spent waiting to write.
-SEND_WAIT = collections.deque(maxlen=1200)
+# WS6: every send, tagged with what it was and split into the two halves that
+# look identical from outside - waiting for the shared lock, and writing to the
+# socket. The 2026-12-07 probe showed a frame's write is instant while the wait
+# is 242 ms, so the question is now *who holds the lock*, and answering it needs
+# frames and per-tick state replies measured apart.
+SEND_WAIT = collections.deque(maxlen=2400)
+OUT_Q_MAX = [0]        # deepest the encoded-frame queue got in this run
+
+
+def _send_summary():
+    """``{kind: {n, lock_p50, write_p50, write_max}}`` for frames and JSON."""
+    out = {}
+    for kind in ("frame", "json"):
+        rows = [w for w in SEND_WAIT if w[0] == kind]
+        if not rows:
+            continue
+        locks = sorted(r[1] for r in rows)
+        writes = sorted(r[2] for r in rows)
+        n = len(rows)
+        out[kind] = {"n": n,
+                     "lock_p50": round(locks[n // 2], 1),
+                     "write_p50": round(writes[n // 2], 1),
+                     "write_max": round(writes[-1], 1)}
+    return out
 X_BUILD = build_commit()                  # WS6: advertised in every stats message
 quiet_handshake_errors()
 from game.simulation import Game
@@ -137,9 +157,9 @@ async def handler(ws):
         async with lock:
             t_lock = time.perf_counter()          # WS6: the lock wait, separately
             await ws.send(data)
-        if isinstance(data, (bytes, bytearray)):      # a frame, not a control message
-            SEND_WAIT.append(((t_lock - t_send) * 1000,
-                              (time.perf_counter() - t_lock) * 1000))
+        SEND_WAIT.append(("frame" if isinstance(data, (bytes, bytearray)) else "json",
+                          (t_lock - t_send) * 1000,
+                          (time.perf_counter() - t_lock) * 1000))
 
     await send(json.dumps({"t": "need_snap"}))
 
@@ -198,16 +218,13 @@ async def handler(ws):
                 payload["machine"] = X_MACHINE.summary()   # WS6
                 payload["build"] = X_BUILD                  # WS6: stale-check
                 if SEND_WAIT:
-                    # WS6: lock wait and socket write reported apart, because the
-                    # whole-call timer cannot say whether X is waiting for another
-                    # writer or for the peer to read.
-                    locks = sorted(w[0] for w in SEND_WAIT)
-                    writes = sorted(w[1] for w in SEND_WAIT)
-                    payload["send_wait_ms"] = {
-                        "n": len(writes),
-                        "lock_p50": round(locks[len(locks) // 2], 1),
-                        "p50": round(writes[len(writes) // 2], 1),
-                        "max": round(writes[-1], 1)}
+                    payload["send_wait_ms"] = _send_summary()
+                # A deep queue means emit_frame is producing faster than sender()
+                # can hand frames to the socket: that would put the stall upstream
+                # of the lock rather than in it.
+                OUT_Q_MAX[0] = max(OUT_Q_MAX[0], len(out["queue"]))
+                payload["out_queue"] = {"now": len(out["queue"]),
+                                        "max": OUT_Q_MAX[0]}
                 payload["encoder"] = encoder_name()         # which codec
                 await send(json.dumps(payload))
             elif chain is not None:
@@ -401,6 +418,7 @@ async def handler(ws):
                 X_RESOURCES.reset()
                 X_MACHINE.reset()          # WS6: per-run machine load
                 SEND_WAIT.clear()          # WS6: per-run send-wait record
+                OUT_Q_MAX[0] = 0           # WS6: per-run frame-queue depth
                 continue
             if t == "render":
                 # WS5 H: the plan's render load. Y and Z already honour it; X

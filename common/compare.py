@@ -78,6 +78,22 @@ def summarise(report):
     def task(name, tier):
         return (((tasks.get(name) or {}).get(tier)) or {}).get("p50")
 
+    # The rate the stream was asked to run at. Without it a 30 Hz cell reads as a
+    # broken 60 (see validity); older reports carry no video_applied at all.
+    target_fps = None
+    # An All Edge cell streams from Y, so its rate lives in video_applied_y / y_video;
+    # an All Cloud cell's lives in video_applied / x_video. Take whichever the report
+    # actually carries rather than assuming the cloud tier is the one encoding.
+    for source in (env.get("video_applied"), env.get("video_applied_y"),
+                   plan.get("x_video"), plan.get("y_video"),
+                   env.get("video_requested")):
+        if isinstance(source, dict) and source.get("fps"):
+            try:
+                target_fps = float(source["fps"])
+            except (TypeError, ValueError):
+                continue
+            break
+
     # WS4.2: reports written after the raw-latency fix carry e2e_raw (true
     # per-frame latency); older ones only have the EMA that Z used to send.
     # Prefer raw, and record which was used so a mixed table cannot mislead.
@@ -91,6 +107,7 @@ def summarise(report):
         "placement_applied": bool(env.get("placement_applied")),
         "workload": plan.get("workload"),
         "video_preset": plan.get("video_preset"),
+        "target_fps": target_fps,
         "mode_final": env.get("mode_final"),
         "duration_s": report.get("duration_s"),
         "samples": len(report.get("samples") or []),
@@ -322,8 +339,15 @@ def validity(row, min_z_fps=MIN_Z_FPS):
             if float(z_fps) < floor:
                 problems.append(f"z_fps {float(z_fps):.1f} < {floor:.1f}"
                                 f" (chain {float(ticks):.1f} tick/s)")
-        elif float(z_fps) < float(min_z_fps):
-            problems.append(f"z_fps {float(z_fps):.0f} < {float(min_z_fps):.0f}")
+        else:
+            # A cell is judged against the rate it asked for. At 60 Hz that stays
+            # the historical 57 fps floor; a 30 Hz cell presenting 29.8 fps is
+            # exactly right, and marking it invalid made the only 1080p30
+            # measurements the testbed has (2026-12-07) unquotable.
+            goal = float(row.get("target_fps") or 60.0)
+            floor = float(min_z_fps) if goal >= 60.0 else round(0.9 * goal, 1)
+            if float(z_fps) < floor:
+                problems.append(f"z_fps {float(z_fps):.0f} < {floor:.0f}")
     return problems
 
 def load_applied(report):

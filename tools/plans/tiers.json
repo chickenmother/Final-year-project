@@ -2,6 +2,12 @@
   "generated_from": "tools/plans/grid_order.txt",
   "note": "Written by tools/make_tiers.py; checked by tools/check_plans.py. The partition is asserted, the boundaries are a judgement.",
   "tiers": {
+    "tier0_1080p30_baseline": [
+      "grid_all_cloud_1080p30_medium_100ms",
+      "grid_offload_ab_1080p30_medium_100ms",
+      "grid_offload_c_1080p30_medium_100ms",
+      "grid_all_edge_1080p30_medium_100ms"
+    ],
     "tier1_100ms_baseline": [
       "grid_all_cloud_720p60_heavy_100ms",
       "grid_offload_ab_720p60_heavy_100ms",

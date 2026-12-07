@@ -83,13 +83,15 @@ class ReportTests(unittest.TestCase):
 
     def test_the_real_design_expands_to_the_expected_size(self):
         cells, waived = coverage.expand(coverage.load_design())
-        # 65 cells in the design: 60 grid (5 placements x 2 video x 3 loads x 2
-        # conditions) + 5 real-link. Waived: the 6 client-render spike cells (it never
-        # crosses the injected leg) and the 6 client-render 100 ms cells (same reason,
-        # measured at 11.0 ms against 9.2 ms - the condition is not a variable for it).
-        self.assertEqual(len(cells) + len(waived), 65)
-        self.assertEqual(len(cells), 53)
-        self.assertEqual(len(waived), 12)
+        # 70 cells in the design: 60 grid (5 placements x 2 60 Hz videos x 3 loads x
+        # 2 conditions) + 5 real-link + 5 at 1080p30 (the rate the system shipped as
+        # its default) = 70. Waived: 6 client-render spike cells (it never crosses the
+        # injected leg), 6 client-render 100 ms cells (same reason, measured at 11.0 ms
+        # against 9.2 ms) and 1 client-render 1080p30 cell (it streams no video, so the
+        # stream rate is not a variable for it).
+        self.assertEqual(len(cells) + len(waived), 70)
+        self.assertEqual(len(cells), 57)
+        self.assertEqual(len(waived), 13)
 
 
 if __name__ == "__main__":

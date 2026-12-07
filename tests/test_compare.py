@@ -332,6 +332,40 @@ class ValidityTests(unittest.TestCase):
         self.assertEqual(len(cmp.validity(row, min_z_fps=50.0)), 0)
         self.assertTrue(cmp.annotate([dict(row)], min_z_fps=50.0)[0]["valid"])
 
+    def test_a_30_hz_cell_is_judged_against_its_own_rate(self):
+        # 2026-12-07: the 1080p30 control presented 29.8 fps and was marked
+        # "4 < 57", which made the only sub-60 Hz cells the testbed has
+        # unquotable even though nothing was wrong with them.
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 29.8,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 30.0}
+        self.assertEqual(cmp.validity(row), [])
+        self.assertTrue(cmp.annotate([dict(row)])[0]["valid"])
+
+    def test_a_30_hz_cell_that_misses_its_rate_is_still_invalid(self):
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 12.0,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 30.0}
+        self.assertIn("z_fps 12 < 27", cmp.validity(row))
+
+    def test_a_60_hz_cell_keeps_the_57_floor(self):
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 56.0,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 60.0}
+        self.assertTrue(any("57" in item for item in cmp.validity(row)))
+
+    def test_target_fps_comes_from_the_applied_video(self):
+        report = _report("20260101-000002", "all_cloud", fps=30.0)
+        report["environment"]["video_applied"] = {"fps": 30, "size": [1920, 1080]}
+        self.assertEqual(cmp.summarise(report)["target_fps"], 30.0)
+
+    def test_target_fps_can_come_from_the_edge_video(self):
+        # An All Edge cell streams from Y: X has no video_applied at all, so
+        # looking only at the cloud tier left the historical 1080p30 All Edge row
+        # flagged as a failed 60 Hz cell.
+        report = _report("20260101-000003", "all_edge", fps=30.0)
+        report["environment"]["video_applied_y"] = {"fps": 30, "size": [1920, 1080]}
+        row = cmp.summarise(report)
+        self.assertEqual(row["target_fps"], 30.0)
+        self.assertEqual(cmp.validity(row), [])
+
     def test_markdown_shows_rtt_zy_and_the_verdict(self):
         report = _report("20260101-000001", "all_cloud", ticks=60.0,
                          crossings=0)

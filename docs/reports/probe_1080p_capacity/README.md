@@ -76,3 +76,38 @@ That leaves exactly two candidates inside X's `send()`: the lock (another
 coroutine holding it while it writes) or the socket write itself. The build
 committed after this run splits the timer into `lock_p50` and `p50`, so a single
 X restart separates them.
+
+## It is the lock, not the write (20261207-212432)
+
+One more All Cloud 1080p60 medium cell, this time with the timer split inside
+`x_server.send` (`lock` wait and socket write measured apart):
+
+| measurement | value |
+|---|---|
+| `e2e` p50 | 7,433 ms |
+| X / Z fps | 4.0 / 3.8 |
+| `x_encode` | 19.2 ms |
+| **`x_send_wait.lock_p50`** | **241.8 ms** |
+| **`x_send_wait.p50`** (the write itself) | **0.0 ms** (max 464.9) |
+| `y_forward.down` handler | 0.0 ms (max 0.5) |
+
+So the frame is **not** blocked on the socket: the write returns immediately and
+the 242 ms is spent waiting for the shared send lock. With Y's handler at 0.0 ms,
+the path answering in 28 ms, a 2 Mbps cap changing nothing and 1080p30 running at
+0.1 ms, the wait is inside X's own task scheduling - frames and per-tick state
+replies share one `asyncio.Lock`, and something is holding it.
+
+The instrumentation that answers *who* is in the build: `send_wait_ms` now reports
+`{frame: {...}, json: {...}}` separately and `out_queue` records how deep the
+encoded-frame queue got. A large `out_queue.max` means frames pile up behind the
+state replies; slow `json` writes mean the socket buffer is the blocker.
+
+## Measurement conditions (deliberate, not accidental)
+
+An always-on text chat client runs on Y during every run in this dataset
+(`Discord.exe`, ~1.9 cores of 16, visible in `machine.y.top`). That is accepted as
+the realistic case: the study is about a home/edge machine that is also a desk
+machine. Two things are **excluded** because they would change the quantity being
+measured: voice/video/screen share (1-4 Mbit/s on the same uplink as the 2.8-3.8
+Mbit/s video stream) and anything running on Z (its 9-12 ms decode is the control
+that proves the client is not the limit).

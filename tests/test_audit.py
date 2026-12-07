@@ -87,10 +87,18 @@ class ClassificationTests(unittest.TestCase):
     def verdict(self, rep):
         return audit.classify(rep, audit.audit_run(rep))
 
-    def test_a_declared_30hz_cell_is_a_gate_parameter_not_a_fault(self):
+    def test_a_declared_30hz_cell_that_meets_its_rate_is_quotable(self):
+        # Before the floor followed the declared rate, a 30 Hz cell presenting
+        # exactly 30 fps came back as a failed 60 and needed a "gate-parameter"
+        # caveat to be quotable at all. The row is now simply clean.
         verdict, reasons = self.verdict(report(z_fps=30.0, plan_fps=30))
+        self.assertEqual(verdict, "quotable", reasons)
+        self.assertFalse(any("gate-parameter" in r for r in reasons))
+
+    def test_a_declared_30hz_cell_that_misses_its_rate_is_still_a_collapse(self):
+        verdict, reasons = self.verdict(report(z_fps=12.0, plan_fps=30))
         self.assertEqual(verdict, "quotable with a caveat")
-        self.assertTrue(any("gate-parameter" in r for r in reasons))
+        self.assertTrue(any("collapse" in r for r in reasons), reasons)
 
     def test_a_stress_cell_falling_short_is_a_collapse(self):
         verdict, reasons = self.verdict(report(z_fps=36.0, overdraw=64))

@@ -59,9 +59,9 @@ bitrate and state are unchanged and only raster cost scales.
 | All Cloud | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 158.6 | 286.8 | 59.9 | 3631 | 0.98 / 0.10 / 0.68 |
 | All Cloud | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 158.2 | 321.6 | 59.9 | 3386 | 0.87 / 0.07 / 0.68 |
 | All Cloud | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 162.1 | 182.8 | 60.0 | 3413 | 1.39 / 0.06 / 0.72 |
-| All Cloud † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 1 | 186.8 | 1005.5 | 29.8 ✗ | 2563 | 1.08 / 0.08 / 0.70 |
+| All Cloud † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 1 | 186.8 | 1005.5 | 29.8 | 2563 | 1.08 / 0.08 / 0.70 |
 | All Cloud † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | ≥8620.0 | 10360.3 | 3.6 ✗ | 227 | 1.72 / 0.10 / 0.22 |
-| All Cloud † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 5 | 6844.4 | 9979.2 | 4.0 ✗ | 224 | 1.79 / 0.06 / 0.26 |
+| All Cloud † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 6 | 6908.1 | 9944.2 | 4.0 ✗ | 223 | 1.77 / 0.07 / 0.23 |
 | All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 10148.7 | 10148.7 | 2.7 ✗ | 142 | 1.54 / 0.06 / 0.17 |
 | Offload A/B | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 160.9 | 232.1 | 60.0 | 3490 | 0.99 / 0.13 / 0.69 |
 | Offload A/B | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 159.1 | 380.0 | 59.9 | 3441 | 0.91 / 0.09 / 0.69 |
@@ -94,7 +94,7 @@ bitrate and state are unchanged and only raster cost scales.
 | Offload C | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 59.8 | 86.5 | 18.4 | 9 | 0.02 / 0.29 / 0.33 |
 | Offload C | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 2 | 67.4 | 77.5 | 19.5 | 10 | 0.02 / 0.53 / 0.36 |
 | All Edge † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 19.6 | 24.9 | 60.0 | 2012 | 0.01 / 1.00 / 0.65 |
-| All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 33.3 | 41.9 | 30.0 ✗ | 2015 | 0.01 / 1.11 / 0.69 |
+| All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 33.3 | 41.9 | 30.0 | 2015 | 0.01 / 1.11 / 0.69 |
 | client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 11.9 | 14.3 | 60.0 | 10471 | 0.01 / 0.12 / 0.28 |
 | client render † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 9.2 | 12.9 | 60.0 | 4300 | 0.01 / 0.09 / 0.19 |
 | client render † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 11.0 | 17.9 | 60.0 | 10472 | 0.01 / 0.11 / 0.52 |

@@ -9,12 +9,13 @@
   ],
   "video": [
     "1280x720 @ 60 Hz",
-    "1920x1080 @ 60 Hz"
+    "1920x1080 @ 60 Hz",
+    "1920x1080 @ 30 Hz"
   ],
   "loads": [
     "medium",
     "heavy",
-    "stress (raster ×32)"
+    "stress (raster \u00d732)"
   ],
   "conditions": [
     "100 ms injected",
@@ -23,10 +24,14 @@
   ],
   "include": [
     {
-      "why": "the 54-cell grid: every placement x both resolutions x three loads, under the injected baseline and under a spike",
+      "why": "the 54-cell grid: every placement x both 60 Hz resolutions x three loads, under the injected baseline and under a spike. The 30 Hz cell is deliberately not in here - it is a rate question, not a second resolution grid",
       "conditions": [
         "100 ms injected",
         "300 ms spike (5 s @ t=25 s)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz",
+        "1920x1080 @ 60 Hz"
       ]
     },
     {
@@ -39,6 +44,18 @@
       ],
       "loads": [
         "medium"
+      ]
+    },
+    {
+      "why": "1080p at 30 Hz: the rate this system shipped as its default before 2026-11-16T19:32 (commit 0cc7c48), and the only way to separate 'the codec cannot afford 1080p' from 'the path cannot afford 60 Hz'. One base cell per placement - the rate question needs a control, not a second grid",
+      "video": [
+        "1920x1080 @ 30 Hz"
+      ],
+      "loads": [
+        "medium"
+      ],
+      "conditions": [
+        "100 ms injected"
       ]
     }
   ],
@@ -67,7 +84,7 @@
       ],
       "loads": [
         "heavy",
-        "stress (raster ×32)"
+        "stress (raster \u00d732)"
       ],
       "reason": "same: the condition cross is a base-cell comparison, not a second full matrix"
     },
@@ -79,6 +96,15 @@
         "100 ms injected"
       ],
       "reason": "client render never crosses the injected leg, so this condition is not a variable for it: its 100 ms and real-link cells measure the same thing (11.0 ms against 9.2 ms at 720p60 medium, the difference being the input leg). Its cells are required at the real-link condition instead."
+    },
+    {
+      "placements": [
+        "client render"
+      ],
+      "video": [
+        "1920x1080 @ 30 Hz"
+      ],
+      "reason": "client render streams no video, so the stream rate is not a variable for it: it renders on Z and only receives state. Its 1080p30 cell would measure the same thing as its 720p60 one."
     }
   ]
 }

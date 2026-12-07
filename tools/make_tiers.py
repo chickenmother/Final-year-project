@@ -27,11 +27,13 @@ ORDER = ROOT / "tools" / "plans" / "grid_order.txt"
 TIERS = ROOT / "tools" / "plans" / "tiers.json"
 
 # Where each tier ends, counted in the priority order above. Chosen by content:
-# the 100 ms baseline cells (including all four 1080p60 medium), then the 1080p60
-# capacity cells, then every spike. 12 + 10 + 20 = 42.
+# the 1080p30 baseline cells (the rate the system shipped with), then the 100 ms
+# baseline cells (including all four 1080p60 medium), then the 1080p60 capacity
+# cells, then every spike. 4 + 12 + 10 + 20 = 46.
 BOUNDARIES = (
-    ("tier1_100ms_baseline", 12),
-    ("tier2_1080p60_capacity", 22),
+    ("tier0_1080p30_baseline", 4),
+    ("tier1_100ms_baseline", 16),
+    ("tier2_1080p60_capacity", 26),
     ("tier3_spikes", None),
 )
 
