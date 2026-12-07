@@ -135,9 +135,11 @@ async def handler(ws):
     async def send(data):                 # one writer at a time (frames + control share the socket)
         t_send = time.perf_counter()
         async with lock:
+            t_lock = time.perf_counter()          # WS6: the lock wait, separately
             await ws.send(data)
         if isinstance(data, (bytes, bytearray)):      # a frame, not a control message
-            SEND_WAIT.append((time.perf_counter() - t_send) * 1000)
+            SEND_WAIT.append(((t_lock - t_send) * 1000,
+                              (time.perf_counter() - t_lock) * 1000))
 
     await send(json.dumps({"t": "need_snap"}))
 
@@ -196,10 +198,16 @@ async def handler(ws):
                 payload["machine"] = X_MACHINE.summary()   # WS6
                 payload["build"] = X_BUILD                  # WS6: stale-check
                 if SEND_WAIT:
-                    waits = sorted(SEND_WAIT)
-                    payload["send_wait_ms"] = {"n": len(waits),
-                                              "p50": round(waits[len(waits) // 2], 1),
-                                              "max": round(waits[-1], 1)}
+                    # WS6: lock wait and socket write reported apart, because the
+                    # whole-call timer cannot say whether X is waiting for another
+                    # writer or for the peer to read.
+                    locks = sorted(w[0] for w in SEND_WAIT)
+                    writes = sorted(w[1] for w in SEND_WAIT)
+                    payload["send_wait_ms"] = {
+                        "n": len(writes),
+                        "lock_p50": round(locks[len(locks) // 2], 1),
+                        "p50": round(writes[len(writes) // 2], 1),
+                        "max": round(writes[-1], 1)}
                 payload["encoder"] = encoder_name()         # which codec
                 await send(json.dumps(payload))
             elif chain is not None:

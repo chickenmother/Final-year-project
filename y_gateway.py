@@ -133,8 +133,13 @@ REPORT_DIR = os.path.join("logs", "reports")
 class DelayLine:                       # simulated one-way network delay, order preserving
     """fn is the current sink (xws.send / on_x_msg). While it is None the line
     is disconnected and messages are dropped instead of piling up."""
-    def __init__(self):
+    def __init__(self, name=""):
+        self.name = name
         self.q, self.fn, self.delay = asyncio.Queue(), None, 0.0
+        # WS6: how long a message waited in this line and how long the sink took.
+        # Timer on X says the frame write blocks; this says whether the peer was
+        # slow to read it or the wire was.
+        self.forward = collections.deque(maxlen=1200)
     def put(self, d):
         """Queue a message; False when it was dropped (link down or backlog).
 
@@ -150,16 +155,30 @@ class DelayLine:                       # simulated one-way network delay, order 
     async def run(self):
         while True:
             t, d = await self.q.get()
-            w = t - time.monotonic()
+            t_got = time.monotonic()
+            w = t - t_got
             if w > 0:
                 await asyncio.sleep(w)
             fn = self.fn
             if fn is None:
                 continue
+            t_fn = time.monotonic()
             try:
                 await fn(d)
             except (ConnectionClosed, OSError):
                 pass
+            self.forward.append(((t_fn - t_got) * 1000,
+                                 (time.monotonic() - t_fn) * 1000))
+
+    def forward_summary(self):
+        """``{n, wait_p50, fn_p50, fn_max}`` in ms for the messages seen so far."""
+        if not self.forward:
+            return None
+        waits = sorted(x[0] for x in self.forward)
+        calls = sorted(x[1] for x in self.forward)
+        n = len(calls)
+        return {"n": n, "wait_p50": round(waits[n // 2], 1),
+                "fn_p50": round(calls[n // 2], 1), "fn_max": round(calls[-1], 1)}
 
 
 def broadcast(data, keyframe=True):
@@ -1209,6 +1228,8 @@ class TestRunner:
         Y_RESOURCES.reset()
         Y_MACHINE.reset()        # WS6: the machine's own load, per run
         stream_stats.update(drops=0, queue_max=0, idr=0)   # WS6: per-run stream record
+        for line in (up, down):                             # WS6: per-run forward records
+            line.forward.clear()
         state["cpu_y"] = 0.0
         # WS5 G: clear the per-run caches. A tier that reports nothing during a
         # run (X in All Edge stops stepping *and* streaming) used to leave the
@@ -1597,6 +1618,10 @@ class TestRunner:
             # fast at 1080p60 while the stream delivers 4 fps, so this is the number
             # that says whether X is blocked on the socket or somewhere else.
             "x_send_wait": (state.get("x_stats") or {}).get("send_wait_ms"),
+            # WS6: the same question asked inside Y - how long each message
+            # waited in the delay line and how long its sink took to accept it.
+            "y_forward": {"up": up.forward_summary(),
+                          "down": down.forward_summary()},
             # WS6: how the rtt column was obtained. The probe travels on the same
             # link as the video (ping_loop -> the X socket), so when frames queue the
             # probe queues behind them and the figure is a queue depth, not a network
@@ -2034,7 +2059,7 @@ async def main():
     else:
         print("Y fallback encoder: JPEG (FYP_Y_CODEC=jpeg or PyAV missing)")
 
-    up, down = DelayLine(), DelayLine()     # live for the whole process, attached per session
+    up, down = DelayLine("up"), DelayLine("down")   # live for the whole process, attached per session
     loops = [asyncio.create_task(c) for c in (up.run(), down.run(), tick_loop(), ping_loop())]
     try:
         async with serve(z_handler, C.Y_HOST, C.Y_PORT_Z, max_size=4 << 20, compression=None,

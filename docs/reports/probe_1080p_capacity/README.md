@@ -52,3 +52,27 @@ Until then the defensible statement is the one the four runs support: **at
 1080p60 the cloud path spends 242 ms per frame waiting to write, on a box that is
 80 % idle and a link carrying 0.25 Mbit/s; at 1080p30 the same path writes in
 0.1 ms and holds 30 fps.**
+
+## The peer and the path are not the problem (20261207-210910)
+
+The same cell re-run with Y-side timers (`y_forward`, added this run) and a ping
+to X at the same moment:
+
+| measurement | value |
+|---|---|
+| `x_send_wait` p50 (X blocks writing a frame) | **237.7 ms** |
+| `y_forward.down` handler p50 / max (Y accepting it) | **0.0 / 0.6 ms** |
+| `y_forward.down` queue wait p50 | 5.2 ms |
+| `y_forward.up` handler p50 | 0.1 ms |
+| `ping 100.110.89.20` while measured | **28 ms avg, 0 % loss** |
+| reported `rtt` | 6,161 ms |
+
+So Y accepts every message immediately and the network path answers in 28 ms,
+while X still spends 237 ms inside the call that writes one frame and the
+reported round trip reads 6.2 s. **The 6.2 s is X's own queue, not the wire**,
+and the peer is idle-waiting.
+
+That leaves exactly two candidates inside X's `send()`: the lock (another
+coroutine holding it while it writes) or the socket write itself. The build
+committed after this run splits the timer into `lock_p50` and `p50`, so a single
+X restart separates them.
