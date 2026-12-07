@@ -370,10 +370,13 @@ async def main():
                 log.writerow([round(time.time(), 3), src, codec, tick, first,
                               round(ms, 1), round(cost_ms, 1),
                               round(st["rzy"], 1)])
-            elif first:
+            elif first and s >= st.get("run_seq0", 0):
                 # The frame arrived after its input left the history. Counting it is the
                 # difference between "latency was never measured" and a number that reads
                 # like a fast frame: a censored row is a floor, not a measurement.
+                # Frames from the PREVIOUS run carry older sequence numbers and are not
+                # censored latency - counting them inflated every run after the first
+                # (1, 2, 3 ... 8 across a session).
                 st["censored"] = st.get("censored", 0) + 1
             nframes += 1
             fps_count += 1
@@ -508,6 +511,8 @@ async def main():
                         st["pattern"] = m.get("pattern", st["pattern"])
                         st["test_state"] = "running"
                         st["test_t0"] = time.monotonic()
+                        st["censored"] = 0          # WS6: per-run counter
+                        st["run_seq0"] = seq + 1    # older seqs belong to the last run
                         # WS5 G: these costs belong to THIS run. decode/copy/
                         # render/present are written only when a frame (or a
                         # state message) arrives, so without this a run that

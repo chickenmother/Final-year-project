@@ -24,6 +24,14 @@ kept in `logs/reports/` and replaced here by the repeat above; the aggregate tab
 (`comparison_all_cloud_1080p60.md`) still contains the original three attempts, so the per-run folders
 are the authoritative record.
 
+## The counts are upper bounds
+
+The counter was cumulative when these runs were made: it was not reset per run and it counted
+frames carried over from the previous run, which is why the numbers rise 35 -> 89 -> 132. The
+first run's count is clean; the later two include carry-over. Censoring is genuinely happening in
+this cell - the queue is seconds deep - but read these as "at least" figures. Fixed the same day
+(`z_client.py`: per-run reset plus a run-sequence guard).
+
 ## What changed in the data
 
 Each run now carries three fields the previous session's runs do not have:

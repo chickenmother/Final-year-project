@@ -143,6 +143,16 @@ foreach ($e in $expect) {
     }
 }
 
+# WS6: a session is not finished until the design is covered (or the gaps are
+# waived with a reason). This is the check that would have caught a table that looked
+# complete while 1080p60 heavy and stress had never run.
+$was = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $py tools\coverage.py --quiet 2>&1 | Tee-Object -FilePath $log -Append
+$cov = $LASTEXITCODE
+$ErrorActionPreference = $was
+if ($cov -ne 0) { $script:fail += "coverage (exit $cov)" }
+
 if ($fail.Count) {
     "FAILED: $($fail -join ', ')" | Tee-Object -FilePath $log -Append
     exit 1

@@ -30,15 +30,21 @@ import common.report as report_mod    # noqa: E402
 DOC = ROOT / "docs" / "tests_result.md"
 HISTORY = ROOT / "docs" / "test_history.md"
 
+# A median this close to the client's 10 s input window can be a floor;
+# below it the censored frames cannot have shaped the median.
+CENSOR_SHADOW_MS = 5000.0
+
 LATEST = "session_20261206"
 # A second session whose rows belong in the same table (the real-link condition, measured
 # after the main session). Marked in the table so a reader can see which build produced
 # them; the protocol is identical.
 EXTRA = ("condition_cross_20261207",)
 KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
-        "hardware_1080p", "censoring_check", "x_nvenc", "native_render")
+        "hardware_1080p", "censoring_check", "x_nvenc", "native_render",
+        "condition_cross_20261207")
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
 STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
+          "condition_cross_20261207": "kept (real-link condition, 13 runs)",
           "censoring_check": "kept (fix confirmation, 3 runs)",
           "x_nvenc": "kept (cloud-GPU arm, 3 runs)",
           "native_render": "kept (render-size A/B, 3 runs)",
@@ -213,15 +219,20 @@ def wire_mbps(report, row):
 
 
 def e2e_cell(rows):
-    """The cell's e2e, prefixed with a floor sign when any of its frames were censored.
+    """The cell's e2e, prefixed with a floor sign when the median may be a floor.
 
     A censored frame is one whose input had aged out of the client's history, so it has
-    no latency sample at all. Printing the median bare would present the edge of the
-    ruler as if it were the measurement.
+    no latency sample at all. That matters when the cell's latency is *near* the window
+    - the tail is cut and the median is the edge of the ruler. It does not matter on a
+    48 ms cell where a handful of frames were untimed at the start of the run, and
+    marking those would cry wolf.
     """
-    value = dash(median([r["e2e"] for r in rows]))
-    if value != "—" and sum((r.get("censored") or 0) for r in rows):
-        return "≥" + value
+    values = [r["e2e"] for r in rows if r["e2e"] is not None]
+    value = dash(median(values)) if values else "—"
+    censored = sum((r.get("censored") or 0) for r in rows)
+    if value != "—" and censored and values:
+        if median(values) >= CENSOR_SHADOW_MS:
+            return "≥" + value
     return value
 
 
@@ -551,6 +562,17 @@ def main(argv=None):
             return 1
         print(f"both documents up to date ({sum(1 for _ in REGIONS)} files, "
               f"{len(collect(LATEST))} runs)")
+        # WS6: the table can only show what ran, so say how much of the design that is.
+        try:
+            import tools.coverage as coverage
+            missing, _ = coverage.report(quiet=True)
+            required = len(coverage.expand(coverage.load_design())[0])
+            print(f"coverage: {required - len(missing)} of {required} required "
+                  f"cells measured"
+                  + (f" ({len(missing)} missing - run tools/coverage.py)"
+                     if missing else ""))
+        except Exception as exc:          # never let this hide a real problem
+            print(f"coverage: unavailable ({exc})")
         return 0
 
     for path, names in REGIONS.items():

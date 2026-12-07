@@ -24,6 +24,7 @@ regenerated from these; `--check` fails if it drifts.
 | `censoring_check/` | 2026-12-07 | `1b577c1` | 3 | 3 | 3/3 ok | kept (fix confirmation, 3 runs) |
 | `x_nvenc/` | 2026-12-07 | `339c8ab` | 2 | 3 | 3/3 ok | kept (cloud-GPU arm, 3 runs) |
 | `native_render/` | 2026-12-07 | `1246342` | 3 | 3 | 3/3 ok | kept (render-size A/B, 3 runs) |
+| `condition_cross_20261207/` | 2026-12-07 | `79f348c` | 13 | 20 | 13/20 ok, 7 failed | kept (real-link condition, 13 runs) |
 
 <!-- generated: end catalogue -->
 
@@ -293,6 +294,15 @@ What this changes for the archive: **nothing retroactively** - the 131 runs in `
 predate both fields, which is why their 1080p60 rows are explained in prose (§4.4 and §6 of the
 results, and the audit table above) rather than marked. What it guarantees is that the next session's
 collapsed rows carry their own caveat in the data.
+
+**A bug in that counter, found later the same day.** `censored` was never reset per run and counted
+frames whose sequence number came from the *previous* run, so it accumulated across a session
+(1, 2, 3 ... 8) and every run after the first looked worse than it was. It is now per-run and
+bounded to this run's sequence numbers. The archived counts (35 / 89 / 132 in `censoring_check/`)
+are therefore **upper bounds**: the presence of censoring in that cell is real - the queue is
+seconds deep - but the later runs' counts include carry-over. The marker in the table now fires
+only when a cell's median is within the window's shadow (5 s of the 10 s history), so a 48 ms row
+with a handful of untimed frames is no longer labelled.
 
 **Confirmed end to end the same afternoon** (`docs/reports/censoring_check/`, `1b577c1`): three
 valid repeats of All Cloud at 1080p60 reported **35, 89 and 132** censored frames, one of them with

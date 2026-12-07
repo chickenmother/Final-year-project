@@ -197,3 +197,12 @@ class SessionMarkTests(unittest.TestCase):
     def test_a_row_without_a_dataset_key_is_not_marked(self):
         self.assertEqual(rs.session_mark([{"id": "y"}]), "")
 
+    def test_a_low_latency_cell_is_not_marked_even_with_censored_frames(self):
+        # 48 ms with a handful of untimed frames at the start of a run: the median is
+        # not a floor, and a sign here would cry wolf.
+        rep = report(e2e=48.0)
+        rep["environment"]["e2e_censored"] = 8
+        text = "\n".join(rs.combination_lines([entry(rep)]))
+        self.assertIn("48.0", text)
+        self.assertNotIn("≥48.0", text)
+

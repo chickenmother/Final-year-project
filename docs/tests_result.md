@@ -78,10 +78,14 @@ bitrate and state are unchanged and only raster cost scales.
 
 | placement | video | workload | condition | n (runs) | e2e p50 (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) |
 |---|---|---|---|---|---|---|---|---|---|
+| All Cloud † | 1280x720 @ 60 Hz | medium | none (real link) | 4 | 48.0 | 60.0 | 60.0 | 3367 | 0.92 / 0.10 / 0.64 |
+| Offload A/B † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 47.0 | 67.2 | 60.0 | 3484 | 0.90 / 0.12 / 0.66 |
 | Offload C | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 59.8 | 86.5 | 18.4 | 9 | 0.02 / 0.29 / 0.33 |
 | Offload C | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 2 | 67.4 | 77.5 | 19.5 | 10 | 0.02 / 0.53 / 0.36 |
+| All Edge † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 19.6 | 24.9 | 60.0 | 2012 | 0.01 / 1.00 / 0.65 |
 | All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 33.3 | 41.9 | 30.0 ✗ | 2015 | 0.01 / 1.11 / 0.69 |
 | client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 11.9 | 14.3 | 60.0 | 10471 | 0.01 / 0.12 / 0.28 |
+| client render † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 9.2 | 12.9 | 60.0 | 4300 | 0.01 / 0.09 / 0.19 |
 | client render | 1920x1080 @ 60 Hz | medium | none (real link) | 5 | 10.7 | 13.4 | 60.0 | 4300 | 0.01 / 0.07 / 0.46 |
 
 **Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**
