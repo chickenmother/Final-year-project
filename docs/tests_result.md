@@ -280,9 +280,11 @@ levers follow from the same table, and **the first is now measured** (`docs/repo
 `FYP_RENDER_NATIVE=1`): drawing the scene at the delivery size instead of upscaling it takes Y's
 per-frame work at 1080p60 from **16.76 to 11.35 ms** (render 4.67 → 1.22, encode 12.09 → 10.12) and
 turns a bimodal cell — 75.8 ms to 1,637.5 ms across three repeats, 52.9 fps median — into one that
-holds **60.1 fps at 89.5–93.0 ms in all three**. The second lever, an RGB-native codec
-(`libx264rgb` ships in the wheel; it would attack most of the 8.1 ms conversion, at the price of a
-4:4:4 profile), is not measured. Both are far cheaper than the renderer rewrite zero-copy would need.
+holds **60.1 fps at 89.5–93.0 ms in all three**. The second lever, an RGB-native codec, was tried and **does not work**:
+skipping the `RGBA → yuv420p` reformat entirely (`libx264rgb` fed `rgb24` rows) measures 10.21 →
+9.85 ms, 3 %, because the encoder then does the RGB→YUV conversion inside itself - somebody has to,
+and the cost is intrinsic to rendering in RGB and encoding in YUV (`docs/reports/native_render/`).
+Only a YUV-native renderer or a zero-copy GPU path removes it, and both are renderer projects.
 
 ## 5. Conclusion
 

@@ -39,8 +39,28 @@ never the codec's to begin with: 16.76 ms of work, of which the transform was ~4
 ~8 ms and the resize ~3.5 ms. Remove the resize and the same software encoder reaches 88 fps of
 capacity.
 
-Still unmeasured: the RGB-native codec (`libx264rgb`, which would attack the ~8 ms conversion) and
-zero-copy (which would attack the conversion *and* the upload, at the price of a renderer rewrite).
+## The second lever does not work, and that is worth recording
+
+The same table made an RGB-native codec look like the next thing to try: `libx264rgb` is in this
+wheel and accepts `rgb24`, so the `RGBA → yuv420p` reformat could be skipped entirely. Measured at
+1920×1080 on a representative frame (40 sprites, 40 circles), convert + encode:
+
+| path | time | frame |
+|---|---|---|
+| current: `RGBA` → `reformat(yuv420p)` → `libx264` | **10.21 ms** | 0.4 KB |
+| skip the reformat: `RGB` rows straight into `rgb24` → `libx264rgb` | **9.85 ms** | 0.4 KB |
+| reformat to `bgr24` and keep `libx264rgb` | 5.83 vs 5.03 ms (flat frame, still reformats) | — |
+
+**0.36 ms — 3 %, in the right direction and not enough to matter.** The reason is simple once seen:
+somebody has to turn RGB into YUV, and if the pipeline does not do it, `libx264rgb` does it inside the
+encoder. The conversion is **intrinsic to rendering in RGB and encoding in YUV**; it is not waste that
+a pixel format can remove. Only two things can: a renderer that produces YUV directly (not practical
+with pygame surfaces), or zero-copy on a GPU, where the conversion happens in the encoder's own
+colour-space hardware and never touches system memory.
+
+That closes the cheaper levers honestly: **one worked** — 5.4 ms of work removed by rendering at the
+delivery size — **and one did not**: 0.36 ms from the pixel format. Zero-copy remains the only route
+to the conversion, and it is a renderer project.
 
 ## Caveats
 
