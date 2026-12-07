@@ -23,7 +23,7 @@ def report(placement="all_edge", events=(), render_overdraw=1, client_overdraw=1
     env = {"render_overdraw": render_overdraw, "client_overdraw": client_overdraw,
            "video_applied_y": {"size": [1280, 720], "fps": fps} if video else None,
            "video_applied": {"size": [1280, 720], "fps": fps} if video else None}
-    summary = {"e2e_raw": {"p50": e2e, "p90": p90, "max": p90 * 1.2},
+    summary = {"e2e_raw": {"p50": e2e, "p90": p90, "max": p90 * 1.2, "n": 10},
                "z_fps": {"p50": z_fps}, "ticks_per_s": {"p50": None},
                "cpu_x": {"p50": cpu[0]}, "cpu_y": {"p50": cpu[1]},
                "cpu_z": {"p50": cpu[2]}}

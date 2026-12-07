@@ -15,7 +15,8 @@ regenerated from these; `--check` fails if it drifts.
 <!-- generated: begin catalogue -->
 | dataset | measured | commit | runs | cells | verdict | status |
 |---|---|---|---|---|---|---|
-| `recheck_20261205/` | 2026-12-05 | `5101ce3` | 98 | 98 | 98/98 ok | current |
+| `session_20261206/` | 2026-12-06 | `d0e37d3` | 131 | 131 | 131/131 ok | current |
+| `recheck_20261205/` | 2026-12-05 | `5101ce3` | 98 | 98 | 98/98 ok | superseded (previous session) |
 | `hardware_codec/` | 2026-12-05 | `bba4d1a` | 13 | 12 | 12/12 ok | kept (cannot be re-measured) |
 | `legacy_fallback/` | 2026-12-01 | `see README` | 2 | — | — | kept (cannot be re-measured) |
 | `local_floor/` | 2026-12-01 | `see README` | 3 | — | — | kept (cannot be re-measured) |
@@ -23,10 +24,13 @@ regenerated from these; `--check` fails if it drifts.
 
 <!-- generated: end catalogue -->
 
-The three "kept" datasets are the exception to the one-current-dataset rule: their
-cells cannot be measured on the current build (a different encoder/decoder, a
-fallback threshold set through the environment, and a single machine with no
-tiers), so removing them would leave those findings without evidence.
+The non-current datasets are the exception to the one-dataset-at-a-time rule. Three of
+them cannot be measured on the current build at all (a different encoder/decoder, a
+fallback threshold set through the environment, and a single machine with no tiers), so
+removing them would leave those findings without evidence. `hardware_1080p` can be
+re-measured but is kept apart on purpose, because its two arms need Y rebuilt with a
+different encoder between them. `recheck_20261205` is the previous session, kept as the
+reproducibility comparison the numbers in the sections below are drawn from.
 
 ## Retired datasets (runs kept locally)
 
@@ -44,8 +48,9 @@ tiers), so removing them would leave those findings without evidence.
 
 ## What the re-measurement changed
 
-The whole matrix was measured twice: first across five sessions (2026-12-01 to 12-05), then again
-in one session on 2026-12-05. The second session is what the results document quotes. The
+The whole matrix was measured three times: first across five sessions (2026-12-01 to 12-05), then
+in one session on 2026-12-05, and again on 2026-12-06 in the session the results document now
+quotes (`session_20261206`, 131 runs). The
 differences are the reason this file exists — the "first session" numbers come from the retired
 datasets, whose runs are now local.
 
@@ -163,15 +168,19 @@ Still open beyond the grid:
 processes have been idle since, so the grid cannot be measured until X is restarted and Y and Z are
 brought up again. Nothing else is outstanding.
 
-## State at the end of 2026-12-06
+## Session 2026-12-06 - archived, and what it settled
 
-The session of that evening ran the whole of option B in one go: 132 runs, 45 cells, no
-failed cells and no retries. `campaign_v3` (30 plus the 70 s smoke run), the eleven
+The evening session ran the whole of option B in one go: `campaign_v3` (30), the eleven
 `grid_tier1` combinations (33), the four spike cells (12), Offload C (3), 1080p30 (3),
-`render_load` (24), `client_load` (16) and `stress_matrix` (10).
+`render_load` (24), `client_load` (16) and `stress_matrix` (10) - **131 quoted runs**, no failed
+cells and no retries. It is archived as `docs/reports/session_20261206/` and it is what
+`docs/tests_result.md` is now generated from (`--check` fails if the two drift apart).
 
-**Where the data is.** The runs are in `logs/reports/20261206-1*` - **git-ignored**, so they
-live only on this machine until they are archived. Nothing is committed yet.
+**Where the data is.** `docs/reports/session_20261206/runs/<id>/`, committed - the working-tree
+copies in `logs/reports/` are git-ignored and are only the source. Three pre-session probe runs
+(16:37, 16:58, 17:03 - the same All Edge 720p60 plan) were deliberately left out of `runs/`: the
+campaign already measures that cell five times, so including them would have turned it into n = 8
+and made one row of the table incomparable with the rest. The README records them.
 
 **What the session changed in the report.**
 
@@ -182,20 +191,27 @@ live only on this machine until they are archived. Nothing is committed yet.
   boundary claim, not a contradiction.
 * The 1080p60 streaming cells fail as predicted - All Cloud 4.1 fps and 6.8 s of backlog,
   Offload A/B 4.5 fps with **no latency measured at all** (the client never showed a frame),
-  Offload C 6.5 fps with a state rollback - and each is now labelled instead of giving a number.
+  Offload C 6.5 fps with a state rollback - and each is now labelled instead of given a number.
 * `client renderer x48` / `x64` read 286-319 ms and 7.6-7.7 s, against 114 ms and 3.2 s last
   session: those cells are backlog-dominated, so the range is the honest form.
+* **All Cloud and Offload A/B came out level** (158.2 vs 159.1 ms, +0.6 %) after being 14.8 %
+  apart in the previous session. Both cross the injected leg, so the split of tasks between X and Y
+  is not what latency depends on - the crossing is. The report now says that, and says the A/B
+  *rank* is not a stable finding.
 
 **Two tooling faults were found by comparing, and fixed** (`5ae916d`): a negative tick rate
 (`-60.4/s`, the net advance after a rollback) and `0.0 ms` for latency that was never measured.
+Archiving then exposed two more, fixed before the tables were written: the sheet printed the
+*stored* summary while the gate judged the *repaired* one (so a cell read `0.0 ms` and was labelled
+"e2e not measured" at the same time), and a rollback could produce a negative `wire` rate. Both now
+come from `compare.summarise`, which is the one place that repairs them.
 
-**Resume here:**
+**Caveat on the session itself.** Y ran `b5ccad3` and Z `bb58464` - the tiers disagreed - and X's
+commit is not recorded at all (it reports its protocol string). `environment.builds` has carried the
+right field since; the README states it, and the next session re-measures on one commit.
 
-1. archive `logs/reports/20261206-1*` as the new `docs/reports/session_20261206/`, switch
-   `LATEST` in `tools/results_sheet.py` to it, and let `--write` rebuild both documents;
-2. add the n=8 note for the `All Edge 720p60` cell (the smoke run and the two `client_load`
-   baselines share that plan name);
-3. optionally run grid tiers 2-3 (31 cells, ~1 h 50 min) - the only coverage still missing.
+**Still open:** the 10 s input-history window that censors e2e above ~10 s, the `rtt` that queues
+behind the video it measures, the unexplained 4 fps of All Cloud at 1080p60, and grid tiers 2-3.
 
 ## The hardware question, re-asked properly (2026-12-07)
 

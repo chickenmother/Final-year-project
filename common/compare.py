@@ -95,10 +95,12 @@ def summarise(report):
         "duration_s": report.get("duration_s"),
         "samples": len(report.get("samples") or []),
         # A run whose client never presented a frame has hundreds of samples and
-        # no latency in any of them. 0.0 ms would be a lie, so it is absent.
-        "e2e_p50": (metric(e2e_key) or None),
-        "e2e_p90": metric(e2e_key, "p90"),
-        "e2e_p99": metric(e2e_key, "p99"),
+        # no latency in any of them. 0.0 ms would be a lie - no frame is presented
+        # instantly - so every percentile is absent rather than zero.
+        "e2e_p50": metric(e2e_key) or None,
+        "e2e_p90": metric(e2e_key, "p90") or None,
+        "e2e_p99": metric(e2e_key, "p99") or None,
+        "e2e_max": metric(e2e_key, "max") or None,
         "e2e_source": "raw" if has_raw else "ema",
         "e2e_ema_p50": metric("e2e") if has_raw else None,
         "rtt_p50": metric("rtt"),

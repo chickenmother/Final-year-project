@@ -30,10 +30,11 @@ import common.report as report_mod    # noqa: E402
 DOC = ROOT / "docs" / "tests_result.md"
 HISTORY = ROOT / "docs" / "test_history.md"
 
-LATEST = "recheck_20261205"
-KEPT = ("hardware_codec", "legacy_fallback", "local_floor", "hardware_1080p")
+LATEST = "session_20261206"
+KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor", "hardware_1080p")
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
-STATUS = {"hardware_1080p": "kept (encoder A/B, one build)"}
+STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
+          "recheck_20261205": "superseded (previous session)"}
 
 PLACEMENTS = {
     "all_cloud": "All Cloud",
@@ -109,14 +110,17 @@ def workload_of(report):
 
 def run_row(report):
     summary = report.get("summary") or {}
-    problems = cmp.validity(cmp.summarise(report))
+    # One source of truth: the flattened, repaired view that `validity` judges.
+    # Reading the stored summary here is what let a cell print e2e 0.0 ms (never
+    # measured) while the gate called the same row "e2e not measured".
+    flat = cmp.summarise(report)
+    problems = cmp.validity(flat)
     return {
-        "e2e": (summary.get("e2e_raw") or {}).get("p50"),
-        "p90": (summary.get("e2e_raw") or {}).get("p90"),
-        "max": (summary.get("e2e_raw") or {}).get("max"),
-        "z_fps": (summary.get("z_fps") or {}).get("p50"),
-        "ticks": (summary.get("ticks_per_s") or {}).get("p50")
-                 or (report.get("environment") or {}).get("ticks_per_s"),
+        "e2e": flat.get("e2e_p50"),
+        "p90": flat.get("e2e_p90"),
+        "max": flat.get("e2e_max"),
+        "z_fps": flat.get("z_fps"),
+        "ticks": flat.get("ticks_per_s"),
         "cpu_x": (summary.get("cpu_x") or {}).get("p50"),
         "cpu_y": (summary.get("cpu_y") or {}).get("p50"),
         "cpu_z": (summary.get("cpu_z") or {}).get("p50"),
@@ -189,8 +193,12 @@ def wire_mbps(report, row):
     if messages:
         per_message = channels.get("state_bytes", 0) / messages
         rate = row.get("ticks") or fps      # a chain's state rate is its tick rate
+        if not rate or rate <= 0:
+            return None                     # a rollback must not print a negative rate
         return per_message * 8 * rate / 1e3
     if frames.get("y"):
+        if not fps or fps <= 0:
+            return None
         return frames["y"] * 8192 * fps / 1e6
     return None
 
