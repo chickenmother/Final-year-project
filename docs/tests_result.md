@@ -39,7 +39,7 @@ each one break? Four questions, one table each:
 | `e2e p50`, `p90` | ms | `e2e_raw` — the per-sample latency, **not** the dashboard's EMA. `p90` is the tail this report quotes |
 | `Z fps` | frames/s | a client at 60.0 fps can still be seconds behind — read it with `e2e` |
 | `CPU X/Y/Z` | cores of **one process** | Task Manager shows a percentage of the whole machine: divide by 12 / 16 / 8 |
-| `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread |
+| `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread. `All Edge 720p60 medium` has n = 7 because two of those runs are the `client_load` baseline of the **same plan**, not a second measurement |
 | `machine` load | whole-machine CPU busy (%), RAM, and the three busiest processes over the run | % / MB / names | **every run in this document carries it**, so a row's cost can be checked against what else was using that machine. The tiers themselves appear in `top` as `python.exe` |
 | `wire` | kbit/s on the leg the pattern pays for - X->Y for All Cloud and Offload A/B (`frame_kb.x`), Y->Z for All Edge, state down for client render, state up for Offload C | kbit/s | derived from the achieved frame size x the rate, **not** the configured bitrate; a chain's state rate is its tick rate, so its figure is small |
 

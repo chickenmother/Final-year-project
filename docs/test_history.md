@@ -163,12 +163,59 @@ Still open beyond the grid:
   client's *demand* but never its *capacity*. ~10 lines in `z_client.py` + 6 cells × 3.
 - **a VM sensitivity check** (optional): the same cell on the host and in a VM, to show the
   virtualisation penalty is a constant offset rather than a reordering. 2 runs.
+- **run the audit in the preflight** so a new session cannot be archived with an unexplained row:
+  `tools/audit_session.py` already exits non-zero for one, it is just not wired into the gate yet.
 
 **Blocked at the time of writing (2026-12-05 19:40):** X's link closed at 18:16 and the tier
 processes have been idle since, so the grid cannot be measured until X is restarted and Y and Z are
 brought up again. Nothing else is outstanding.
 
-## Session 2026-12-06 - archived, and what it settled
+## Validity audit of the archived session (2026-12-07)
+
+The archived session is plan B: if the hardware direction does not land, the essay is written from
+these runs. That makes "are these rows valid" a question that has to be answered with a check, not a
+feeling, so `tools/audit_session.py` now audits an archived dataset offline:
+
+```
+.\venv\Scripts\python.exe tools\audit_session.py --dataset session_20261206
+```
+
+It adds four things the run-time gate cannot know: **placement-aware physics** (`e2e >= rtt` only
+where the measured leg is on the frame's path — checked naively it flags 77 of the 131 runs, checked
+per placement it flags two), a **censoring detector** (latency within 1 % of the client's 10 s input
+window is a floor, not a measurement), **classification of every gate reason** into a known class,
+and **verification that the settings the plan asked for were the ones applied** (placement, video
+size and rate, injected delay).
+
+**Result for `session_20261206`:**
+
+| verdict | rows |
+|---|---|
+| quotable | **111** |
+| quotable with a caveat | **20** |
+| not quotable | **0** |
+
+The 20 caveats, and nothing else:
+
+| class | rows | reading |
+|---|---|---|
+| collapse at 1080p60 (All Cloud) | 3 | 4 fps; latency censored at the 10 s window |
+| collapse at 1080p60 (Offload A/B) | 3 | 4.5 fps and **no latency sample at all** |
+| collapse at 1080p60 (Offload C) | 3 | one state rollback per run; 174 ms at 6.5 fps |
+| gate parameter (1080p30) | 3 | the plan declares 30 Hz, the gate default is 57 |
+| collapse at raster ×64 | 6 | the load the cell exists to apply |
+| `e2e` just below its own `rtt` | 2 | 10–12 ms; `rtt` is measured in-band and queues behind the video it times |
+
+**The Y/Z build gap is inert.** `git diff bb58464 b5ccad3` is a two-line removal in `z_client.py`
+(a machine-sampling call) plus twenty lines of `preflight.py` wording — nothing on the latency,
+encode, render or report path. The session README states the gap; this check is why it is a caveat
+and not a defect.
+
+**What the audit does not cover:** X's commit (it reports its protocol string, not a hash), the
+client's 10 s window itself (the fix is in Priority 2), and anything the run did not record. Those
+are named in the session README rather than papered over.
+
+
 
 The evening session ran the whole of option B in one go: `campaign_v3` (30), the eleven
 `grid_tier1` combinations (33), the four spike cells (12), Offload C (3), 1080p30 (3),

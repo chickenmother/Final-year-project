@@ -17,6 +17,32 @@ build identity recorded per tier, the client's focus flag, and the achieved in-f
 | End Z | `bb58464` | **one commit behind Y** — the tiers did not agree during this session |
 | Cloud X | not recorded | X reports its protocol string (`ws3.5`), not a commit hash; that gap is why later sessions compare `environment.builds` |
 
+**The gap is inert, and that is checked rather than assumed.** `git diff bb58464 b5ccad3` is a
+two-line removal in `z_client.py` (a `machine_sampler.sample()` call) plus twenty lines of
+`preflight.py` wording — nothing on the latency, encode, render or report path. So the rows are
+comparable to each other; what they are not is evidence about a single commit, which is why the next
+session re-measures on one.
+
+## Audit — 131 rows, none unquotable
+
+```
+.\venv\Scripts\python.exe tools\audit_session.py --dataset session_20261206
+```
+
+| verdict | rows |
+|---|---|
+| quotable | **111** |
+| quotable with a caveat | **20** |
+| not quotable | **0** |
+
+The 20 caveats are exactly: 3 + 3 + 3 collapses at 1080p60 (All Cloud censored, Offload A/B never
+measured, Offload C rolling back), 3 gate-parameter rows (1080p30 judged against the 57 fps default
+while its plan declares 30 Hz), 6 ×64 cells (the load they exist to apply) and 2 rows where `e2e`
+sits 10–12 ms below their own `rtt` (which is measured in-band, so it queues behind the video it
+times). Nothing else is flagged: no short runs, no missing samples, no incoherent frame rates, no
+setting that was asked for and not applied. `docs/test_history.md` carries the same table.
+
+
 The two faults this session exposed — a negative tick rate after a state rollback, and `0.0 ms`
 recorded for latency that was never measured — were fixed **after** it (`5ae916d`), so the affected
 rows here were produced by pre-fix code. They are still worth archiving because the machine-load
