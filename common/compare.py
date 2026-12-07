@@ -24,7 +24,7 @@ FIELDS = (
     "mode_final", "duration_s", "samples",
     "e2e_p50", "e2e_p90", "e2e_p99", "rtt_p50", "rtt_p90",
     "x_fps", "y_fps", "z_fps", "x_encode_p50", "x_encode_p95", "z_decode_p50",
-    "sim_x", "sim_y", "hit_x", "hit_y", "render_x", "render_y",
+    "sim_x", "sim_y", "hit_x", "hit_y", "render_x", "render_y", "render_z",
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
     "render_tier",
@@ -142,6 +142,8 @@ def summarise(report):
         "hit_y": task("hit", "Y"),
         "render_x": task("render", "X"),
         "render_y": task("render", "Y"),
+        "render_z": task("render", "Z"),   # a local floor draws on the client
+
         "encode_x": task("encode", "X"),
         "encode_y": task("encode", "Y"),
         "net_x": task("net", "X"),
@@ -334,7 +336,12 @@ def validity(row, min_z_fps=MIN_Z_FPS):
         # flow-controlled to 1/(round trip), so its client fps IS its tick rate:
         # judge it against that (with 10% slack), never against 57.
         ticks = row.get("ticks_per_s")
-        if ticks:
+        target = row.get("target_fps")
+        # A local 30 Hz cell ticks at 60 and draws 30 on purpose: the chain rule
+        # ("the client's fps IS its tick rate") would fail it against 53 fps.
+        declares_slower = (target is not None and ticks is not None
+                           and float(target) < 0.95 * float(ticks))
+        if ticks and not declares_slower:
             floor = 0.9 * float(ticks)
             if float(z_fps) < floor:
                 problems.append(f"z_fps {float(z_fps):.1f} < {floor:.1f}"

@@ -20,6 +20,7 @@ regenerated from these; `--check` fails if it drifts.
 | `hardware_codec/` | 2026-12-05 | `bba4d1a` | 13 | 12 | 12/12 ok | kept (cannot be re-measured) |
 | `legacy_fallback/` | 2026-12-01 | `see README` | 2 | — | — | kept (cannot be re-measured) |
 | `local_floor/` | 2026-12-01 | `see README` | 3 | — | — | kept (cannot be re-measured) |
+| `local_floor_on_z/` | 2026-12-07 | `see README` | 27 | — | — | kept (the local floor on End Z, 27 runs) |
 | `hardware_1080p/` | 2026-12-07 | `1e7c66d` | 12 | 12 | 12/12 ok | kept (encoder A/B, one build) |
 | `censoring_check/` | 2026-12-07 | `1b577c1` | 3 | 3 | 3/3 ok | kept (fix confirmation, 3 runs) |
 | `x_nvenc/` | 2026-12-07 | `339c8ab` | 2 | 3 | 3/3 ok | kept (cloud-GPU arm, 3 runs) |

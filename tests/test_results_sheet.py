@@ -185,9 +185,28 @@ class BaselineTests(unittest.TestCase):
 
     def test_a_local_floor_has_its_own_table(self):
         text = "\n".join(rs.baseline_lines([self.local()]))
-        self.assertIn("| resolution / rate | workload |", text)
+        self.assertIn("| measured on | resolution / rate | workload |", text)
         self.assertIn("1280x720 @ 60 Hz", text)
         self.assertIn("render p50 (ms)", text)
+
+    def test_two_hosts_never_pool_into_one_floor_row(self):
+        # A floor is a property of the box: 0.9 ms on one machine and 1.4 ms on
+        # another are two rows, and their average would describe neither.
+        first, second = self.local(), self.local()
+        first["report"]["environment"]["reason"] = "local play on box-a"
+        second["report"]["environment"]["reason"] = "local play on box-b"
+        text = "\n".join(rs.baseline_lines([first, second]))
+        rows = [line for line in text.split("\n") if line.startswith("| box-")]
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all("| 1 |" in row for row in rows), rows)
+
+    def test_the_host_comes_from_the_report_not_the_plan(self):
+        report = self.local()["report"]
+        report["environment"]["reason"] = "local play on box-c"
+        self.assertEqual(rs.local_host(report), "box-c")
+        report["environment"].pop("reason")
+        report["plan"]["name"] = "local floor on box-d (medium, 1280x720, strafe)"
+        self.assertEqual(rs.local_host(report), "box-d")
 
     def test_no_local_runs_means_no_baseline_block(self):
         self.assertEqual(rs.baseline_lines([entry(report())]), [])

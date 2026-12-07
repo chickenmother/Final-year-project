@@ -45,6 +45,7 @@ LOCAL_DATASETS = ("local_floor", "local_floor_on_z")
 EXTRA = ("condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity",
          "probe_1080p_capacity")
 KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
+        "local_floor_on_z",
         "hardware_1080p", "censoring_check", "x_nvenc", "native_render",
         "condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity",
         "probe_1080p_capacity")
@@ -54,6 +55,7 @@ STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
           "resolution_switch": "kept (window-fix verification, 4 runs)",
           "tier2_1080p60_capacity": "kept (tier 2, 1080p60 at capacity, 30 runs)",
           "probe_1080p_capacity": "kept (1080p30 control + send-wait probes, 4 runs)",
+          "local_floor_on_z": "kept (the local floor on End Z, 27 runs)",
           "censoring_check": "kept (fix confirmation, 3 runs)",
           "x_nvenc": "kept (cloud-GPU arm, 3 runs)",
           "native_render": "kept (render-size A/B, 3 runs)",
@@ -81,6 +83,23 @@ SPIKE_TITLE = "300 ms spike on the X↔Y leg (5 s at t=25 s)"
 def is_local(report):
     """A local floor: one machine, no network, no tier to attribute."""
     return ((report.get("environment") or {}).get("placement") or "") == "local"
+
+
+def local_host(report):
+    """Which machine a floor was measured on: two hosts must never pool.
+
+    A floor is a property of the box, not of the study: 0.9 ms on the edge PC and
+    1.4 ms on the weak laptop are two rows, and averaging them would describe a
+    machine that does not exist.
+    """
+    env = report.get("environment") or {}
+    reason = str(env.get("reason") or "")
+    if " on " in reason:
+        return reason.split(" on ", 1)[1].strip()
+    name = str((report.get("plan") or {}).get("name") or "")
+    if " on " in name:                       # "local floor on <host> (...)"
+        return name.split(" on ", 1)[1].split(" (", 1)[0].strip()
+    return "—"                          # a report from before the host was named
 
 
 def _rank(value, order):
@@ -380,19 +399,20 @@ def baseline_lines(runs=None):
         report = entry["report"]
         if not is_local(report):
             continue
-        cells.setdefault((video_of(report), workload_of(report)), []).append(entry)
+        key = (local_host(report), video_of(report), workload_of(report))
+        cells.setdefault(key, []).append(entry)
     if not cells:
         return []
-    lines = ["| resolution / rate | workload | n (runs) | e2e p50 (ms) | p90 (ms) "
-             "| fps (1/s) | render p50 (ms) | status |",
-             "|---|---|---|---|---|---|---|"]
-    for key in sorted(cells, key=lambda k: (_rank(k[0], VIDEO_ORDER),
-                                            _rank(k[1], WORKLOAD_ORDER))):
+    lines = ["| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) "
+             "| p90 (ms) | fps (1/s) | render p50 (ms) | status |",
+             "|---|---|---|---|---|---|---|---|"]
+    for key in sorted(cells, key=lambda k: (k[0], _rank(k[1], VIDEO_ORDER),
+                                            _rank(k[2], WORKLOAD_ORDER))):
         entries = cells[key]
         rows = [e["row"] for e in entries]
         bad = "" if all(r["valid"] for r in rows) else " ✗"
         lines.append(
-            f"| {key[0]} | {key[1]} | {len(rows)} | {e2e_cell(rows)} "
+            f"| {key[0]} | {key[1]} | {key[2]} | {len(rows)} | {e2e_cell(rows)} "
             f"| {dash(median([r['p90'] for r in rows]))} "
             f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
             f"| {dash(median([r['render'] for r in rows]))} | measured |")

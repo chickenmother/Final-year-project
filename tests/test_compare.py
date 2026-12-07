@@ -375,6 +375,33 @@ class ValidityTests(unittest.TestCase):
             task_stats={"render": {"Z": {"n": 60, "p50": 0.4}}})
         self.assertFalse(cmp.load_applied(report))
 
+    def test_a_local_30hz_draw_cell_is_valid_although_it_ticks_at_60(self):
+        # --present-every 2: the simulation keeps its 60 Hz, the player sees 30.
+        # The chain rule would judge that against 0.9 x 58.6 = 53 and fail it.
+        row = {"samples": 10, "rtt_p50": 0.0, "placement": "local", "z_fps": 29.3,
+               "ticks_per_s": 58.6, "tick_backwards": 0, "stalls": 0,
+               "target_fps": 30.0}
+        self.assertEqual(cmp.validity(row), [])
+
+    def test_a_local_30hz_cell_that_misses_its_draw_rate_is_still_invalid(self):
+        row = {"samples": 10, "rtt_p50": 0.0, "placement": "local", "z_fps": 12.0,
+               "ticks_per_s": 58.6, "tick_backwards": 0, "stalls": 0,
+               "target_fps": 30.0}
+        self.assertIn("z_fps 12 < 27", cmp.validity(row))
+
+    def test_a_chain_is_still_judged_by_its_tick_rate(self):
+        # Offload C flow-controls to 1/RTT: 6.5 fps against a 3 tick/s chain is
+        # correct, and must not be re-judged against the 60 Hz it declares.
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 6.5, "ticks_per_s": 3.0,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 60.0}
+        self.assertEqual(cmp.validity(row), [])
+
+    def test_render_z_is_available_for_a_local_run(self):
+        report = _report("20260101-000006", "local", fps=30.0)
+        report["environment"].update(placement="local",
+                                     task_stats={"render": {"Z": {"n": 10, "p50": 9.4}}})
+        self.assertEqual(cmp.summarise(report)["render_z"], 9.4)
+
     def test_target_fps_can_come_from_the_edge_video(self):
         # An All Edge cell streams from Y: X has no video_applied at all, so
         # looking only at the cloud tier left the historical 1080p30 All Edge row
