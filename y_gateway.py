@@ -1593,6 +1593,10 @@ class TestRunner:
             "e2e_censored": state.get("z_censored"),
             # WS6: did the stream drop frames because the client queue filled?
             "y_stream": dict(stream_stats),
+            # WS6: how long Cloud X waited to write each frame. The stages are all
+            # fast at 1080p60 while the stream delivers 4 fps, so this is the number
+            # that says whether X is blocked on the socket or somewhere else.
+            "x_send_wait": (state.get("x_stats") or {}).get("send_wait_ms"),
             # WS6: how the rtt column was obtained. The probe travels on the same
             # link as the video (ping_loop -> the X socket), so when frames queue the
             # probe queues behind them and the figure is a queue depth, not a network

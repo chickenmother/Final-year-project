@@ -21,6 +21,10 @@ from common.xstats import FrameStats
 hires_timer()
 X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
 X_MACHINE = MachineSampler()              # WS6: the box itself, sampled with it
+# WS6: how long a FRAME send blocks on the socket. Every stage this pipeline
+# measures is fast at 1080p60 (render 6.4 + encode 19.2 ms) while the stream
+# delivers 4 fps, so the missing number is the time spent waiting to write.
+SEND_WAIT = collections.deque(maxlen=1200)
 X_BUILD = build_commit()                  # WS6: advertised in every stats message
 quiet_handshake_errors()
 from game.simulation import Game
@@ -129,8 +133,11 @@ async def handler(ws):
     lock = asyncio.Lock()
 
     async def send(data):                 # one writer at a time (frames + control share the socket)
+        t_send = time.perf_counter()
         async with lock:
             await ws.send(data)
+        if isinstance(data, (bytes, bytearray)):      # a frame, not a control message
+            SEND_WAIT.append((time.perf_counter() - t_send) * 1000)
 
     await send(json.dumps({"t": "need_snap"}))
 
@@ -188,6 +195,11 @@ async def handler(ws):
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
                 payload["machine"] = X_MACHINE.summary()   # WS6
                 payload["build"] = X_BUILD                  # WS6: stale-check
+                if SEND_WAIT:
+                    waits = sorted(SEND_WAIT)
+                    payload["send_wait_ms"] = {"n": len(waits),
+                                              "p50": round(waits[len(waits) // 2], 1),
+                                              "max": round(waits[-1], 1)}
                 payload["encoder"] = encoder_name()         # which codec
                 await send(json.dumps(payload))
             elif chain is not None:
@@ -380,6 +392,7 @@ async def handler(ws):
                 # averages and peaks describe the run, not the process lifetime.
                 X_RESOURCES.reset()
                 X_MACHINE.reset()          # WS6: per-run machine load
+                SEND_WAIT.clear()          # WS6: per-run send-wait record
                 continue
             if t == "render":
                 # WS5 H: the plan's render load. Y and Z already honour it; X

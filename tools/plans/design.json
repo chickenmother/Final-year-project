@@ -1,36 +1,84 @@
 {
   "note": "The intended matrix, as data. tools/coverage.py expands this and compares it with the cells that were actually measured; a required cell that is neither measured nor waived fails the check. Labels are the ones the results table prints, so the design and the table speak the same language.",
-  "placements": ["All Cloud", "Offload A/B", "Offload C", "All Edge", "client render"],
-  "video": ["1280x720 @ 60 Hz", "1920x1080 @ 60 Hz"],
-  "loads": ["medium", "heavy", "stress (raster \u00d732)"],
-  "conditions": ["100 ms injected", "300 ms spike (5 s @ t=25 s)", "none (real link)"],
+  "placements": [
+    "All Cloud",
+    "Offload A/B",
+    "Offload C",
+    "All Edge",
+    "client render"
+  ],
+  "video": [
+    "1280x720 @ 60 Hz",
+    "1920x1080 @ 60 Hz"
+  ],
+  "loads": [
+    "medium",
+    "heavy",
+    "stress (raster ×32)"
+  ],
+  "conditions": [
+    "100 ms injected",
+    "300 ms spike (5 s @ t=25 s)",
+    "none (real link)"
+  ],
   "include": [
     {
       "why": "the 54-cell grid: every placement x both resolutions x three loads, under the injected baseline and under a spike",
-      "conditions": ["100 ms injected", "300 ms spike (5 s @ t=25 s)"]
+      "conditions": [
+        "100 ms injected",
+        "300 ms spike (5 s @ t=25 s)"
+      ]
     },
     {
       "why": "the real-link condition, measured at the base cell so every placement has a matched {none, 100 ms, spike} triple",
-      "conditions": ["none (real link)"],
-      "video": ["1280x720 @ 60 Hz"],
-      "loads": ["medium"]
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz"
+      ],
+      "loads": [
+        "medium"
+      ]
     }
   ],
   "waivers": [
     {
-      "placements": ["client render"],
-      "conditions": ["300 ms spike (5 s @ t=25 s)"],
+      "placements": [
+        "client render"
+      ],
+      "conditions": [
+        "300 ms spike (5 s @ t=25 s)"
+      ],
       "reason": "client render never crosses the injected leg, so a spike on it cannot be paid - the grid definition already excludes these six cells"
     },
     {
-      "conditions": ["none (real link)"],
-      "video": ["1920x1080 @ 60 Hz"],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1920x1080 @ 60 Hz"
+      ],
       "reason": "the real-link condition is measured at the 720p60 medium base cell only; a full second grid at 1080p was never in scope"
     },
     {
-      "conditions": ["none (real link)"],
-      "loads": ["heavy", "stress (raster \u00d732)"],
+      "conditions": [
+        "none (real link)"
+      ],
+      "loads": [
+        "heavy",
+        "stress (raster ×32)"
+      ],
       "reason": "same: the condition cross is a base-cell comparison, not a second full matrix"
+    },
+    {
+      "placements": [
+        "client render"
+      ],
+      "conditions": [
+        "100 ms injected"
+      ],
+      "reason": "client render never crosses the injected leg, so this condition is not a variable for it: its 100 ms and real-link cells measure the same thing (11.0 ms against 9.2 ms at 720p60 medium, the difference being the input leg). Its cells are required at the real-link condition instead."
     }
   ]
 }

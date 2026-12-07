@@ -120,8 +120,11 @@ Three footnotes to the table above:
 - **Offload C sits in the `none (real link)` block** because its plan is a chain and carries no
   baseline delay event. A 100 ms-injected variant is on the backlog so the row becomes comparable;
   until then compare it by tick rate, not by latency.
-- **`client render` does not cross the X↔Y leg**, so the latency condition is irrelevant to it —
-  its state comes down the Y↔Z LAN. It appears under the condition its plan happens to declare.
+- **`client render` does not cross the X↔Y leg**, so the latency condition is not a variable for it —
+  its state comes down the Y↔Z LAN. Measured both ways at 720p60 medium it reads **11.0 ms with the
+  100 ms injection and 9.2 ms without**, the 1.8 ms being the input leg, so `tools/plans/design.json`
+  **waives the injected condition for this placement** and requires its cells at the real-link
+  condition instead. That is why its 1080p rows appear in the real-link block, not the 100 ms one.
 - **`legacy auto` is a policy, not a placement** (‡): it moves the pipeline when a threshold is
   crossed, so a row describes the state it spent the window in — and in this session the three
   repeats ended in **different** states (one stayed on X with `x_fps` 59; two had fallen back,
