@@ -95,7 +95,17 @@ bitrate and state are unchanged and only raster cost scales.
 
 <!-- generated: end combinations -->
 
-Four footnotes to the table above:
+**What the marks mean.** One glyph carries three different meanings, so read them apart:
+
+- `✗` **collapse** — the cell was run to overload a tier and the tier fell over (every ×64 cell and
+  every 1080p60 stream). The frame rate *is* the result, not a failure of the run;
+- `✗` **gate parameter** — the plan declares a lower rate than the gate's 57 fps default, so the
+  tool flags the row and not the system: the 1080p30 cell delivers exactly the 30 Hz it asked for;
+- `—` **not measured** — the client presented no new frame at all, so there is no latency to report
+  (Offload A/B at 1080p60). A value that exists but is censored by the client's 10 s input window is
+  printed, and called out in §4.4.
+
+Three footnotes to the table above:
 
 - **Offload C sits in the `none (real link)` block** because its plan is a chain and carries no
   baseline delay event. A 100 ms-injected variant is on the backlog so the row becomes comparable;
@@ -103,10 +113,10 @@ Four footnotes to the table above:
 - **`client render` does not cross the X↔Y leg**, so the latency condition is irrelevant to it —
   its state comes down the Y↔Z LAN. It appears under the condition its plan happens to declare.
 - **`legacy auto` is a policy, not a placement** (†): it moves the pipeline when a threshold is
-  crossed, so its row describes the state it spent the window in. In this session `x_fps` was 0.56,
-  i.e. it did not switch.
-- **One stress row shows `—` for video**: its plan lacked the video block when it ran. The plan is
-  fixed and the row is re-measured in the next session.
+  crossed, so a row describes the state it spent the window in — and in this session the three
+  repeats ended in **different** states (one stayed on X with `x_fps` 59; two had fallen back,
+  `x_fps` 0, with `mode_final` Y and X). The row is therefore an average over behaviours, which is
+  exactly the point §4.6 makes with it: a fallback spends one window in two states.
 
 ## 2. Load sweeps
 
@@ -224,6 +234,45 @@ edge, with the queue drifting 62–2,188 ms across repeats and End Z at 50–56 
 End Z on Y's host, so this comparison is within-session and its absolutes are not comparable to the
 laptop-Z sessions.
 
+**4.9 Why the irregular rows are irregular.** One test separates a capacity limit from
+everything else: if a tier is capacity-bound, its measured frame rate equals **1 / (its own
+per-frame work)**. It does for the ×64 cells and fails by an order of magnitude everywhere the
+streams collapse.
+
+| cell | per-frame work (tier) | implied capacity | measured | measured / capacity | reading |
+|---|---|---|---|---|---|
+| All Edge ×64 | 25.8 ms | 38.8 fps | 36.5 | **0.94** | capacity |
+| client render ×64 | 20.6 ms | 48.5 fps | 47.0 | **0.97** | capacity |
+| All Edge 1080p60 | 16.8 ms | 59.5 fps | 52.9 | 0.89 | capacity, on the knife edge |
+| All Cloud 1080p60 | 25.6 ms | 39.1 fps | 4.1 | **0.10** | **stall** |
+| Offload A/B 1080p60 | 25.6 ms | 39.0 fps | 0.2–19.9 | 0.01–0.51 | **stall** |
+| Offload C 1080p60 | 12.7 ms | 78.9 fps | 6.5 | **0.08** | **flow control** |
+| All Edge 1080p30 | 13.1 ms | 76.3 fps | 30.0 | 0.39 | declared 30 Hz |
+
+The machine's own load says the same thing from the other side. All Cloud at 1080p60 delivers **4 fps
+with Y at 4.1–4.4 % busy** and X at 1.79 of 12 cores — a processor that is 96 % idle cannot be the
+reason a stream sits ten times below its own capacity. The ×64 cells are the opposite case and still
+are not "the CPU is full": All Edge at ×64 is capacity-bound while using **1.03 of 16 cores**,
+because the per-frame chain — render → convert → encode — is **serial**, one frame deep. That is why
+more cores cannot help, and why the only real remedies are shortening the chain or removing frames.
+
+What that chain costs at 1080p60, and who can remove each term:
+
+| term | cost | removable by |
+|---|---|---|
+| render (blits + 1280×720 → 1920×1080 upscale, 5.4 ms of it `smoothscale`) | 4.7–6.4 ms | rendering at the delivery size |
+| `RGBA → yuv420p` conversion (`tobytes` → `from_bytes` → `reformat`) | **8.1 ms** | an RGB-native codec, or zero-copy |
+| H.264 transform (libx264 ultrafast) | ~4 ms | NVENC |
+| host → device upload | 1–2 ms | zero-copy only |
+
+This is the whole of §4.8 in one line: **a GPU codec replaces the smallest term and adds the last
+one** — measured 12.1 → 12.2 ms at 1080p60 with the accelerator demonstrably running. Two cheaper
+levers follow from the same table: rendering at the delivery size (removes most of the upscale,
+taking All Edge 1080p60 from 16.8 to ~13 ms of work, i.e. off the knife edge) and an RGB-native
+codec (`libx264rgb` ships in the wheel; removes most of the 8.1 ms, at the price of a 4:4:4 profile).
+Neither has been measured end to end yet; both are cheaper than the renderer rewrite that zero-copy
+would need.
+
 ## 5. Conclusion
 
 **Placement is the dominant variable, and each step removes something different.** Moving the
@@ -241,6 +290,15 @@ rescues it.
   drifts (63–165 ms across days). The Y↔Z LAN hop drifts too (5–6 ms in one session, 10–14 in
   another) and moves every edge-side absolute value by several ms — `docs/test_history.md` records
   the comparison.
+- **`rtt` is measured in-band, so it is queue-inclusive.** The probe shares the socket with the
+  video, so when seconds of frames are queued the ping queues behind them: it reads **5.7 s**
+  (All Cloud 1080p60) and **13.9 s** (Offload A/B 1080p60) while the Y↔Z hop stays at 3.7 ms. It is
+  also why two healthy rows show `e2e` 10–12 ms *below* their own `rtt`. Wherever a stream is
+  saturated, read this column as a queue depth, not as a network round trip.
+- **Latency saturates at the client's 10 s input window.** Z keeps `Z_INPUT_HZ × 10` input
+  timestamps; a frame whose input has aged out is never paired with it and **no sample is written**.
+  The 6.8 s median and 9.9 s p90 of All Cloud 1080p60 are therefore a floor, and the 1080p60 penalty
+  in this report is understated rather than overstated.
 - **Z is on the LAN.** A remote client adds a leg this matrix does not have — and client render,
   which sends state rather than pixels, is exactly the pattern whose ranking would change.
 - **One game, one seed**, 2D sprites: the boundary in §4.3 is a boundary of this renderer.
