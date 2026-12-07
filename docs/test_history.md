@@ -21,6 +21,7 @@ regenerated from these; `--check` fails if it drifts.
 | `legacy_fallback/` | 2026-12-01 | `see README` | 2 | — | — | kept (cannot be re-measured) |
 | `local_floor/` | 2026-12-01 | `see README` | 3 | — | — | kept (cannot be re-measured) |
 | `hardware_1080p/` | 2026-12-07 | `1e7c66d` | 12 | 12 | 12/12 ok | kept (encoder A/B, one build) |
+| `censoring_check/` | 2026-12-07 | `1b577c1` | 3 | 3 | 3/3 ok | kept (fix confirmation, 3 runs) |
 
 <!-- generated: end catalogue -->
 
@@ -236,10 +237,16 @@ predate both fields, which is why their 1080p60 rows are explained in prose (§4
 results, and the audit table above) rather than marked. What it guarantees is that the next session's
 collapsed rows carry their own caveat in the data.
 
-Confirming it end to end is three runs: the All Cloud 1080p60 cell, which should report
-`e2e_censored > 0` and print `≥ 6.8 s` instead of `6844.4`. That is the first step that needs End Z
-restarted, because `z_client.py` is one of the files that changed.
+**Confirmed end to end the same afternoon** (`docs/reports/censoring_check/`, `1b577c1`): three
+valid repeats of All Cloud at 1080p60 reported **35, 89 and 132** censored frames, one of them with
+no measurable latency at all, and the table now prints the cell as **`≥ 6800.3`**. The same runs
+record `environment.rtt_method` and — for the first time in this archive — **Cloud X's own encoder**
+(`codecs.x = libx264`).
 
+That session also produced the first real catch by the audit tool: a fourth run had its Cloud X link
+drop two seconds in, fell back to the edge, and reported `placement_applied: false` with
+`codecs.x: null`. `tools/audit_session.py` marked it **not quotable** and it was replaced by a
+repeat, which is the difference between a check that is written down and one that is used.
 
 ## Session 2026-12-06 - archived, and what it settled
 
