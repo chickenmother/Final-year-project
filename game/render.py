@@ -41,6 +41,12 @@ _player_cache = {}
 # a plan can raise it per run (``render_overdraw``), and Y forwards the value to
 # End Z because in client_render D runs there.
 _OVERDRAW = max(1, min(64, int(os.environ.get("FYP_RENDER_OVERDRAW", "1") or 1)))
+# WS6 "render at the delivery size": draw the scene straight into the frame the
+# encoder wants instead of rendering at the world size and resizing. The resize
+# costs 2.7 ms (scale) to 5.4 ms (smoothscale) at 1920x1080 on this rig, and it
+# also blurs the frame it produces, so it is worth asking what a native-size
+# renderer costs. Off by default: the shipped behaviour is unchanged.
+_NATIVE = os.environ.get("FYP_RENDER_NATIVE") == "1"
 
 
 def set_overdraw(n):
@@ -93,12 +99,12 @@ def _rock(w):
     return surf
 
 
-def _hp_bar(surf, rect, hp, max_hp, color=(80, 220, 120)):
+def _hp_bar(surf, rect, hp, max_hp, color=(80, 220, 120), scale=1.0):
     if max_hp <= 0:
         return
     width = max(1, rect.width)
-    h = 4
-    x, y = rect.left, rect.top - 7
+    h = max(1, int(round(4 * scale)))
+    x, y = rect.left, rect.top - int(round(7 * scale))
     pygame.draw.rect(surf, (40, 40, 40), (x, y, width, h))
     frac = max(0.0, min(1.0, hp / max_hp))
     pygame.draw.rect(surf, color, (x, y, int(width * frac), h))
@@ -106,33 +112,52 @@ def _hp_bar(surf, rect, hp, max_hp, color=(80, 220, 120)):
 
 def render_surface(game, size, smooth=True):
     world_w, world_h = game.workload.width, game.workload.height
-    frame = _frame(world_w, world_h)
+    # Native mode draws into the delivery-sized frame with every coordinate scaled:
+    # same scene, same entity counts, no resize afterwards.
+    native = _NATIVE and tuple(size) != (world_w, world_h)
+    if native:
+        width, height = int(size[0]), int(size[1])
+        sx, sy = width / float(world_w), height / float(world_h)
+    else:
+        width, height, sx, sy = world_w, world_h, 1.0, 1.0
+    frame = _frame(width, height)
     frame.fill((0, 0, 0))
+
+    def box(rect):
+        """The same rectangle in frame coordinates (identity when not native)."""
+        if sx == 1.0 and sy == 1.0:
+            return rect
+        return pygame.Rect(int(rect.x * sx), int(rect.y * sy),
+                           max(1, int(rect.w * sx)), max(1, int(rect.h * sy)))
 
     # WS5: the loop body is the scene; repeating it redraws the same pixels at
     # the same places, so the frame is unchanged while the raster cost scales -
     # the "heavier renderer" axis with the simulation held constant.
     for _ in range(_OVERDRAW):
-        frame.blit(_background(world_w, world_h), (0, 0))
+        frame.blit(_background(width, height), (0, 0))
 
         for obstacle in game.obstacles:
-            frame.blit(_rock(obstacle.rect.width), obstacle.rect)
+            frame.blit(_rock(max(1, int(obstacle.rect.width * sx))), box(obstacle.rect))
 
         for bot in game.bots:
-            pygame.draw.rect(frame, (210, 90, 70), bot.rect)
-            pygame.draw.rect(frame, (255, 210, 120), bot.rect, 2)
-            _hp_bar(frame, bot.rect, bot.hp, bot.max_hp, (230, 90, 90))
+            rect = box(bot.rect)
+            pygame.draw.rect(frame, (210, 90, 70), rect)
+            pygame.draw.rect(frame, (255, 210, 120), rect, 2)
+            _hp_bar(frame, rect, bot.hp, bot.max_hp, (230, 90, 90), scale=sy)
 
-        frame.blit(_player(game.player.rect.size), game.player.rect)
-        _hp_bar(frame, game.player.rect, game.player.hp, game.player.max_hp)
+        frame.blit(_player((max(1, int(game.player.rect.w * sx)),
+                            max(1, int(game.player.rect.h * sy)))), box(game.player.rect))
+        _hp_bar(frame, box(game.player.rect), game.player.hp, game.player.max_hp,
+                scale=sy)
 
         for bullet in game.bullets:
-            pygame.draw.rect(frame, (255, 225, 90), bullet.rect)
+            pygame.draw.rect(frame, (255, 225, 90), box(bullet.rect))
 
         for p in game.effects.particles:
-            pygame.draw.circle(frame, p.color, (int(p.x), int(p.y)), max(1, int(p.radius)))
+            pygame.draw.circle(frame, p.color, (int(p.x * sx), int(p.y * sy)),
+                               max(1, int(p.radius * sx)))
 
-    if size == (world_w, world_h):
+    if native or tuple(size) == (world_w, world_h):
         return frame
     scaler = pygame.transform.smoothscale if smooth else pygame.transform.scale
     return scaler(frame, size)

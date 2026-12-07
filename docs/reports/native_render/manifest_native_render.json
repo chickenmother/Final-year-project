@@ -1,0 +1,108 @@
+{
+  "started": "2026-12-07T16:19:27",
+  "finished": "2026-12-07T16:22:53",
+  "commit": "1246342",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 3,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "grid_all_edge_1080p60_medium_100ms",
+      "path": "tools\\plans\\grid_all_edge_1080p60_medium_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261207-161930",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_1080p60_medium_100ms",
+      "path": "tools\\plans\\grid_all_edge_1080p60_medium_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261207-162039",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_1080p60_medium_100ms",
+      "path": "tools\\plans\\grid_all_edge_1080p60_medium_100ms.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261207-162147",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261207-161930",
+    "20261207-162039",
+    "20261207-162147"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\native_render.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\grid_all_edge_1080p60_medium_100ms.json"
+  ]
+}

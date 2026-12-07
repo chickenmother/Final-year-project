@@ -280,5 +280,67 @@ class StepSplitTests(unittest.TestCase):
         self.assertEqual(local.tick, 400)
 
 
+class NativeRenderTests(unittest.TestCase):
+    """WS6: drawing at the delivery size must not pay the resize it replaces.
+
+    The claim under test is the one in the results document - that a native-size
+    renderer removes 2-3 ms per 1080p frame - so the test has to prove the scaler is
+    not called at all, not merely that the output has the right size.
+    """
+
+    def setUp(self):
+        from game import render as render_mod
+        self.render = render_mod
+        self.was_native = render_mod._NATIVE
+        self.game = Game("medium", seed=12345)
+        for _ in range(60):
+            self.game.step("d")
+
+    def tearDown(self):
+        self.render._NATIVE = self.was_native
+
+    def test_native_draws_the_delivery_size_without_scaling(self):
+        self.render._NATIVE = True
+        # The first native frame legitimately generates the background and the scaled
+        # sprites, and caches them; the claim is that the steady state does no resize.
+        self.game.render_surface((1920, 1080), smooth=False)
+        original = (self.render.pygame.transform.scale,
+                    self.render.pygame.transform.smoothscale)
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("a native render must not resize the frame")
+
+        self.render.pygame.transform.scale = refuse
+        self.render.pygame.transform.smoothscale = refuse
+        try:
+            surface = self.game.render_surface((1920, 1080), smooth=False)
+        finally:
+            (self.render.pygame.transform.scale,
+             self.render.pygame.transform.smoothscale) = original
+        self.assertEqual(surface.get_size(), (1920, 1080))
+
+    def test_without_the_flag_the_frame_is_still_resized(self):
+        from game import render as render_mod
+        self.render._NATIVE = False
+        calls = []
+        original = render_mod.pygame.transform.scale
+        render_mod.pygame.transform.scale = lambda surf, size: calls.append(size) or original(surf, size)
+        try:
+            surface = self.game.render_surface((1920, 1080), smooth=False)
+        finally:
+            render_mod.pygame.transform.scale = original
+        self.assertEqual(surface.get_size(), (1920, 1080))
+        self.assertEqual(calls, [(1920, 1080)])
+
+    def test_the_flag_off_path_is_unchanged_at_the_world_size(self):
+        # At the world size there was never a resize; both modes must agree byte for byte.
+        self.render._NATIVE = False
+        off = self.game.render_surface((1280, 720), smooth=False)
+        self.render._NATIVE = True
+        on = self.game.render_surface((1280, 720), smooth=False)
+        self.assertEqual(off.get_size(), on.get_size())
+        self.assertEqual(bytes(off.get_view("1")), bytes(on.get_view("1")))
+
+
 if __name__ == "__main__":
     unittest.main()

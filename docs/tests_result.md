@@ -276,11 +276,13 @@ What that chain costs at 1080p60, and who can remove each term:
 
 This is the whole of §4.8 in one line: **a GPU codec replaces the smallest term and adds the last
 one** — measured 12.1 → 12.2 ms at 1080p60 with the accelerator demonstrably running. Two cheaper
-levers follow from the same table: rendering at the delivery size (removes most of the upscale,
-taking All Edge 1080p60 from 16.8 to ~13 ms of work, i.e. off the knife edge) and an RGB-native
-codec (`libx264rgb` ships in the wheel; removes most of the 8.1 ms, at the price of a 4:4:4 profile).
-Neither has been measured end to end yet; both are cheaper than the renderer rewrite that zero-copy
-would need.
+levers follow from the same table, and **the first is now measured** (`docs/reports/native_render/`,
+`FYP_RENDER_NATIVE=1`): drawing the scene at the delivery size instead of upscaling it takes Y's
+per-frame work at 1080p60 from **16.76 to 11.35 ms** (render 4.67 → 1.22, encode 12.09 → 10.12) and
+turns a bimodal cell — 75.8 ms to 1,637.5 ms across three repeats, 52.9 fps median — into one that
+holds **60.1 fps at 89.5–93.0 ms in all three**. The second lever, an RGB-native codec
+(`libx264rgb` ships in the wheel; it would attack most of the 8.1 ms conversion, at the price of a
+4:4:4 profile), is not measured. Both are far cheaper than the renderer rewrite zero-copy would need.
 
 ## 5. Conclusion
 
