@@ -25,6 +25,7 @@ regenerated from these; `--check` fails if it drifts.
 | `x_nvenc/` | 2026-12-07 | `339c8ab` | 2 | 3 | 3/3 ok | kept (cloud-GPU arm, 3 runs) |
 | `native_render/` | 2026-12-07 | `1246342` | 3 | 3 | 3/3 ok | kept (render-size A/B, 3 runs) |
 | `condition_cross_20261207/` | 2026-12-07 | `79f348c` | 13 | 20 | 13/20 ok, 7 failed | kept (real-link condition, 13 runs) |
+| `resolution_switch/` | 2026-12-07 | `aafdfda` | 4 | 4 | 4/4 ok | kept (window-fix verification, 4 runs) |
 
 <!-- generated: end catalogue -->
 

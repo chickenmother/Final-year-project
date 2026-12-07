@@ -69,8 +69,9 @@ bitrate and state are unchanged and only raster cost scales.
 | Offload C | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 171.7 | 196.5 | 6.5 | 3 | 0.01 / 0.22 / 0.22 |
 | Offload C | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | 174.1 | 191.2 | 6.5 ✗ | 3 | 0.01 / 0.14 / 0.19 |
 | All Edge | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 20.9 | 29.7 | 60.0 | 2015 | 0.01 / 1.03 / 0.71 |
-| All Edge | 1280x720 @ 60 Hz | medium | 100 ms injected | 7 | 20.4 | 25.4 | 60.0 | 2015 | 0.01 / 0.90 / 0.68 |
+| All Edge † | 1280x720 @ 60 Hz | medium | 100 ms injected | 9 | 20.4 | 25.7 | 60.0 | 2015 | 0.01 / 0.88 / 0.71 |
 | All Edge | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 4 | 62.9 | 69.7 | 59.5 | 2000 | 0.01 / 1.56 / 0.69 |
+| All Edge † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 2 | 401.2 | 494.4 | 60.0 | 1940 | 0.01 / 1.98 / 1.42 |
 | client render | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 11.0 | 13.2 | 60.0 | 4300 | 0.01 / 0.06 / 0.23 |
 | client render | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 6 | 15.5 | 18.8 | 60.0 | 4300 | 0.01 / 0.06 / 0.73 |
 
