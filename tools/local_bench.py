@@ -38,13 +38,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from common import report as report_mod      # noqa: E402
+from common.machine import MachineSampler     # noqa: E402
+from common.resources import ResourceSampler  # noqa: E402
 from common.inputs import pattern_keys       # noqa: E402
 from common.testplan import TestPlan         # noqa: E402
 from common.win import hires_timer           # noqa: E402
 
 
 def measure(game, screen, pygame, size, warmup_s, duration_s, pattern,
-            sample_hz=5.0, present_every=1):
+            sample_hz=5.0, present_every=1, resources=None, machine=None):
     """Step/render/present locally; return ``(samples, events, drawn)``.
 
     ``present_every`` > 1 keeps the simulation at its own 60 Hz and draws only
@@ -88,7 +90,16 @@ def measure(game, screen, pygame, size, warmup_s, duration_s, pattern,
 
         if now >= next_sample:
             if now >= t_measure:                  # warm-up frames are not data
+                # The local floor renders, ticks and presents on one box, so its
+                # CPU is the whole cost: recorded as cpu_z (cores) exactly as the
+                # grid's client rows are, so the same column means the same thing.
+                view = resources.sample() if resources is not None else {}
+                if machine is not None:
+                    machine.sample()
                 samples.append({
+                    "cpu_z": view.get("cpu_avg"),
+                    "rss_z": view.get("rss_mb"),
+                    "cpu_x": 0.0, "cpu_y": 0.0,
                     "t": round(now - t_measure, 2),
                     "mode": "local", "mode_override": None,
                     "tick": game.tick, "paused": False,
@@ -159,10 +170,13 @@ def run(args):
             print(f"local floor: overdraw not applied ({exc!r})")
 
     game = Game(args.workload, seed=args.seed, config=config)
+    resources = ResourceSampler()
+    machine = MachineSampler()
     started = time.time()
     samples, events, drawn = measure(game, screen, pygame, size, args.warmup,
                                      args.duration, args.pattern,
-                                     present_every=args.present_every)
+                                     present_every=args.present_every,
+                                     resources=resources, machine=machine)
     finished = time.time()
     fill_rates(samples, args.duration, drawn=drawn)
     draw_hz = max(1, round(60 / max(1, int(args.present_every))))
@@ -196,6 +210,10 @@ def run(args):
         # load gate reads whichever tier rendered, and this is also the number
         # the baseline row quotes as "what a frame costs here".
         "task_stats": {"render": {"Z": dict(render_stats)}}, "offload": {},
+        # Same shapes the grid runs use, so a reader can compare "who pays" on
+        # this box with the client's share of a streamed row.
+        "resources": {"z": resources.summary()},
+        "machine": {"z": machine.summary()},
         "render_overdraw": overdraw,
         "client_overdraw": overdraw,
         # fps here is the DRAW rate: local play has no stream rate, and the

@@ -189,6 +189,13 @@ class BaselineTests(unittest.TestCase):
         self.assertIn("1280x720 @ 60 Hz", text)
         self.assertIn("render p50 (ms)", text)
 
+    def test_the_floor_quotes_the_cpu_it_costs(self):
+        # On one machine the CPU is the whole cost, so the floor table carries the
+        # same "cores" figure the grid's client column does.
+        text = "\n".join(rs.baseline_lines([self.local()]))
+        self.assertIn("CPU Z (cores)", text)
+        self.assertIn("0.68", text)          # the helper's cpu_z p50
+
     def test_two_hosts_never_pool_into_one_floor_row(self):
         # A floor is a property of the box: 0.9 ms on one machine and 1.4 ms on
         # another are two rows, and their average would describe neither.

@@ -404,8 +404,8 @@ def baseline_lines(runs=None):
     if not cells:
         return []
     lines = ["| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) "
-             "| p90 (ms) | fps (1/s) | render p50 (ms) | status |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for key in sorted(cells, key=lambda k: (k[0], _rank(k[1], VIDEO_ORDER),
                                             _rank(k[2], WORKLOAD_ORDER))):
         entries = cells[key]
@@ -415,7 +415,8 @@ def baseline_lines(runs=None):
             f"| {key[0]} | {key[1]} | {key[2]} | {len(rows)} | {e2e_cell(rows)} "
             f"| {dash(median([r['p90'] for r in rows]))} "
             f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
-            f"| {dash(median([r['render'] for r in rows]))} | measured |")
+            f"| {dash(median([r['render'] for r in rows]))} "
+            f"| {dash(median([r['cpu_z'] for r in rows]), 2)} | measured |")
     lines.append("")
     return lines
 

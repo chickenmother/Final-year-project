@@ -83,19 +83,19 @@ rate and leaves the simulation at 60 Hz, which is the closest local analogue of 
 cells further down.
 
 <!-- generated: begin baseline -->
-| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) | p90 (ms) | fps (1/s) | render p50 (ms) | status |
-|---|---|---|---|---|---|---|---|
-| CHICKEN_MOTHER | 1280x720 @ 60 Hz | medium | 2 | 0.9 | 1.2 | 59.0 | — | measured |
-| MATSLABSUNGKY | 1280x720 @ 60 Hz | medium | 1 | 0.8 | 1.0 | 58.7 | — | measured |
-| PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.4 | 1.9 | 58.5 | 0.9 | measured |
-| PC23-148D | 1280x720 @ 60 Hz | heavy | 3 | 2.3 | 3.6 | 58.6 | 1.4 | measured |
-| PC23-148D | 1280x720 @ 60 Hz | stress (raster ×32) | 3 | 11.3 | 13.8 | 58.6 | 10.8 | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | medium | 3 | 7.6 | 9.2 | 29.3 | 6.6 | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | heavy | 3 | 7.8 | 10.2 | 29.3 | 6.0 | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | stress (raster ×32) | 3 | 14.1 | 17.8 | 29.2 | 13.1 | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | medium | 3 | 4.8 | 6.5 | 58.6 | 3.8 | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | heavy | 3 | 5.4 | 6.7 | 58.6 | 4.1 | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | stress (raster ×32) | 3 | 13.4 | 14.0 | 58.9 | 12.4 | measured |
+| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) | p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |
+|---|---|---|---|---|---|---|---|---|
+| CHICKEN_MOTHER | 1280x720 @ 60 Hz | medium | 2 | 0.9 | 1.2 | 59.0 | — | — | measured |
+| MATSLABSUNGKY | 1280x720 @ 60 Hz | medium | 1 | 0.8 | 1.0 | 58.7 | — | — | measured |
+| PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.4 | 1.9 | 58.5 | 0.9 | — | measured |
+| PC23-148D | 1280x720 @ 60 Hz | heavy | 3 | 2.3 | 3.6 | 58.6 | 1.4 | — | measured |
+| PC23-148D | 1280x720 @ 60 Hz | stress (raster ×32) | 3 | 11.3 | 13.8 | 58.6 | 10.8 | — | measured |
+| PC23-148D | 1920x1080 @ 30 Hz | medium | 3 | 7.6 | 9.2 | 29.3 | 6.6 | — | measured |
+| PC23-148D | 1920x1080 @ 30 Hz | heavy | 3 | 7.8 | 10.2 | 29.3 | 6.0 | — | measured |
+| PC23-148D | 1920x1080 @ 30 Hz | stress (raster ×32) | 3 | 14.1 | 17.8 | 29.2 | 13.1 | — | measured |
+| PC23-148D | 1920x1080 @ 60 Hz | medium | 3 | 4.8 | 6.5 | 58.6 | 3.8 | — | measured |
+| PC23-148D | 1920x1080 @ 60 Hz | heavy | 3 | 5.4 | 6.7 | 58.6 | 4.1 | — | measured |
+| PC23-148D | 1920x1080 @ 60 Hz | stress (raster ×32) | 3 | 13.4 | 14.0 | 58.9 | 12.4 | — | measured |
 
 <!-- generated: end baseline -->
 
