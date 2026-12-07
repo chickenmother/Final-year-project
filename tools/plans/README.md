@@ -33,7 +33,7 @@ A plan is JSON: `placement` (+ `placement_tasks` for `custom`), `workload`, `y_v
 | 300 ms spike → All Edge | `ws5_spike_all_edge` | 3 | p90 23.95 ms |
 | 300 ms spike → client_render | `ws5_spike_client_render` | 3 | p90 13.30 ms |
 | 300 ms spike → legacy | `ws5_spike_legacy` | 3 | 20.60 ms — **already in fallback**, not a switch test |
-| **Offload C** (A,B,C→X · D,E→Y) | `ws5_offload_c` | 3 | 56.50 ms at **17.1 tick/s** |
+| **Offload D/E** (A,B,C→X · D,E→Y) | `ws5_offload_c` | 3 | 56.50 ms at **17.1 tick/s** |
 | All Edge **1080p30** | `ws5_1080p30_all_edge` | 3 | 35.30 ms · 30.0 fps · Z 0.70 cores |
 
 ### C. Render-load boundary — `docs/reports/render_load/`
@@ -55,7 +55,7 @@ A plan is JSON: `placement` (+ `placement_tasks` for `custom`), `workload`, `y_v
 |---|---|---|---|
 | All Cloud ×32 | `ws5_ovd32_all_cloud` | 2 | 40.1 fps ✗ (e2e 981 ms) |
 | Offload A/B ×32 | `ws5_ovd32_offload_ab` | 2 | 60.0 fps (X 8.9 + 15.0 ms) |
-| Offload C ×32 | `ws5_ovd32_offload_c` | 2 | 14.5 fps (flow-gated) |
+| Offload D/E ×32 | `ws5_ovd32_offload_c` | 2 | 14.5 fps (flow-gated) |
 | All Edge ×32 | `ws5_ovd32_all_edge` | 2 | 52 fps ✗ |
 | client_render ×32 | `ws5_ovd32_client_render` | 2 | 60.0 fps (Z 9.5 ms) |
 
@@ -112,7 +112,7 @@ time. `grid_order.txt` orders them so a short session still fills the top:
 
 | tier | what it fills |
 |---|---|
-| 1 | 720p60 heavy × the four streaming patterns · Offload C with the 100 ms baseline · 720p60 spike × Offload A/B and Offload C · 1080p60 medium × four streaming patterns |
+| 1 | 720p60 heavy × the four streaming patterns · Offload D/E with the 100 ms baseline · 720p60 spike × Offload A/B and Offload D/E · 1080p60 medium × four streaming patterns |
 | 2 | 1080p60 heavy and ×32 for every placement |
 | 3 | every streaming cell under a spike while the renderer is loaded (heavy and ×32) |
 

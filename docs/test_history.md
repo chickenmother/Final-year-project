@@ -65,7 +65,7 @@ datasets, whose runs are now local.
 |---|---|---|---|---|
 | All Cloud, 720p60, 100 ms | 185.8 ms (campaign_v3, n=5) | 183.6 ms (n=5) | −2.2 ms (−1.2 %) | within range |
 | Offload A/B, 720p60, 100 ms | 159.4 ms (campaign_v3, n=5) | 156.4 ms (n=5) | −3.0 ms (−1.9 %) | within range |
-| Offload C, 720p60, no injection | 56.5 ms (campaign_v3_b, n=3) | 58.5 ms (n=3) | +2.0 ms (+3.6 %) | within range |
+| Offload D/E, 720p60, no injection | 56.5 ms (campaign_v3_b, n=3) | 58.5 ms (n=3) | +2.0 ms (+3.6 %) | within range |
 | All Edge, 720p60, 100 ms | 16.8 ms (campaign_v3, n=5) | 22.6 ms (n=7) | +5.8 ms (+34.5 %) | Y↔Z hop 5.5 → 11.9 ms |
 | client render, 720p60, 100 ms | 8.0 ms (campaign_v3, n=5) | 10.3 ms (n=5) | +2.3 ms (+28.8 %) | same hop, state only |
 | client render, 1080p60 | 13.3 ms (campaign_v3, n=5) | 14.5 ms (n=5) | +1.2 ms (+9.0 %) | within range |
@@ -73,7 +73,7 @@ datasets, whose runs are now local.
 | All Edge ×32 | 66.0 ms (render_load, n=2) | 73.0 ms (n=4) | +7.0 ms (+10.6 %) | same hop, under load |
 | client render ×32 | 15.5 ms (render_load, n=2) | 16.0 ms (n=4) | +0.5 ms (+3.4 %) | within range |
 | Offload A/B ×32 | 165.6 ms (stress_matrix, n=2) | 166.1 ms (n=2) | +0.5 ms (+0.3 %) | within range |
-| Offload C ×32 | 73.6 ms (stress_matrix, n=2) | 71.1 ms (n=2) | −2.6 ms (−3.5 %) | within range |
+| Offload D/E ×32 | 73.6 ms (stress_matrix, n=2) | 71.1 ms (n=2) | −2.6 ms (−3.5 %) | within range |
 | **All Cloud ×32** | **981.0 ms, 40.1 fps** (stress_matrix, n=1) | **234.6 ms, 58.9 fps** (n=2) | −746.4 ms (−76.1 %) | **does not reproduce** — see below |
 | client render ×48 | 32.3 ms (client_load, n=2) | 114.3 ms (n=2) | +82.0 ms | one step from the ×64 cliff |
 | client render ×64 | 1,952.2 ms (client_load, n=2) | 3,216.1 ms (n=2) | +1,263.8 ms | both past the cliff |
@@ -119,7 +119,7 @@ found four things that had been read as measurement when they were not:
 2. **Two ×32 cells had been measured before the load reached the tier that renders** — the plan
    asked for 32 raster passes and the tier drew once. One rule now excludes such rows from every
    average (`common.compare.load_applied`), and they print `⚠` instead of quietly lowering a median.
-3. **Offload C was described as shipping "one JPEG per tick".** The reports record
+3. **Offload D/E was described as shipping "one JPEG per tick".** The reports record
    `state_msgs 972`, `pixel_msgs 0`: what crosses is the *state*, and what it costs is a tick rate
    (flow control at 1/RTT), not bandwidth. The finding was rewritten around that.
 4. **The legacy fallback row is not repeatable.** With its shipped thresholds it moved the pipeline
@@ -164,7 +164,7 @@ this project, so they are stated plainly:**
 
 **What happens to the rows already quoted.** They are *replaced*, not patched. All 34 plans behind
 them are already in `rerun_all.ps1` (the four campaign presets, the two client-render variants,
-Offload C, 1080p30, the four spikes and both load sweeps), so a full run re-measures those cells at
+Offload D/E, 1080p30, the four spikes and both load sweeps), so a full run re-measures those cells at
 5 s + 60 s **with** `environment.machine` present; the archive is then rebuilt from that session and
 every row in `docs/tests_result.md` carries the machine's own load. The numbers in this file stay as
 the *first session* - that is the reproducibility comparison, and it is why they were kept.
@@ -173,7 +173,7 @@ whole reason the sampler exists.
 
 | tier | cells | what it adds | runs × 3 | time |
 |---|---|---|---|---|
-| **1** | 11 | 720p60 heavy × four streaming patterns · Offload C with the 100 ms baseline (finally comparable on latency) · 720p60 spike × Offload A/B and Offload C · 1080p60 medium × four streaming patterns | 33 | ~40 min |
+| **1** | 11 | 720p60 heavy × four streaming patterns · Offload D/E with the 100 ms baseline (finally comparable on latency) · 720p60 spike × Offload A/B and Offload D/E · 1080p60 medium × four streaming patterns | 33 | ~40 min |
 | **2** | 14 | 1080p60 heavy and ×32 for every placement, including client render | 42 | ~50 min |
 | **3** | 16 | every streaming cell under a spike **while the renderer is loaded** (heavy and ×32) — the realistic bad case | 48 | ~1 h |
 | **also** | 25 plans | re-run the load sweeps at 60 s, so no cell in the table is a 20 s window | 50 | ~55 min |
@@ -222,7 +222,7 @@ The 20 caveats, and nothing else:
 |---|---|---|
 | collapse at 1080p60 (All Cloud) | 3 | 4 fps; latency censored at the 10 s window |
 | collapse at 1080p60 (Offload A/B) | 3 | 4.5 fps and **no latency sample at all** |
-| collapse at 1080p60 (Offload C) | 3 | one state rollback per run; 174 ms at 6.5 fps |
+| collapse at 1080p60 (Offload D/E) | 3 | one state rollback per run; 174 ms at 6.5 fps |
 | gate parameter (1080p30) | 3 | the plan declares 30 Hz, the gate default is 57 |
 | collapse at raster ×64 | 6 | the load the cell exists to apply |
 | `e2e` just below its own `rtt` | 2 | 10–12 ms; `rtt` is measured in-band and queues behind the video it times |
@@ -321,7 +321,7 @@ repeat, which is the difference between a check that is written down and one tha
 ## Session 2026-12-06 - archived, and what it settled
 
 The evening session ran the whole of option B in one go: `campaign_v3` (30), the eleven
-`grid_tier1` combinations (33), the four spike cells (12), Offload C (3), 1080p30 (3),
+`grid_tier1` combinations (33), the four spike cells (12), Offload D/E (3), 1080p30 (3),
 `render_load` (24), `client_load` (16) and `stress_matrix` (10) - **131 quoted runs**, no failed
 cells and no retries. It is archived as `docs/reports/session_20261206/` and it is what
 `docs/tests_result.md` is now generated from (`--check` fails if the two drift apart).
@@ -341,7 +341,7 @@ and made one row of the table incomparable with the rest. The README records the
   boundary claim, not a contradiction.
 * The 1080p60 streaming cells fail as predicted - All Cloud 4.1 fps and 6.8 s of backlog,
   Offload A/B 4.5 fps with **no latency measured at all** (the client never showed a frame),
-  Offload C 6.5 fps with a state rollback - and each is now labelled instead of given a number.
+  Offload D/E 6.5 fps with a state rollback - and each is now labelled instead of given a number.
 * `client renderer x48` / `x64` read 286-319 ms and 7.6-7.7 s, against 114 ms and 3.2 s last
   session: those cells are backlog-dominated, so the range is the honest form.
 * **All Cloud and Offload A/B came out level** (158.2 vs 159.1 ms, +0.6 %) after being 14.8 %

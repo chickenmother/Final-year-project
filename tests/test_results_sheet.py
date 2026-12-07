@@ -46,7 +46,7 @@ def entry(rep=None, rid="20261205-120000"):
 class NamingTests(unittest.TestCase):
     def test_placement_names(self):
         self.assertEqual(rs.placement_of(report("all_cloud")), "All Cloud")
-        self.assertEqual(rs.placement_of(report("custom")), "Offload C")
+        self.assertEqual(rs.placement_of(report("custom")), "Offload D/E")
         self.assertEqual(rs.placement_of(report("legacy")), "legacy auto")
 
     def test_video_uses_units_and_the_applied_stream(self):
@@ -96,6 +96,80 @@ class CombinationTests(unittest.TestCase):
     def test_a_cell_below_the_gate_is_marked(self):
         text = "\n".join(rs.combination_lines([entry(report(z_fps=40.0))]))
         self.assertIn("40.0 ✗", text)
+
+    def test_conditions_are_ordered_none_then_baseline_then_spike(self):
+        spike = {"kind": "delay", "delay_ms": 300, "at_s": 25, "hold_s": 5}
+        runs = [entry(report(events=[spike]), "a"),
+                entry(report(events=[{"kind": "delay", "delay_ms": 100, "at_s": 0}]), "b"),
+                entry(report(events=[]), "c")]
+        text = "\n".join(rs.combination_lines(runs))
+        self.assertLess(text.index("Condition: none (real link)"),
+                        text.index("Condition: 100 ms injected"))
+        self.assertLess(text.index("Condition: 100 ms injected"),
+                        text.index("Condition: 300 ms spike"))
+
+    def test_resolution_and_rate_are_ordered_720p60_1080p30_1080p60(self):
+        def rep(size, fps):
+            r = report()
+            for key in ("video_applied", "video_applied_y"):
+                r["environment"][key] = {"size": list(size), "fps": fps}
+            return r
+        runs = [entry(rep((1920, 1080), 60), "a"),
+                entry(rep((1920, 1080), 30), "b"),
+                entry(rep((1280, 720), 60), "c")]
+        text = "\n".join(rs.combination_lines(runs))
+        self.assertLess(text.index("1280x720 @ 60 Hz"),
+                        text.index("1920x1080 @ 30 Hz"))
+        self.assertLess(text.index("1920x1080 @ 30 Hz"),
+                        text.index("1920x1080 @ 60 Hz"))
+
+    def test_loads_are_ordered_medium_heavy_stress(self):
+        runs = [entry(report(render_overdraw=32), "a"),
+                entry(report(workload="heavy"), "b"),
+                entry(report(), "c")]
+        text = "\n".join(rs.combination_lines(runs))
+        self.assertLess(text.index("| medium |"), text.index("| heavy |"))
+        self.assertLess(text.index("| heavy |"), text.index("| stress (raster ×32) |"))
+
+    def test_a_designed_cell_that_has_not_run_still_gets_a_row(self):
+        # The status column exists so a gap is visible in the table instead of
+        # the cell simply being absent: with no runs at all, every designed cell
+        # is still printed, with 0 and an em dash.
+        rows = [line for line in rs.combination_lines([]) if "not measured" in line]
+        self.assertTrue(rows)
+        self.assertTrue(any(line.startswith("| All Cloud |") for line in rows))
+        self.assertTrue(any("| 0 | — | — | — | — | — | not measured |" in line
+                            for line in rows), rows[0])
+
+    def test_a_measured_cell_outside_the_design_is_kept_as_extra(self):
+        # The real-link condition is designed at the base cell only, so a heavy
+        # real-link run is not required - but it was measured and must not vanish.
+        text = "\n".join(rs.combination_lines(
+            [entry(report(events=[], workload="heavy"))]))
+        self.assertIn("| extra |", text)
+
+    def test_a_measured_designed_cell_is_marked_measured(self):
+        text = "\n".join(rs.combination_lines([entry(report(events=[]))]))
+        self.assertIn("| measured |", text)
+
+
+class BaselineTests(unittest.TestCase):
+    def local(self):
+        rep = report(placement="legacy")
+        rep["environment"]["placement"] = "local"
+        return entry(rep)
+
+    def test_a_local_floor_is_not_a_placement_row(self):
+        self.assertEqual(rs.combinations([self.local()]), {})
+
+    def test_a_local_floor_has_its_own_table(self):
+        text = "\n".join(rs.baseline_lines([self.local()]))
+        self.assertIn("| resolution / rate | workload |", text)
+        self.assertIn("1280x720 @ 60 Hz", text)
+        self.assertIn("render p50 (ms)", text)
+
+    def test_no_local_runs_means_no_baseline_block(self):
+        self.assertEqual(rs.baseline_lines([entry(report())]), [])
 
 
 class WireTests(unittest.TestCase):

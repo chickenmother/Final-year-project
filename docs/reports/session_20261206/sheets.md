@@ -85,7 +85,7 @@ the documents quote the medians.
 | `20261206-180214` | 2026-12-06 | — | — | — | 0.2 | — | 1.86 / 0.05 / 0.12 | ✗ e2e not measured; z_fps 0 < 57 |
 | `20261206-181448` | 2026-12-06 | — | — | — | 4.5 | — | 1.80 / 0.07 / 0.15 | ✗ e2e not measured; z_fps 4 < 57 |
 
-## Offload C · 1280x720 @ 60 Hz · heavy · 100 ms injected
+## Offload D/E · 1280x720 @ 60 Hz · heavy · 100 ms injected
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -93,7 +93,7 @@ the documents quote the medians.
 | `20261206-175413` | 2026-12-06 | 163.7 | 200.5 | 676.5 | 6.6 | 6.2 | 0.02 / 0.16 / 0.24 | ok |
 | `20261206-180648` | 2026-12-06 | 166.3 | 188.6 | 395.1 | 6.6 | 6.4 | 0.02 / 0.17 / 0.22 | ok |
 
-## Offload C · 1280x720 @ 60 Hz · medium · 100 ms injected
+## Offload D/E · 1280x720 @ 60 Hz · medium · 100 ms injected
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -101,7 +101,7 @@ the documents quote the medians.
 | `20261206-175631` | 2026-12-06 | 159.2 | 171.4 | 403.9 | 6.7 | 6.5 | 0.01 / 0.19 / 0.26 | ok |
 | `20261206-180905` | 2026-12-06 | 160.6 | 181.2 | 625.5 | 6.6 | 6.3 | 0.01 / 0.16 / 0.24 | ok |
 
-## Offload C · 1280x720 @ 60 Hz · medium · 300 ms spike (5 s @ t=25 s)
+## Offload D/E · 1280x720 @ 60 Hz · medium · 300 ms spike (5 s @ t=25 s)
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -109,7 +109,7 @@ the documents quote the medians.
 | `20261206-175956` | 2026-12-06 | 61.4 | 139.9 | 375.5 | 19.8 | 17.5 | 0.02 / 0.29 / 0.34 | ok |
 | `20261206-181231` | 2026-12-06 | 66.4 | 254.0 | 855.2 | 17.9 | 16.3 | 0.02 / 0.23 / 0.31 | ok |
 
-## Offload C · 1280x720 @ 60 Hz · medium · none (real link)
+## Offload D/E · 1280x720 @ 60 Hz · medium · none (real link)
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -117,7 +117,7 @@ the documents quote the medians.
 | `20261206-183157` | 2026-12-06 | 60.5 | 71.4 | 516.5 | 19.7 | 18.1 | 0.02 / 0.29 / 0.35 | ok |
 | `20261206-183305` | 2026-12-06 | 59.8 | 104.7 | 790.3 | 18.4 | 17.3 | 0.02 / 0.24 / 0.33 | ok |
 
-## Offload C · 1280x720 @ 60 Hz · stress (raster ×32) · 100 ms injected
+## Offload D/E · 1280x720 @ 60 Hz · stress (raster ×32) · 100 ms injected
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -125,14 +125,14 @@ the documents quote the medians.
 | `20261206-175739` | 2026-12-06 | 172.9 | 196.9 | 707.0 | 6.5 | 6.2 | 0.01 / 0.22 / 0.21 | ok |
 | `20261206-181014` | 2026-12-06 | 171.7 | 196.5 | 459.7 | 6.5 | 6.6 | 0.01 / 0.22 / 0.22 | ok |
 
-## Offload C · 1280x720 @ 60 Hz · stress (raster ×32) · none (real link)
+## Offload D/E · 1280x720 @ 60 Hz · stress (raster ×32) · none (real link)
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|
 | `20261206-192639` | 2026-12-06 | 67.2 | 76.7 | 223.2 | 19.6 | 18.9 | 0.02 / 0.51 / 0.36 | ok |
 | `20261206-193222` | 2026-12-06 | 67.6 | 78.2 | 525.7 | 19.3 | 18.4 | 0.02 / 0.54 / 0.36 | ok |
 
-## Offload C · 1920x1080 @ 60 Hz · medium · 100 ms injected
+## Offload D/E · 1920x1080 @ 60 Hz · medium · 100 ms injected
 
 | report | date | e2e p50 (ms) | p90 (ms) | max (ms) | Z fps (1/s) | ticks/s (1/s) | CPU X/Y/Z (cores) | verdict |
 |---|---|---|---|---|---|---|---|---|

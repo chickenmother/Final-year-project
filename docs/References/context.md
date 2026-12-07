@@ -285,7 +285,7 @@ Only one Y and one Z at a time. Placement is not fixed; I test combinations.
     13.30) — the two edge-side patterns never cross the X↔Y leg, so there is nothing to lose. (These plans
     carry no baseline delay event, so their absolute e2e is the real link, not the 100 ms emulation: not
     comparable with campaign v3's 185.80.)
-  - **Offload C** (A,B,C on X · D,E on Y) fills the last placement gap and prices a *pixel* crossing per tick:
+  - **Offload D/E** (A,B,C on X · D,E on Y) fills the last placement gap and prices a *pixel* crossing per tick:
     **56.50 ms at 17.1 tick/s** (≈1/RTT), CPU 1/34/29 — between All Cloud (60 tick/s) and All Edge (16.80 ms,
     60 tick/s).
   - **1080p30 holds 30.0 fps** in every repeat (e2e 35.30 ms, spread 3.0 %, Z decode 8.8–9.3 + present 2.5,

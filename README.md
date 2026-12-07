@@ -9,7 +9,7 @@
 | **Institution** | Kyushu Sangyo University, Department of Information Science |
 | **Programme** | Final Year Project |
 | **Academic Year** | 2025/2026 |
-| **Status** | Working prototype — Python 3.13.9 on Windows; WS1–WS4.2 shipped (game core, runner/CLI, Tk panel, X runtime video, All Cloud / Offload A/B / All Edge, L+U leaderboard, comparison tooling, campaign runner); **WS5 measured, with resource instrumentation** — campaign v3 (30/30 valid: All Cloud 185.80 · Offload A/B 159.40 · All Edge 16.80 · **Client render 8.00 ms**, 1080p 13.30, heavy 13.20) plus batch B (18/18: spikes, Offload C 56.50 ms @ 17.1 tick/s, 1080p30 at 30.0 fps), local floor 0.84 ms, legacy-fallback figure, per-tier CPU/RSS answering *who pays*, and a render-load sweep that locates the boundary (server saturates at ×16–×32, client at ×64); remaining: the hardware-codec cell and the final report |
+| **Status** | Working prototype — Python 3.13.9 on Windows; WS1–WS4.2 shipped (game core, runner/CLI, Tk panel, X runtime video, All Cloud / Offload A/B / All Edge, L+U leaderboard, comparison tooling, campaign runner); **WS5 measured, with resource instrumentation** — campaign v3 (30/30 valid: All Cloud 185.80 · Offload A/B 159.40 · All Edge 16.80 · **Client render 8.00 ms**, 1080p 13.30, heavy 13.20) plus batch B (18/18: spikes, Offload D/E 56.50 ms @ 17.1 tick/s, 1080p30 at 30.0 fps), local floor 0.84 ms, legacy-fallback figure, per-tier CPU/RSS answering *who pays*, and a render-load sweep that locates the boundary (server saturates at ×16–×32, client at ×64); remaining: the hardware-codec cell and the final report |
 
 A final year project modelling a **3-tier vertical cloud gaming architecture** — **End Node (Z) → Middle Edge Gateway (Y) → Cloud Server (X)** — under simulated network latency degradation.
 
@@ -1027,7 +1027,7 @@ Reports in `docs/reports/campaign_v3/`.
 mode switch, no recovery window, nothing on that link to lose. (These plans carry no baseline delay event, so
 their absolute e2e is the real link and is *not* comparable with campaign v3's 185.80 ms.)
 
-**Offload C — the last placement gap — prices a *pixel* crossing per tick**: A,B,C on X and D,E on Y gives
+**Offload D/E — the last placement gap — prices a *pixel* crossing per tick**: A,B,C on X and D,E on Y gives
 **56.50 ms at 17.1 tick/s** (≈1/RTT, CPU 1/34/29), between All Cloud (60 tick/s at 185.80 ms) and All Edge
 (16.80 ms at 60 tick/s). Whatever the latency, a pixel crossing caps the tick rate.
 

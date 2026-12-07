@@ -368,7 +368,9 @@ def load_applied(report):
         got = (((report.get("summary") or {}).get("z_render")) or {}).get("p50") or 0
     else:
         stats = (env.get("task_stats") or {}).get("render") or {}
-        entry = stats.get("X") or stats.get("Y") or {}
+        # A local floor renders on Z (tools/local_bench), so Z is a legitimate
+        # answer to "did the renderer actually do the work".
+        entry = stats.get("X") or stats.get("Y") or stats.get("Z") or {}
         got = (entry or {}).get("p50") or 0
     # One pass costs ~0.28 ms at 720p on these boxes, so a run that really draws
     # k times should spend most of k x 0.28 ms. A quarter of that is a generous

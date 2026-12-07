@@ -356,6 +356,25 @@ class ValidityTests(unittest.TestCase):
         report["environment"]["video_applied"] = {"fps": 30, "size": [1920, 1080]}
         self.assertEqual(cmp.summarise(report)["target_fps"], 30.0)
 
+    def test_a_local_x32_floor_passes_the_load_gate(self):
+        # A local floor renders on Z, so the load gate must accept Z's render
+        # cost; otherwise every local x32 row is silently dropped as "the load
+        # was not applied" even though it was.
+        report = _report("20260101-000004", "local", fps=30.0)
+        report["environment"].update(
+            placement="local", render_overdraw=32, client_overdraw=32,
+            task_stats={"render": {"Z": {"n": 60, "p50": 9.4}}})
+        self.assertTrue(cmp.load_applied(report))
+        report["environment"]["task_stats"] = {}
+        self.assertFalse(cmp.load_applied(report))
+
+    def test_a_local_x32_floor_that_renders_nothing_is_caught(self):
+        report = _report("20260101-000005", "local", fps=60.0)
+        report["environment"].update(
+            placement="local", render_overdraw=32,
+            task_stats={"render": {"Z": {"n": 60, "p50": 0.4}}})
+        self.assertFalse(cmp.load_applied(report))
+
     def test_target_fps_can_come_from_the_edge_video(self):
         # An All Edge cell streams from Y: X has no video_applied at all, so
         # looking only at the cloud tier left the historical 1080p30 All Edge row

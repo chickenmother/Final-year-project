@@ -1,5 +1,5 @@
 {
-  "name": "Grid - Offload C (A,B,C on X, D,E on Y) - 1080p60, heavy, 300 ms spike (5 s at t=25)",
+  "name": "Grid - Offload D/E (A,B,C on X, D,E on Y) - 1080p60, heavy, 300 ms spike (5 s at t=25)",
   "warmup_s": 5,
   "duration_s": 60,
   "seed": 12345,

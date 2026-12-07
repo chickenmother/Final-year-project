@@ -25,7 +25,7 @@ TASKS_OFFLOAD_C = {"A": "X", "B": "X", "C": "X", "D": "Y", "E": "Y", "L": "X"}
 LABEL = {
     "all_cloud": "All Cloud",
     "offload_ab": "Offload A/B",
-    "offload_c": "Offload C (A,B,C on X, D,E on Y)",
+    "offload_c": "Offload D/E (A,B,C on X, D,E on Y)",
     "all_edge": "All Edge",
     "client_render": "client render (D,E on Z)",
 }
@@ -42,7 +42,7 @@ CONDITION = {
 # the table reports "none (real link)" for it by design (see tests_result.md).
 NO_CROSSING = {"client_render"}
 
-# Every combination that is not measured yet. Offload C is listed separately for the
+# Every combination that is not measured yet. Offload D/E is listed separately for the
 # 100 ms condition because its existing plans run on the real link, which makes its
 # row incomparable on latency.
 MISSING = [
@@ -51,7 +51,7 @@ MISSING = [
     ("offload_ab", "720p60", "heavy", "100ms"),
     ("offload_c", "720p60", "heavy", "100ms"),
     ("all_edge", "720p60", "heavy", "100ms"),
-    # 720p60 - Offload C comparable on latency at last
+    # 720p60 - Offload D/E comparable on latency at last
     ("offload_c", "720p60", "medium", "100ms"),
     ("offload_c", "720p60", "stress", "100ms"),
     # 720p60 - the spike block covers All Cloud, All Edge, client render, legacy
