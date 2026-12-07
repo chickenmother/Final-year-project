@@ -220,6 +220,47 @@ are named in the session README rather than papered over.
 
 
 
+## The resolution-change defect (2026-12-07)
+
+Found while instrumenting the 1080p60 stall, and it explains a symptom that had been written off as a
+vague "client degradation".
+
+**Symptom.** Two runs back to back in one session — All Cloud at 1920x1080 then All Cloud at 1280x720
+— produced, for the *second* run: `x_fps 60`, **`y_fps 0`**, `z_fps 0.2`, `e2e` never measured,
+`y_stream = {drops: 1, queue_max: 31}`. Every frame the server sent was queued and none was
+presented.
+
+**Isolation.** The same 720p plan, run alone on a freshly restarted Y: `x/y/z` all 60 fps, e2e 141 ms,
+row `ok`. So the trigger is the **transition**, not the plan.
+
+**Fingerprint.** On the broken run, Y logged `X video applied: [1280, 720]` **twice** — X confirmed a
+video change twice within three seconds, i.e. the encoder was rebuilt twice under a live stream.
+
+**Cause on the client side, and it is clear in the code.** Z re-created its decoder only when the
+*source tag* changed (`dec_src != src`), not when the frame size did. A resolution change on the same
+source therefore left a stale decoder context, and the client presented nothing while the server
+believed it was streaming.
+
+**Fix** (`common/video.needs_resync` + `z_client`): when a decoded frame's size differs from the
+previous one, reset the decoder, clear the source tag and request a keyframe — the same path a source
+change takes. Three tests pin the rule (new size resyncs, same size does not, the first frame after a
+reset does not).
+
+**What it invalidates, and what it does not.** Any dataset whose runs alternated resolutions
+run-by-run is suspect for its **client-side** numbers. Assessed:
+
+| dataset | affects | status |
+|---|---|---|
+| `hardware_1080p` NVENC arm | z_fps 0.3 / 0 / 4.2 | quoted for Y's encode cost only — now with a mechanism instead of a shrug |
+| `x_nvenc` | z_fps 4.2 / 0.1 | quoted for X's encode cost only |
+| `session_20261206` | 720p60 and 1080p60 cells interleaved, all rows reported sane `z_fps` | **unaffected** — the guard is not needed when every cell keeps its size |
+| `native_render` | single resolution | unaffected |
+
+The remaining open question is on X's side: **why it confirmed the video command twice** on a size
+change. The client fix makes the transition survivable whatever the reason, but the double apply
+should be found before another mixed-resolution session is archived.
+
+
 ## The two measuring defects, fixed (2026-12-07)
 
 The audit left two faults that could mislead a reader, and both are fixed in the code now:

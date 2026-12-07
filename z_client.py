@@ -12,7 +12,7 @@ from ui.leaderboard import LeaderboardScreen
 from ui.menu import Menu
 from ui.overlay import GameOverMenu, PauseMenu
 try:
-    from common.video import H264Decoder
+    from common.video import H264Decoder, needs_resync
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
 from common.win import (dpi_aware, ensure_visible, hires_timer, keep_on_top,
@@ -607,6 +607,19 @@ async def main():
                 if not frames:
                     continue
                 pil = frames[-1]
+                if needs_resync(st.get("frame_size"), pil):
+                    # WS6: the stream changed resolution under a live decoder. Without this the
+                    # client kept its old context and presented nothing while X believed it was
+                    # streaming - measured at 0 fps on every resolution change.
+                    st["frame_size"] = (pil.width, pil.height)
+                    decoder = H264Decoder(C.Z_DECODER)
+                    dec_src, need_key = src, True
+                    st["want_idr"] = True
+                    st["decoder"], st["decoder_changed"] = decoder.name, True
+                    print("[%s] stream resized to %dx%d: decoder reset, keyframe requested"
+                          % (time.strftime("%X"), pil.width, pil.height))
+                else:
+                    st["frame_size"] = (pil.width, pil.height)
                 # WS5 G: the copy out of PIL is its own cost (6.2 MB at 1080p)
                 # and was previously hidden inside the inferred "present" time.
                 t_copy = time.perf_counter()

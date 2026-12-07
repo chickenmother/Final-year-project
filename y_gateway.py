@@ -73,6 +73,10 @@ y_frame_times = collections.deque()     # frames broadcast by Y (for y_fps)
 y_frame_sizes = collections.deque()     # (time, bytes) of Y's pixel frames
 test_runner = None
 task_stats = TaskStats()               # per-task timings measured on Y (WS3.1)
+# WS6: what happened to the stream Y sends to End Z. A client queue that fills is
+# cleared and asks X for an IDR, so a collapse can be a drop loop rather than a slow
+# stage - and until now nothing counted it.
+stream_stats = {"drops": 0, "queue_max": 0, "idr": 0}
 offload = {"n": 0, "bytes": 0, "kb_s": 0.0, "total": 0}   # WS3.2 state upload
 offload_window = collections.deque()   # (t, bytes) over the last second
 edge_over_sent = False                 # WS3.3: Y owns the game-over event
@@ -177,14 +181,18 @@ def broadcast(data, keyframe=True):
         if keyframe:
             q.clear()
         q.append(data)
+        if len(q) > stream_stats["queue_max"]:
+            stream_stats["queue_max"] = len(q)
         if len(q) > 30:                 # ~1 s at 30 fps; wait for the next keyframe
             q.clear()
+            stream_stats["drops"] += 1
             dropped = True
         slot["ev"].set()
     if dropped and isinstance(data, (bytes, bytearray)):
         # A queue overflow is a real application-level drop: recover with an IDR
         # instead of waiting for the next scheduled GOP keyframe.
         if data[:1] == b"x" and up is not None and up.fn is not None:
+            stream_stats["idr"] += 1
             up.put(json.dumps({"t": "need_idr"}))
         elif data[:1] == b"y":
             y_force_key = True
@@ -1200,6 +1208,7 @@ class TestRunner:
         # re-bases its sampler here, before the start is sent.
         Y_RESOURCES.reset()
         Y_MACHINE.reset()        # WS6: the machine's own load, per run
+        stream_stats.update(drops=0, queue_max=0, idr=0)   # WS6: per-run stream record
         state["cpu_y"] = 0.0
         # WS5 G: clear the per-run caches. A tier that reports nothing during a
         # run (X in All Edge stops stepping *and* streaming) used to leave the
@@ -1582,6 +1591,8 @@ class TestRunner:
             # WS6: how many frames arrived after their input aged out of Z history;
             # they are absent from every latency percentile in this report.
             "e2e_censored": state.get("z_censored"),
+            # WS6: did the stream drop frames because the client queue filled?
+            "y_stream": dict(stream_stats),
             # WS6: how the rtt column was obtained. The probe travels on the same
             # link as the video (ping_loop -> the X socket), so when frames queue the
             # probe queues behind them and the figure is a queue depth, not a network

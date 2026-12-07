@@ -370,5 +370,33 @@ class ChannelStatsTests(unittest.TestCase):
         self.assertEqual(pixel_format(raw=True, quality=85), "raw")
 
 
+class ResyncTests(unittest.TestCase):
+    """WS6: a resolution change must make the client resynchronise.
+
+    Measured on the rig: after a 1080p60 cell, a 720p60 cell presented **0 fps** while
+    the server believed it was streaming - twice, on two different Y restarts. The
+    client only reset its decoder when the *source tag* changed, not when the frame
+    size did.
+    """
+
+    class Frame:
+        def __init__(self, w, h):
+            self.width, self.height = w, h
+
+    def test_a_new_size_needs_a_resync(self):
+        from common.video import needs_resync
+        self.assertTrue(needs_resync((1920, 1080), self.Frame(1280, 720)))
+        self.assertTrue(needs_resync((1280, 720), self.Frame(1920, 1080)))
+
+    def test_the_same_size_does_not(self):
+        from common.video import needs_resync
+        self.assertFalse(needs_resync((1920, 1080), self.Frame(1920, 1080)))
+
+    def test_the_first_frame_after_a_reset_does_not(self):
+        from common.video import needs_resync
+        self.assertFalse(needs_resync(None, self.Frame(1920, 1080)))
+        self.assertFalse(needs_resync((1920, 1080), None))
+
+
 if __name__ == "__main__":
     unittest.main()

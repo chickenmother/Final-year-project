@@ -159,3 +159,20 @@ class H264Decoder:
             self.reset()
             return []
         return [frame.to_image() for frame in frames]
+
+
+def needs_resync(previous_size, frame):
+    """True when a decoded frame arrives at a different size than the last one.
+
+    A resolution change is a new stream, and a decoder that keeps its old context
+    cannot follow it - the client then presents nothing while the server believes it
+    is streaming. The rule is a pure function so it can be tested without a codec:
+    the caller resets the decoder and asks for a keyframe when it returns True.
+    """
+    if frame is None:
+        return False
+    size = (int(getattr(frame, "width", 0)), int(getattr(frame, "height", 0)))
+    if not size[0] or not size[1]:
+        return False
+    return previous_size is not None and size != tuple(previous_size)
+

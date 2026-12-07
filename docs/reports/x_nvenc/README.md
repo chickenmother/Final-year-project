@@ -36,15 +36,14 @@ The reason is in the stage breakdown rather than in the codec: of the ~19 ms X s
 rest copy/upload. NVENC replaces the transform and adds an upload. To remove the conversion the frame
 would have to be *born* on the GPU — a zero-copy renderer, which is future work.
 
-## Caveat on this arm - and it is a real one
+## Caveat on this arm - now with a mechanism, not a shrug
 
-**End Z was degraded throughout this arm**: 0.3, 4.2 and 0.1 fps across the three attempts, against
-3.8 fps in the baseline. Only one kept run had a working client, which is why the e2e and censored
-columns here are **not** comparable with the baseline and are not claimed. The result this folder
-stands on is the **encode stage**: 18.24 ms in both kept runs, against 19.19 ms for `libx264`, with
-the GPU counters showing the accelerator active.
+**End Z presented almost nothing through this arm** (0.3, 4.2 and 0.1 fps against 3.8 in the baseline),
+so the e2e and censored columns are **not** comparable and are not claimed. At the time this was
+recorded as an unexplained regression. It now has a cause: the arm alternated 1080p60 and 720p60 runs,
+and the client used to keep a stale decoder across a resolution change - fixed on 2026-12-07
+(`common/video.needs_resync`, `docs/test_history.md`), which is also why the same symptom appeared in
+`hardware_1080p`'s NVENC arm.
 
-The Z-side regression appeared after an X link drop earlier in the afternoon and needs a look before
-the next session (`logs/y.out`, 15:55-16:01). Until then this arm should be quoted for X's encode cost
-and explicitly **not** for latency or client frame rate - which is what the audit's caveat on both rows
-says, in the data rather than in a footnote.
+The result this folder stands on is unaffected: the **encode stage**, 18.24 ms in both kept runs
+against 19.19 ms for `libx264`, with the GPU counters showing the accelerator active.

@@ -104,6 +104,9 @@ def summarise(report):
         # Frames that arrived after their input aged out of Z history: they are
         # absent from every percentile above, so the latency here is a floor.
         "e2e_censored": env.get("e2e_censored"),
+        # WS6: Y's view of the stream it sends to Z - drops mean the client queue
+        # filled and the sender asked for a keyframe instead of queueing more.
+        "y_stream": env.get("y_stream") or {},
         "e2e_source": "raw" if has_raw else "ema",
         "e2e_ema_p50": metric("e2e") if has_raw else None,
         "rtt_p50": metric("rtt"),
