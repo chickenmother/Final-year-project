@@ -134,23 +134,44 @@ class CombinationTests(unittest.TestCase):
     def test_a_designed_cell_that_has_not_run_still_gets_a_row(self):
         # The status column exists so a gap is visible in the table instead of
         # the cell simply being absent: with no runs at all, every designed cell
-        # is still printed, with 0 and an em dash.
+        # is still printed, with 0 and an em dash in every numeric column.
         rows = [line for line in rs.combination_lines([]) if "not measured" in line]
         self.assertTrue(rows)
         self.assertTrue(any(line.startswith("| All Cloud |") for line in rows))
-        self.assertTrue(any("| 0 | — | — | — | — | — | not measured |" in line
+        self.assertTrue(any("| 0 | — | — | — | — | — | — | not measured |" in line
                             for line in rows), rows[0])
 
     def test_a_measured_cell_outside_the_design_is_kept_as_extra(self):
-        # The real-link condition is designed at the base cell only, so a heavy
-        # real-link run is not required - but it was measured and must not vanish.
+        # 1080p30 is designed at the real link for the medium load only, so a
+        # heavy one is not required - but it was measured and must not vanish.
         text = "\n".join(rs.combination_lines(
-            [entry(report(events=[], workload="heavy"))]))
+            [entry(report(events=[], workload="heavy", fps=30), "a")]))
         self.assertIn("| extra |", text)
 
     def test_a_measured_designed_cell_is_marked_measured(self):
         text = "\n".join(rs.combination_lines([entry(report(events=[]))]))
         self.assertIn("| measured |", text)
+
+    def test_the_delta_column_is_the_matched_real_link_difference(self):
+        # The reason the real link is mirrored cell-for-cell: the injection is
+        # quotable as a delta, so +100 means the 100 ms arrived intact.
+        injected = report(events=[{"kind": "delay", "delay_ms": 100, "at_s": 0}],
+                          e2e=120.0)
+        real = report(events=[], e2e=20.0)
+        text = "\n".join(rs.combination_lines([entry(injected, "a"), entry(real, "b")]))
+        row = next(l for l in text.split("\n")
+                   if l.startswith("| All Edge") and "100 ms injected" in l)
+        fields = [x.strip() for x in row.split("|")]
+        self.assertEqual(fields[7], "+100.0")
+
+    def test_a_cell_without_its_real_link_twin_has_no_delta(self):
+        injected = report(events=[{"kind": "delay", "delay_ms": 100, "at_s": 0}],
+                          e2e=120.0)
+        text = "\n".join(rs.combination_lines([entry(injected, "a")]))
+        row = next(l for l in text.split("\n")
+                   if l.startswith("| All Edge") and "100 ms injected" in l)
+        fields = [x.strip() for x in row.split("|")]
+        self.assertEqual(fields[7], "—")
 
 
 class BaselineTests(unittest.TestCase):

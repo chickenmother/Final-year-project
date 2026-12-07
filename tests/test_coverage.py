@@ -1,4 +1,4 @@
-"""Tests for tools/coverage.py - the design has to be compared with what ran.
+﻿"""Tests for tools/coverage.py - the design has to be compared with what ran.
 
 The results table can only show measured cells, so a missing cell is invisible in it.
 That is exactly how a table with no 1080p60 heavy or stress rows looked complete. The
@@ -83,14 +83,15 @@ class ReportTests(unittest.TestCase):
 
     def test_the_real_design_expands_to_the_expected_size(self):
         cells, waived = coverage.expand(coverage.load_design())
-        # 70 cells in the design: 60 grid (5 placements x 2 60 Hz videos x 3 loads x
-        # 2 conditions) + 5 real-link + 5 at 1080p30 (the rate the system shipped as
-        # its default) = 70. Waived: 6 client-render spike cells (it never crosses the
-        # injected leg), 6 client-render 100 ms cells (same reason, measured at 11.0 ms
-        # against 9.2 ms) and 1 client-render 1080p30 cell (it streams no video, so the
-        # stream rate is not a variable for it).
-        self.assertEqual(len(cells) + len(waived), 70)
-        self.assertEqual(len(cells), 57)
+        # 94 cells in the design: 60 grid (5 placements x 2 60 Hz videos x 3 loads x
+        # 2 conditions) + 5 at 1080p30 (the rate the system shipped as its default) +
+        # 24 real-link (4 server placements x 2 60 Hz videos x 3 loads) + 4 real-link
+        # 1080p30 + 1 real-link client render base cell = 94. The real link is mirrored
+        # cell-for-cell against the 100 ms block so the injection can be quoted as a
+        # delta. Waived: 6 client-render spike, 6 client-render 100 ms and 1
+        # client-render 1080p30 cell.
+        self.assertEqual(len(cells) + len(waived), 94)
+        self.assertEqual(len(cells), 81)
         self.assertEqual(len(waived), 13)
 
 

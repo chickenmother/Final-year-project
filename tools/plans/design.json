@@ -35,18 +35,6 @@
       ]
     },
     {
-      "why": "the real-link condition, measured at the base cell so every placement has a matched {none, 100 ms, spike} triple",
-      "conditions": [
-        "none (real link)"
-      ],
-      "video": [
-        "1280x720 @ 60 Hz"
-      ],
-      "loads": [
-        "medium"
-      ]
-    },
-    {
       "why": "1080p at 30 Hz: the rate this system shipped as its default before 2026-11-16T19:32 (commit 0cc7c48), and the only way to separate 'the codec cannot afford 1080p' from 'the path cannot afford 60 Hz'. One base cell per placement - the rate question needs a control, not a second grid",
       "video": [
         "1920x1080 @ 30 Hz"
@@ -56,6 +44,60 @@
       ],
       "conditions": [
         "100 ms injected"
+      ]
+    },
+    {
+      "why": "the real-link condition is mirrored cell-for-cell against the 100 ms block for the four server placements, because an injection is only a measurement where the same cell exists without it: delta(injection) = e2e(100 ms) - e2e(real link), and that delta is the finding at 1080p60 where the queue swamps it",
+      "placements": [
+        "All Cloud",
+        "Offload A/B",
+        "Offload D/E",
+        "All Edge"
+      ],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz",
+        "1920x1080 @ 60 Hz"
+      ],
+      "loads": [
+        "medium",
+        "heavy",
+        "stress (raster ×32)"
+      ]
+    },
+    {
+      "why": "and the 1080p30 base cell gets a no-injection twin for the same reason, so the rate control is comparable against the edge/cloud rows without an injection",
+      "placements": [
+        "All Cloud",
+        "Offload A/B",
+        "Offload D/E",
+        "All Edge"
+      ],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1920x1080 @ 30 Hz"
+      ],
+      "loads": [
+        "medium"
+      ]
+    },
+    {
+      "why": "client render never crosses the injected leg, so the real link is its only condition: this is the base cell the client-draw pattern is actually required at",
+      "placements": [
+        "client render"
+      ],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz"
+      ],
+      "loads": [
+        "medium"
       ]
     }
   ],
@@ -68,25 +110,6 @@
         "300 ms spike (5 s @ t=25 s)"
       ],
       "reason": "client render never crosses the injected leg, so a spike on it cannot be paid - the grid definition already excludes these six cells"
-    },
-    {
-      "conditions": [
-        "none (real link)"
-      ],
-      "video": [
-        "1920x1080 @ 60 Hz"
-      ],
-      "reason": "the real-link condition is measured at the 720p60 medium base cell only; a full second grid at 1080p was never in scope"
-    },
-    {
-      "conditions": [
-        "none (real link)"
-      ],
-      "loads": [
-        "heavy",
-        "stress (raster \u00d732)"
-      ],
-      "reason": "same: the condition cross is a base-cell comparison, not a second full matrix"
     },
     {
       "placements": [

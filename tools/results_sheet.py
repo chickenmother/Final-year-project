@@ -293,8 +293,9 @@ def session_mark(entries):
 
 def _grid_header():
     return ["| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
-            "| p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | status |",
-            "|---|---|---|---|---|---|---|---|---|---|---|"]
+            "| \u0394 vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) "
+            "| CPU X/Y/Z (cores) | status |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
 
 
 def combination_lines(runs):
@@ -310,6 +311,16 @@ def combination_lines(runs):
     """
     measured = combinations(runs)
     designed = designed_cells()
+    # The no-injection twin of each cell, so the injection can be quoted as a
+    # delta instead of an absolute: where the path has capacity it should be
+    # ~the injected 100 ms, and where it does not the queue swamps it.
+    real = {}
+    for cell, entries in measured.items():
+        if cell[3] != "none (real link)":
+            continue
+        values = [e["row"]["e2e"] for e in entries if e["row"].get("e2e") is not None]
+        if values:
+            real[cell[:3]] = median(values)
     keys = set(measured) | designed
     conditions = [c for c in CONDITION_ORDER if any(k[3] == c for k in keys)]
     conditions += sorted({k[3] for k in keys} - set(CONDITION_ORDER))
@@ -325,16 +336,23 @@ def combination_lines(runs):
             entries = measured.get(key) or []
             if not entries:
                 lines.append(f"| {placement} | {video} | {workload} | {cond} | 0 "
-                             f"| — | — | — | — | — | not measured |")
+                             f"| — | — | — | — | — | — "
+                             f"| not measured |")
                 continue
             rows = [e["row"] for e in entries]
             bad = "" if all(r["valid"] for r in rows) else " ✗"
             cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
                              for t in ("x", "y", "z"))
             status = "measured" if key in designed else "extra"
+            base = real.get((placement, video, workload))
+            here = median([r["e2e"] for r in rows if r.get("e2e") is not None])
+            if cond == "none (real link)" or base is None or here is None:
+                delta = "—"
+            else:
+                delta = f"{here - base:+.1f}"
             lines.append(
                 f"| {placement}{session_mark(entries)} | {video} | {workload} | {cond} "
-                f"| {len(rows)} | {e2e_cell(rows)} "
+                f"| {len(rows)} | {e2e_cell(rows)} | {delta} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
                 f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
                 f"| {dash(median([wire_mbps(e['report'], r) for e, r in zip(entries, rows)]), 0)} "

@@ -1,0 +1,20 @@
+{
+  "name": "Grid - Offload A/B - 1080p60, none (real link)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "offload_ab",
+  "input_pattern": "strafe",
+  "x_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "events": []
+}

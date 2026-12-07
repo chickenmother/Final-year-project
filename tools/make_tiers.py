@@ -34,7 +34,8 @@ BOUNDARIES = (
     ("tier0_1080p30_baseline", 4),
     ("tier1_100ms_baseline", 16),
     ("tier2_1080p60_capacity", 26),
-    ("tier3_spikes", None),
+    ("tier3_real_link", 48),          # pending: the no-injection twin of every 100 ms cell
+    ("tier4_spikes", None),
 )
 
 
