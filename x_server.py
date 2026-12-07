@@ -1,4 +1,4 @@
-﻿"""CLOUD X (the cloud tier). Runs the full game, renders high quality, streams to Y."""
+"""CLOUD X (the cloud tier). Runs the full game, renders high quality, streams to Y."""
 import asyncio, collections, csv, io, json, os, struct, time
 from websockets.asyncio.server import serve
 from common import config as C
@@ -159,6 +159,16 @@ async def handler(ws):
     rd = asyncio.create_task(reader())
     sd = asyncio.create_task(sender())
 
+    def encoder_name():
+        """The codec this tier is actually running, so the report names it.
+
+        A hardware run must be self-identifying: the same cell measured with
+        libx264 and with h264_nvenc differs only by this string (W11).
+        """
+        if x_encoder is not None:
+            return x_encoder.name
+        return "jpeg" if C.X_CODEC == "jpeg" else None
+
     async def stats_pump():
         """Push a 1 Hz encoder summary while Y has the subscription on."""
         while True:
@@ -178,6 +188,7 @@ async def handler(ws):
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
                 payload["machine"] = X_MACHINE.summary()   # WS6
                 payload["build"] = X_BUILD                  # WS6: stale-check
+                payload["encoder"] = encoder_name()         # which codec
                 await send(json.dumps(payload))
             elif chain is not None:
                 # A chain whose E lives on Y never streams from here, so the
@@ -186,6 +197,7 @@ async def handler(ws):
                 await send(json.dumps({"t": "x_stats",
                                        "chain": chain_stats.snapshot(),
                                        "machine": X_MACHINE.summary(),
+                                       "encoder": encoder_name(),
                                        **X_RESOURCES.sample()}))
 
     async def run_chain(stage, keys, seq, snapshot):

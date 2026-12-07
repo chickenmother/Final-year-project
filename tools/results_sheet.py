@@ -31,7 +31,9 @@ DOC = ROOT / "docs" / "tests_result.md"
 HISTORY = ROOT / "docs" / "test_history.md"
 
 LATEST = "recheck_20261205"
-KEPT = ("hardware_codec", "legacy_fallback", "local_floor")
+KEPT = ("hardware_codec", "legacy_fallback", "local_floor", "hardware_1080p")
+# Why a dataset is kept, when "cannot be re-measured" would be wrong.
+STATUS = {"hardware_1080p": "kept (encoder A/B, one build)"}
 
 PLACEMENTS = {
     "all_cloud": "All Cloud",
@@ -277,8 +279,10 @@ def curve_lines(runs):
         elif "render load" in name or "super stress" in name:
             render_load.setdefault((placement_of(report), load), []).append(entry)
 
-    lines = ["**Render load — the renderer draws the same frame N times** "
-             "(`render_overdraw`): ", "",
+    lines = ["**Render load — CPU rasterisation only: the renderer draws the same frame N "
+             "times** (`render_overdraw`). This stresses the software renderer and nothing "
+             "else; a GPU renderer would barely notice it, so the boundary below is a "
+             "property of this implementation rather than of the placement.", "",
              "| raster passes (×) | client render: Z render + present (ms) "
              "| client render: Z fps (1/s) | All Edge: Y render + encode (ms) "
              "| All Edge: Z fps (1/s) |",
@@ -409,7 +413,8 @@ def catalogue_lines():
             started = _first_date(base)
         cells = ok + bad
         verdict = (f"{ok}/{cells} ok" + (f", {bad} failed" if bad else "")) if cells else "—"
-        status = "current" if dataset == LATEST else "kept (cannot be re-measured)"
+        status = ("current" if dataset == LATEST
+                  else STATUS.get(dataset, "kept (cannot be re-measured)"))
         lines.append(f"| `{dataset}/` | {started} | `{commit or 'see README'}` | {runs} "
                      f"| {cells or '—'} | {verdict} | {status} |")
     lines.append("")

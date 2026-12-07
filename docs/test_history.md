@@ -19,6 +19,7 @@ regenerated from these; `--check` fails if it drifts.
 | `hardware_codec/` | 2026-12-05 | `bba4d1a` | 13 | 12 | 12/12 ok | kept (cannot be re-measured) |
 | `legacy_fallback/` | 2026-12-01 | `see README` | 2 | — | — | kept (cannot be re-measured) |
 | `local_floor/` | 2026-12-01 | `see README` | 3 | — | — | kept (cannot be re-measured) |
+| `hardware_1080p/` | 2026-12-07 | `1e7c66d` | 12 | 12 | 12/12 ok | kept (encoder A/B, one build) |
 
 <!-- generated: end catalogue -->
 
@@ -196,7 +197,40 @@ live only on this machine until they are archived. Nothing is committed yet.
    baselines share that plan name);
 3. optionally run grid tiers 2-3 (31 cells, ~1 h 50 min) - the only coverage still missing.
 
-## Reproduce
+## The hardware question, re-asked properly (2026-12-07)
+
+The first hardware cell (`hardware_codec/`) measured NVENC **under the overdraw sweep** and found it
+slower. That was challenged on a fair point, and the challenge was right: **overdraw is a CPU-only
+stressor**, so it loads exactly what a GPU does not accelerate and can only ever penalise a hardware
+codec. The rule that follows from it is now recorded in the report — overdraw is labelled *CPU
+rasterisation* and is a boundary of this implementation, not of the placement.
+
+The question was then put where the encoder has work to do: **1080p60**, where the software encode is
+12 ms/frame against 5 ms at 720p. Twelve runs, two arms, one build
+(`docs/reports/hardware_1080p/`).
+
+| cell | `libx264` | `h264_nvenc` | GPU encoder counter |
+|---|---|---|---|
+| 720p60, Y encode | 5.0 ms | **4.1 ms** | 0.0 % → 8.9 % |
+| 1080p60, Y encode | 12.1 ms | **12.2 ms** | 0.0 % → 18.8 % |
+
+**Answer: at 1080p the codec choice disappears**, because `encode_surface` converts each frame on the
+CPU (`tobytes` → `from_bytes` → `reformat(yuv420p)`) and that conversion measures **8.1 ms at
+1080p** — more than the transform a GPU would remove — while the frame still has to be uploaded.
+
+Two instrumentation gaps were closed to make this answerable at all, and both are permanent:
+
+- **`environment.codecs`** — which codec each tier actually ran. Without it a hardware run and a
+  software run are indistinguishable in the archive.
+- **`environment.machine.*.gpu`** — the card's use, encoder and decoder percentage and memory, read
+  through `nvidia-smi` at most every 2 s so the sampler does not load the machine it measures. The
+  counters are what turn "the GPU was idle during the CPU load cells" from an assertion into evidence.
+
+**Caveat on this session:** End Z ran on Y's host (the laptop client was not attached) in both arms,
+so the comparison is within-session and symmetric, and its absolute values are not comparable to the
+laptop-Z sessions. Cloud X was down, so the cells carry `rtt 0` and are marked invalid by the gate.
+
+
 
 ```powershell
 # the plan files for the rest of the grid (idempotent; writes tools/plans/grid_order.txt)

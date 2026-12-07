@@ -1,4 +1,4 @@
-﻿"""Tests for common/machine.py - the machine-wide load record.
+"""Tests for common/machine.py - the machine-wide load record.
 
 The point of this module is to let a reader judge whether another program could
 explain an odd run, so the tests pin four things: the fields exist and are
@@ -63,11 +63,12 @@ class SamplerTests(unittest.TestCase):
         machine.read_processes = lambda: None
         machine.read_memory = lambda: (None, None)
         try:
-            sampler = machine.MachineSampler()
+            sampler = machine.MachineSampler(gpu_reader=lambda: None)
             sampler.sample()
             out = sampler.summary()
             self.assertIsNone(out["busy_avg_pct"])
             self.assertIsNone(out["ram_used_mb"])
+            self.assertIsNone(out["gpu"])
             self.assertEqual(out["top"], [])
             self.assertEqual(out["samples"], 1)
         finally:
@@ -80,6 +81,69 @@ class SamplerTests(unittest.TestCase):
         sampler = machine.MachineSampler()
         sampler.sample()
         json.dumps(sampler.summary())
+
+
+class GpuTests(unittest.TestCase):
+    """The GPU record exists to *show* the accelerator's role, so it is pinned:
+    it parses nvidia-smi, keeps peaks rather than the last sample, is rate
+    limited so it cannot perturb the box it measures, and is ``None`` (not an
+    error) where there is no card."""
+
+    ONE = {"name": "FakeGPU", "util_pct": 10.0, "encoder_pct": 40.0,
+           "decoder_pct": 0.0, "mem_used_mb": 100.0, "mem_total_mb": 1000.0}
+    TWO = {"name": "FakeGPU", "util_pct": 70.0, "encoder_pct": 60.0,
+           "decoder_pct": 0.0, "mem_used_mb": 120.0, "mem_total_mb": 1000.0}
+
+    def test_summary_keeps_average_and_peak(self):
+        seen = iter([self.ONE, self.TWO])
+        sampler = machine.MachineSampler(gpu_reader=lambda: next(seen, None),
+                                         gpu_every_s=0.0)
+        sampler.sample()
+        sampler.sample()
+        gpu = sampler.summary()["gpu"]
+        self.assertEqual(gpu["name"], "FakeGPU")
+        self.assertEqual(gpu["util_avg_pct"], 40.0)
+        self.assertEqual(gpu["util_peak_pct"], 70.0)
+        self.assertEqual(gpu["encoder_avg_pct"], 50.0)
+        self.assertEqual(gpu["encoder_peak_pct"], 60.0)
+        self.assertEqual(gpu["mem_used_mb"], 120)
+        self.assertEqual(gpu["samples"], 2)
+
+    def test_no_card_reports_none_rather_than_failing(self):
+        sampler = machine.MachineSampler(gpu_reader=lambda: None)
+        sampler.sample()
+        self.assertIsNone(sampler.summary()["gpu"])
+
+    def test_reads_are_rate_limited_so_the_sampler_does_not_load_the_box(self):
+        clock, calls = [0.0], []
+
+        def reader():
+            calls.append(clock[0])
+            return dict(self.ONE)
+
+        sampler = machine.MachineSampler(clock=lambda: clock[0],
+                                         gpu_reader=reader, gpu_every_s=2.0)
+        sampler.sample()                # first: read immediately
+        clock[0] = 1.0
+        sampler.sample()                # too soon: no read
+        clock[0] = 2.5
+        sampler.sample()                # 2.5 s after the first: read again
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(sampler.summary()["gpu"]["samples"], 2)
+
+    def test_parse_gpu_reads_the_csv_line(self):
+        out = machine._parse_gpu("NVIDIA GeForce RTX 2070 SUPER, 4, 62, 0, 1817, 8192")
+        self.assertEqual(out["name"], "NVIDIA GeForce RTX 2070 SUPER")
+        self.assertEqual(out["util_pct"], 4.0)
+        self.assertEqual(out["encoder_pct"], 62.0)
+        self.assertEqual(out["mem_total_mb"], 8192.0)
+
+    def test_parse_gpu_tolerates_na_counters_and_junk(self):
+        out = machine._parse_gpu("GPU, [N/A], [N/A], 0, 100, 8192")
+        self.assertIsNone(out["encoder_pct"])
+        self.assertEqual(out["decoder_pct"], 0.0)
+        self.assertIsNone(machine._parse_gpu(""))
+        self.assertIsNone(machine._parse_gpu("only a name"))
 
 
 if __name__ == "__main__":

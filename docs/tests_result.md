@@ -103,7 +103,7 @@ The two curves behind the `stress` column and the crossover finding. Same pixels
 same state — only the raster cost (or the client's share of it) changes.
 
 <!-- generated: begin curves -->
-**Render load — the renderer draws the same frame N times** (`render_overdraw`): 
+**Render load — CPU rasterisation only: the renderer draws the same frame N times** (`render_overdraw`). This stresses the software renderer and nothing else; a GPU renderer would barely notice it, so the boundary below is a property of this implementation rather than of the placement.
 
 | raster passes (×) | client render: Z render + present (ms) | client render: Z fps (1/s) | All Edge: Y render + encode (ms) | All Edge: Z fps (1/s) |
 |---|---|---|---|---|
@@ -190,9 +190,21 @@ states.
 58.5 ms e2e, but **16.8 fps**, because it runs at one tick per round trip. Quoting its latency
 without the tick rate would make it look like the second-best placement; it is fourth.
 
-**4.8 The hardware cell is negative.** NVENC made the server slower (×32: All Edge 46.8 fps, against
-51.7 fps with software `libx264`) and QSV decode ran at 18 fps against software's 60, because both
-paths are dominated by host↔device copies. The software baseline is the right one for this report.
+**4.8 Hardware encoding does not move this pipeline, and the reason is measurable.** Rebuilding Y on
+`h264_nvenc` (RTX 2070 SUPER) and sampling the card (`environment.codecs` names the encoder,
+`environment.machine.y.gpu` counts it: encoder utilisation **0.0 %** under `libx264`, **18.8 %**
+under NVENC, so the hardware was demonstrably running) leaves the encode stage at **4.1 ms against
+5.0 ms at 720p60** (−18 %, end-to-end unchanged at 14 ms) and **12.2 ms against 12.1 ms at
+1080p60** — no change at all. The stage is not the transform: `H264Encoder.encode_surface` converts
+every frame on the CPU (`tobytes` → `VideoFrame.from_bytes` → `reformat(yuv420p)`), which measures
+**8.1 ms at 1080p**, more than the GPU saves, and the frame still has to be uploaded. Hardware pays
+only from a zero-copy path — render on the GPU and encode the texture — which a software renderer
+cannot provide; under the ×16–×64 loads of §4.3 it was *worse*, because the upload and the NVENC
+session then compete with the renderer for the same cores. The same cell also shows where 1080p60
+really saturates: render 4.7 + encode 12.1 = **16.8 ms against a 16.7 ms frame budget**, a knife
+edge, with the queue drifting 62–2,188 ms across repeats and End Z at 50–56 fps. Both arms ran with
+End Z on Y's host, so this comparison is within-session and its absolutes are not comparable to the
+laptop-Z sessions.
 
 ## 5. Conclusion
 
@@ -212,9 +224,14 @@ the authoritative state, and a backpressure rule this implementation does not ye
 - **Z is on the LAN.** A remote client adds a leg this matrix does not have — and client render,
   which sends state rather than pixels, is exactly the pattern whose ranking would change.
 - **One game, one seed**, 2D sprites: the boundary in §4.3 is a boundary of this renderer.
-- **CPU codecs only.** The one attempt to leave that path (§4.8) made things worse.
+- **A software renderer and a CPU codec.** Every figure comes from pygame software rasterisation
+  plus `libx264`/`h264`; the accelerator sits at **0.0 %** unless a tier is rebuilt on NVENC (§4.8).
+  The load axis is therefore **CPU rasterisation only** — a GPU renderer would barely notice ×64 —
+  so the capacity boundary is a property of this implementation, not of the placement. §4.8 is not a
+  verdict on GPU-accelerated pipelines, where the frame is born on the GPU and the encode is nearly
+  free; it is a verdict on bolting a GPU codec onto a software renderer.
 - **60 Hz ceiling.** A cell at 60.0 fps has unknown headroom; only the stage costs say how much.
-- **What else ran on the machines** is recorded only from 2026-12-05 (`environment.machine`: busy %, RAM and the busiest three processes per tier). The earlier cells cannot be backfilled, and one of them - All Cloud at x32, 40.1 fps against 58.9 with identical stage costs - is exactly the case that field explains.
+- **What else ran on the machines** is recorded only from 2026-12-05 (`environment.machine`: busy %, RAM and the busiest three processes per tier); from 2026-12-07 it also names each tier's codec (`environment.codecs`) and, where the host has an NVIDIA card, the GPU's utilisation, encoder/decoder counters and memory (`environment.machine.*.gpu`). The earlier cells cannot be backfilled, and one of them - All Cloud at x32, 40.1 fps against 58.9 with identical stage costs - is exactly the case that field explains.
 - **Small n.** 2–7 runs per combination; a difference smaller than the recorded range is not
   claimed as an ordering.
 
@@ -223,6 +240,7 @@ the authoritative state, and a backpressure rule this implementation does not ye
 | what | where |
 |---|---|
 | the runs themselves | `docs/reports/recheck_20261205/runs/<id>/` (`.json`, `.csv`, `.png`) |
+| the hardware arms of §4.8 | `docs/reports/hardware_1080p/` (README, both tables, 12 runs) |
 | the session manifests | `docs/reports/recheck_20261205/manifest_*.json` |
 | every run behind every median | `tools/results_sheet.py --full` → `docs/reports/recheck_20261205/sheets.md` |
 | what was measured before, and why it changed | `docs/test_history.md` |

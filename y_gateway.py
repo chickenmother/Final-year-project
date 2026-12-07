@@ -1,4 +1,4 @@
-﻿"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
+"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
 import asyncio, collections, csv, io, json, os, struct, sys, time
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
@@ -1585,6 +1585,12 @@ class TestRunner:
             "machine": {"y": Y_MACHINE.summary(),
                         "x": (state.get("x_stats") or {}).get("machine"),
                         "z": (state.get("z_stats") or {}).get("machine")},
+            # WS6: which codec each tier actually ran. Without this a hardware
+            # run is indistinguishable from a software one in the archive.
+            "codecs": {"x": (state.get("x_stats") or {}).get("encoder"),
+                       "y": (y_encoder.name if y_encoder is not None
+                             else ("jpeg" if C.Y_CODEC == "jpeg" else None)),
+                       "z": state.get("z_decoder")},
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
