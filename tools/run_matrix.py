@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import pathlib
 from pathlib import Path
 import socket
 import subprocess
@@ -190,8 +191,31 @@ def main(argv=None):
         for row in invalid:
             print(f"  {row.get('id')}: {row.get('invalid_reason')}",
                   file=sys.stderr)
+    # WS6: a cell that ran fewer times than asked is a silent shortfall - on
+    # 2026-12-07 seven of twenty runs were refused with "a test is already running"
+    # (a dashboard pause held the runner) and every cell still reported ok because
+    # it had at least one report. A short cell is not a measurement of the cell.
+    short = []
+    for plan in plans:
+        stem = pathlib.Path(plan).stem
+        got = [cell for cell in cells if cell["plan"] == stem]
+        if len(got) < args.repeat:
+            short.append((stem, len(got)))
+    if short:
+        print(f"short cells: {len(short)} plan(s) ran fewer than {args.repeat} times",
+              file=sys.stderr)
+        for stem, got in short:
+            print(f"  {stem}: {got} of {args.repeat}", file=sys.stderr)
+    busy = [cell for cell in cells
+            if "already running" in (cell.get("note") or "")]
+    if busy:
+        print(f"busy sessions: {len(busy)} attempt(s) found a test already running "
+              f"(a dashboard panel can pause a test and hold the runner out)",
+              file=sys.stderr)
     if failed:
         return 2
+    if short:
+        return 4
     if invalid and args.require_valid:
         return 3
     return 0

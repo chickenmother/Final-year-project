@@ -33,5 +33,25 @@ for folder in ("plans", "plans/archive"):
             bad += 1
             print(f"FAIL {path}: {exc}")
 print(f"\n{count} plans checked, {bad} failed")
+
+# WS6: the tiers must partition the priority list. An index slice in rerun_all.ps1
+# once dropped the twelfth plan into a step that never ran, and nothing noticed; a
+# partition cannot lose a plan without failing here.
+try:
+    import make_tiers
+    tiers = json.loads((ROOT / "tools" / "plans" / "tiers.json").read_text(encoding="utf-8"))
+    problems = make_tiers.partition_problems(tiers.get("tiers") or {})
+    for problem in problems:
+        print(f"FAIL tiers: {problem}")
+    bad += len(problems)
+    if not problems:
+        print(f"OK   tiers.json partitions all {len(make_tiers.read_order())} grid plans")
+except FileNotFoundError:
+    print("FAIL tiers.json is missing; run tools/make_tiers.py")
+    bad += 1
+except Exception as exc:                              # noqa: BLE001 - report all
+    print(f"FAIL tiers.json: {exc}")
+    bad += 1
+
 sys.exit(1 if bad else 0)
 

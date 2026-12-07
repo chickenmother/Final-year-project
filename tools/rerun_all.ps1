@@ -23,6 +23,7 @@ Set-Location (Split-Path -Parent $PSScriptRoot) | Out-Null
 $py = ".\venv\Scripts\python.exe"
 $log = "logs\rerun_all.log"
 $fail = @()
+$expect = @()   # what this script meant to run, for the closing check
 
 # -File passes "-Only a,b" as one string, so split it here rather than silently
 # matching nothing.
@@ -46,6 +47,7 @@ function Free-Panels {
 function Run-Dataset([string]$name, [string[]]$plans, [int]$repeat, [string[]]$extra = @()) {
     if ($Only.Count -and ($Only -notcontains $name)) { return }
     if ($SkipCampaign -and $name -eq "campaign_v3") { return }
+    $script:expect += [pscustomobject]@{ Name = $name; Plans = $plans.Count; Repeat = $repeat }
     $args = @("tools\run_matrix.py")
     foreach ($p in $plans) { $args += @("--plan", "tools\plans\$p.json") }
     $args += @("--repeat", "$repeat", "--aggregate")
@@ -77,18 +79,17 @@ Run-Dataset "campaign_v3" @(
 # The rest of the test grid, in priority order (tools/plans/grid_order.txt, written
 # by tools/make_grid_plans.py). Tier 1 fills the 720p60 gaps and the comparable
 # Offload-C row; the tail is every cell under a spike while the renderer is loaded.
-$gridOrder = @()
-if (Test-Path "tools\plans\grid_order.txt") {
-    $gridOrder = Get-Content "tools\plans\grid_order.txt" | Where-Object { $_ }
-}
-if ($gridOrder.Count) {
-    $tier1 = $gridOrder[0..([Math]::Min(10, $gridOrder.Count - 1))]
-    Run-Dataset "grid_tier1" $tier1 3
-    if ($gridOrder.Count -gt 11) {
-        Run-Dataset "grid_rest" $gridOrder[11..($gridOrder.Count - 1)] 3
+$tiersPath = "tools\plans\tiers.json"
+if (Test-Path $tiersPath) {
+    $tiers = (Get-Content $tiersPath -Raw | ConvertFrom-Json).tiers
+    foreach ($tier in $tiers.PSObject.Properties) {
+        Run-Dataset $tier.Name @($tier.Value) 3
     }
 } else {
-    "no tools\plans\grid_order.txt: run tools\make_grid_plans.py first" |
+    # The tiers used to be an index slice here ($gridOrder[0..10]) and it silently
+    # stranded the twelfth plan in a step that never ran. They are data now, and
+    # tools/make_tiers.py proves the split covers every plan exactly once.
+    "no tools\plans\tiers.json: run tools/make_tiers.py first" |
         Tee-Object -FilePath $log -Append
 }
 
@@ -123,6 +124,24 @@ Run-Dataset "client_load" @(
 Run-Dataset "stress_matrix" @(
     "ws5_ovd32_all_cloud", "ws5_ovd32_offload_ab", "ws5_ovd32_offload_c",
     "ws5_ovd32_all_edge", "ws5_ovd32_client_render") 2
+
+# WS6: every dataset this script intended to run must have produced a manifest, and
+# every cell must have run `repeat` times. A step that never fires, or runs refused
+# because a dashboard paused the session, was otherwise invisible - it happened on
+# 2026-12-06 (grid_rest never ran) and again on 2026-12-07 (7 of 20 refused).
+foreach ($e in $expect) {
+    $man = "logs\reports\$($e.Name).manifest.json"
+    if (-not (Test-Path $man)) {
+        $script:fail += "$($e.Name): no manifest (the dataset never ran)"
+        continue
+    }
+    $m = Get-Content $man -Raw | ConvertFrom-Json
+    $got = @($m.cells | Where-Object { $_.report }).Count
+    $want = $e.Plans * $e.Repeat
+    if ($got -lt $want) {
+        $script:fail += "$($e.Name): $got of $want reports"
+    }
+}
 
 if ($fail.Count) {
     "FAILED: $($fail -join ', ')" | Tee-Object -FilePath $log -Append
