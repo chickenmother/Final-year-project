@@ -125,10 +125,12 @@ def audit_run(report):
 
     env = report.get("environment") or {}
     plan = report.get("plan") or {}
-    # A legacy cell has nothing to apply: it exists to watch the system choose. Only a
-    # plan that names a placement can fail to have it applied.
+    # Only a placement that needs Cloud X can fail to be applied. A legacy cell has
+    # nothing to apply (it watches the system choose), and an edge-rendered cell works
+    # with X absent - which is exactly how the hardware session ran.
     placed = str(env.get("placement") or plan.get("placement") or "")
-    if env.get("placement_applied") is False and placed not in ("", "legacy"):
+    if env.get("placement_applied") is False and placed in ("all_cloud", "offload_ab",
+                                                           "custom"):
         findings.append(("fail", "settings",
                          f"placement {placed!r} was requested but not applied"))
     applied = env.get("video_applied_y") or env.get("video_applied") or {}
@@ -189,6 +191,13 @@ def classify(report, findings):
             z = row.get("z_fps") or 0.0
             if z >= 0.95 * plan_fps:
                 reasons.append(f"gate-parameter: {reason} "
+                               f"(plan declares {plan_fps:.0f} Hz)")
+            elif z >= 0.80 * plan_fps:
+                # Within 20 % of what the plan asked for: the cell is sitting on its own
+                # capacity boundary (its render+encode chain, see the throughput test in
+                # the results document), which is the observation rather than a fault.
+                # Genuinely broken cells land far below this - see the 1080p60 stalls.
+                reasons.append(f"near-capacity: {reason} "
                                f"(plan declares {plan_fps:.0f} Hz)")
             elif stress >= 32 or z < 0.5 * plan_fps:
                 reasons.append(f"collapse: {reason} (raster ×{stress})"

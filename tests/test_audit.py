@@ -134,6 +134,27 @@ class PhysicsTests(unittest.TestCase):
         self.assertEqual(audit.expected_fps({"plan": {"y_video": {"fps": 30}}}), 30.0)
         self.assertEqual(audit.expected_fps({"plan": {}}), 60.0)
 
+    def test_an_edge_rendered_cell_needs_no_placement_applied(self):
+        # All Edge works with Cloud X absent - that is how the hardware session ran.
+        verdict, reasons = audit.classify(
+            report(placement="all_edge", applied=False),
+            audit.audit_run(report(placement="all_edge", applied=False)))
+        self.assertEqual(verdict, "quotable", reasons)
+
+    def test_a_rate_within_twenty_percent_of_the_plan_is_near_capacity(self):
+        # 50 fps on a 60 Hz plan is the cell sitting on its own boundary, not a fault.
+        rep = report(z_fps=50.0, plan_fps=60)
+        verdict, reasons = audit.classify(rep, audit.audit_run(rep))
+        self.assertEqual(verdict, "quotable with a caveat")
+        self.assertTrue(any("near-capacity" in r for r in reasons))
+
+    def test_a_rate_far_below_the_plan_is_still_unexplained(self):
+        # 40 fps on a 60 Hz plan with no stress and no capacity story must be looked at.
+        rep = report(z_fps=40.0, plan_fps=60)
+        verdict, reasons = audit.classify(rep, audit.audit_run(rep))
+        self.assertEqual(verdict, "not quotable")
+        self.assertTrue(any(r.startswith("UNEXPLAINED") for r in reasons))
+
 
 if __name__ == "__main__":
     unittest.main()

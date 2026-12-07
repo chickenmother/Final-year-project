@@ -22,6 +22,7 @@ regenerated from these; `--check` fails if it drifts.
 | `local_floor/` | 2026-12-01 | `see README` | 3 | — | — | kept (cannot be re-measured) |
 | `hardware_1080p/` | 2026-12-07 | `1e7c66d` | 12 | 12 | 12/12 ok | kept (encoder A/B, one build) |
 | `censoring_check/` | 2026-12-07 | `1b577c1` | 3 | 3 | 3/3 ok | kept (fix confirmation, 3 runs) |
+| `x_nvenc/` | 2026-12-07 | `339c8ab` | 2 | 3 | 3/3 ok | kept (cloud-GPU arm, 3 runs) |
 
 <!-- generated: end catalogue -->
 

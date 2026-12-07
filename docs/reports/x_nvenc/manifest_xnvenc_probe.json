@@ -1,0 +1,52 @@
+{
+  "started": "2026-12-07T16:02:04",
+  "finished": "2026-12-07T16:03:13",
+  "commit": "339c8ab",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 1,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "grid_all_cloud_1080p60_medium_100ms",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_medium_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261207-160207",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261207-160207"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\xnvenc_probe.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\grid_all_cloud_1080p60_medium_100ms.json"
+  ]
+}

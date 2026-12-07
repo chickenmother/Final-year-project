@@ -32,10 +32,11 @@ HISTORY = ROOT / "docs" / "test_history.md"
 
 LATEST = "session_20261206"
 KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
-        "hardware_1080p", "censoring_check")
+        "hardware_1080p", "censoring_check", "x_nvenc")
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
 STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
           "censoring_check": "kept (fix confirmation, 3 runs)",
+          "x_nvenc": "kept (cloud-GPU arm, 3 runs)",
           "recheck_20261205": "superseded (previous session)"}
 
 PLACEMENTS = {

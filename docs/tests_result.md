@@ -235,7 +235,13 @@ session then compete with the renderer for the same cores. The same cell also sh
 really saturates: render 4.7 + encode 12.1 = **16.8 ms against a 16.7 ms frame budget**, a knife
 edge, with the queue drifting 62–2,188 ms across repeats and End Z at 50–56 fps. Both arms ran with
 End Z on Y's host, so this comparison is within-session and its absolutes are not comparable to the
-laptop-Z sessions.
+laptop-Z sessions. **The cloud box was measured the same way** once X could be restarted with
+`FYP_X_ENCODER=h264_nvenc` and name its own encoder (`docs/reports/x_nvenc/`): X encode 19.19 →
+**18.24 ms** (5 %) with the GTX 1070 at **14.5–15.4 %**, still ~4 fps. End Z was degraded during that
+arm (0.1–4.2 fps), so it is quoted for the encode stage only. Two different GPUs, on two
+different machines, both change the stage by ~1 ms and neither moves the collapse — which is what
+makes this a property of the code (8.1 ms of CPU-side conversion inside a ~19 ms stage) rather than
+of one box.
 
 **4.9 Why the irregular rows are irregular.** One test separates a capacity limit from
 everything else: if a tier is capacity-bound, its measured frame rate equals **1 / (its own
