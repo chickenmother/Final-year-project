@@ -1,0 +1,54 @@
+# The 1080p60 collapse, measured: it is the frame send, not the box
+
+Four probe runs, 2026-12-07 20:53–21:03, All Cloud, medium, the three real
+machines (X = lab i7-8700 over Tailscale, Y = home Ryzen, Z = i5-1135G7 laptop).
+Same plan in every run except the one variable in the table, so each row is a
+controlled comparison against the archived grid cell (6,554 ms, 4.1 fps).
+
+| run | variable | e2e p50 | X fps | frame | carried | **`x_send_wait` p50** |
+|---|---|---|---|---|---|---|
+| `20261207-205321` | **1080p30** (the design's own default) | **201.4 ms** | **30.0** | 12.1 KB | 2.84 Mbit/s | **0.1 ms** |
+| `20261207-205503` | 1080p60, 100 ms injected | 7,079 ms | 4.0 | 7.9 KB | 0.25 Mbit/s | **242.2 ms** |
+| `20261207-205914` | 1080p60, **no injected delay** | 6,003 ms | 3.0 | 7.9 KB | 0.19 Mbit/s | **238.2 ms** |
+| `20261207-210213` | 1080p60, **2 Mbps cap** | 5,955 ms | 4.0 | **4.0 KB** | 0.13 Mbit/s | **238.6 ms** |
+
+`x_send_wait` is `x_server`'s own timer around each frame write (lock plus
+socket send), added in `db0eb93`.
+
+## What the four runs establish
+
+1. **The design's own configuration works.** All Cloud at 1080p30 — X streaming
+   every second tick, exactly what `9c9ea12` (2026-11-16) set as the default
+   before `0cc7c48` changed it nine minutes later — gives **30.0 fps at 201 ms**
+   with X idle at 12.9 %. Halving the rate does not halve the quality; it makes
+   the cell healthy.
+2. **The 4 fps is a socket write that waits.** X's encode is 19.2 ms in every
+   row; the frame write is 0.1 ms at 30 fps and **242 ms at 60 fps**. 1/0.242 s =
+   4.1 fps, which is the frame rate. The collapse is not a stage, it is the wait.
+3. **The injected delay is not the cause.** With the shaper removed entirely the
+   cell is still 3.0 fps at 238 ms.
+4. **Bandwidth is not the cause.** Capping the bitrate at 2 Mbps halves the
+   frame (7.9 → 4.0 KB) and the run carries **0.13 Mbit/s** — a twentieth of what
+   the healthy 1080p30 cell carries — yet X still blocks 239 ms.
+5. **Frame size is not the cause.** The healthy 1080p30 cell sends *larger*
+   frames (12.1 KB) than the broken 1080p60 one (7.9 KB).
+6. **CPU is not the cause.** X 12.9–18.0 %, Y 0.08–0.15 cores, Z 0.22–0.7 cores.
+
+So the trigger is the **message rate** (60 sends/s stalls, 30/s does not), with a
+fixed ~240 ms cost per send, independent of payload and of the injected delay.
+Both ends are idle while it happens, `TCP_NODELAY` is set by `websockets` 15.0.1
+on both sockets, and Y's reader is a separate task that only enqueues
+(`down.put`), so the wait is inside X's `send()` itself.
+
+## What is still unmeasured
+
+`x_send_wait` brackets the whole call, so it cannot yet say whether the 242 ms is
+the **lock** (another task holding it) or the **socket write** (the peer's window
+closed). Splitting the timer into `lock_wait` and `send` proper — four lines in
+`x_server.send`, one X restart — settles it, and a matching `y_stream.forward_ms`
+timer on Y says whether the peer is slow to read or the wire is.
+
+Until then the defensible statement is the one the four runs support: **at
+1080p60 the cloud path spends 242 ms per frame waiting to write, on a box that is
+80 % idle and a link carrying 0.25 Mbit/s; at 1080p30 the same path writes in
+0.1 ms and holds 30 fps.**
