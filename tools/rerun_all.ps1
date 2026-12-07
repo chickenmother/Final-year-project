@@ -99,6 +99,13 @@ Run-Dataset "campaign_v3_b_spikes" @(
 Run-Dataset "campaign_v3_b_offload_c" @("ws5_offload_c") 3
 Run-Dataset "campaign_v3_b_1080p30" @("ws5_1080p30_all_edge") 3 @("--min-z-fps", "29")
 
+# The real-link condition, so every placement has a matched {none, 100 ms, spike}
+# triple at the 720p60 medium base cell. Without these four plans the "no injection"
+# block was only where a plan happened to omit the delay event.
+Run-Dataset "condition_cross" @(
+    "ws4_2_none_all_cloud", "ws4_2_none_offload_ab",
+    "ws4_2_none_all_edge", "ws4_2_none_client_render") 5
+
 Run-Dataset "render_load" @(
     "ws5_ovd2_client_render", "ws5_ovd2_all_edge",
     "ws5_ovd4_client_render", "ws5_ovd4_all_edge",

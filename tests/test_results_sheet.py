@@ -171,3 +171,29 @@ class CensoredMarkerTests(unittest.TestCase):
         text = "\n".join(rs.combination_lines([entry(rep)]))
         self.assertNotIn("≥—", text)
 
+
+class SessionMarkTests(unittest.TestCase):
+    """A row measured by the second session must say so in the table.
+
+    The real-link condition was measured after the main session, on the same tier code
+    but a different run; pooling the rows is right, silently pooling them is not.
+    """
+
+    def cell(self, dataset):
+        rep = report()
+        return {"id": "x", "report": rep, "row": rs.run_row(rep), "dataset": dataset}
+
+    def test_only_the_main_session_row_is_unmarked(self):
+        main = self.cell("session_20261206")
+        extra = self.cell("condition_cross_20261207")
+        self.assertEqual(rs.session_mark([main]), "")
+        self.assertIn("†", rs.session_mark([main, extra]))
+
+    def test_the_table_carries_the_marker(self):
+        rows = [self.cell("session_20261206"), self.cell("condition_cross_20261207")]
+        text = "\n".join(rs.combination_lines(rows))
+        self.assertIn("†", text)
+
+    def test_a_row_without_a_dataset_key_is_not_marked(self):
+        self.assertEqual(rs.session_mark([{"id": "y"}]), "")
+

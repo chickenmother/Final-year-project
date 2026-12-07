@@ -31,6 +31,10 @@ DOC = ROOT / "docs" / "tests_result.md"
 HISTORY = ROOT / "docs" / "test_history.md"
 
 LATEST = "session_20261206"
+# A second session whose rows belong in the same table (the real-link condition, measured
+# after the main session). Marked in the table so a reader can see which build produced
+# them; the protocol is identical.
+EXTRA = ("condition_cross_20261207",)
 KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
         "hardware_1080p", "censoring_check", "x_nvenc", "native_render")
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
@@ -148,7 +152,7 @@ def collect(dataset):
         if not cmp.load_applied(report):
             continue                       # the declared render load was not applied
         runs.append({"id": report.get("id") or path.stem, "report": report,
-                     "row": run_row(report)})
+                     "row": run_row(report), "dataset": dataset})
     return runs
 
 
@@ -221,6 +225,11 @@ def e2e_cell(rows):
     return value
 
 
+def session_mark(entries):
+    """" †" when the cell was measured by an extra session rather than the main one."""
+    return " †" if any(e.get("dataset") in EXTRA for e in entries) else ""
+
+
 def combination_lines(runs):
     """Table 1: the combination grid, grouped by latency condition."""
     cells = combinations(runs)
@@ -243,7 +252,7 @@ def combination_lines(runs):
             cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
                              for t in ("x", "y", "z"))
             lines.append(
-                f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
+                f"| {placement}{session_mark(entries)} | {video} | {workload} | {cond} | {len(rows)} "
                 f"| {e2e_cell(rows)} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
                 f"| {dash(z_fps)}{bad} "
@@ -259,12 +268,13 @@ def combination_lines(runs):
                   "|---|---|---|---|---|---|---|---|---|---|"]
         for key in sorted(block, key=lambda k: ORDER.index(k[0]) if k[0] in ORDER else 99):
             placement, video, workload, cond = key
-            rows = [e["row"] for e in block[key]]
+            entries = block[key]
+            rows = [e["row"] for e in entries]
             bad = "" if all(r["valid"] for r in rows) else " ✗"
             cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
                              for t in ("x", "y", "z"))
             lines.append(
-                f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
+                f"| {placement}{session_mark(entries)} | {video} | {workload} | {cond} | {len(rows)} "
                 f"| {e2e_cell(rows)} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
                 f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
@@ -477,7 +487,7 @@ def replace_region(text, name, block):
 
 def build_regions():
     """Everything the two documents get from the runs."""
-    runs = collect(LATEST)
+    runs = collect(LATEST) + [e for ds in EXTRA for e in collect(ds)]
     if not runs:
         raise SystemExit(f"no runs found in docs/reports/{LATEST}/runs")
     return {

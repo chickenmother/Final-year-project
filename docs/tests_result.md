@@ -39,7 +39,9 @@ each one break? Four questions, one table each:
 | `e2e p50`, `p90` | ms | `e2e_raw` — the per-sample latency, **not** the dashboard's EMA. `p90` is the tail this report quotes |
 | `Z fps` | frames/s | a client at 60.0 fps can still be seconds behind — read it with `e2e` |
 | `CPU X/Y/Z` | cores of **one process** | Task Manager shows a percentage of the whole machine: divide by 12 / 16 / 8 |
-| `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread. `All Edge 720p60 medium` has n = 7 because two of those runs are the `client_load` baseline of the **same plan**, not a second measurement |
+| `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread. **n above the design budget (4, 6, 7) means the same plan was measured by more than one dataset** and the runs are pooled because the protocol is identical - All Edge 720p60 medium is campaign 5 + `client_load` 2, All Edge x32 is stress 2 + render_load 2, client render x32 is stress 2 + render_load 2 + client_load 2 |
+| `‡` after `legacy auto` | marker | that row is a **policy**, not a placement (it moves the pipeline when a threshold is crossed), so it describes the state the window was spent in |
+| `†` after a placement | marker | the cell was measured in the **second session** (`docs/reports/condition_cross_20261207/`, tier code `2187e1d`) rather than the main one. Same plans, same protocol, so the rows are comparable; the marker exists so a reader can see which build produced them |
 | `machine` load | whole-machine CPU busy (%), RAM, and the three busiest processes over the run | % / MB / names | **every run in this document carries it**, so a row's cost can be checked against what else was using that machine. The tiers themselves appear in `top` as `python.exe` |
 | `wire` | kbit/s on the leg the pattern pays for - X->Y for All Cloud and Offload A/B (`frame_kb.x`), Y->Z for All Edge, state down for client render, state up for Offload C | kbit/s | derived from the achieved frame size x the rate, **not** the configured bitrate; a chain's state rate is its tick rate, so its figure is small |
 
@@ -115,7 +117,7 @@ Three footnotes to the table above:
   until then compare it by tick rate, not by latency.
 - **`client render` does not cross the X↔Y leg**, so the latency condition is irrelevant to it —
   its state comes down the Y↔Z LAN. It appears under the condition its plan happens to declare.
-- **`legacy auto` is a policy, not a placement** (†): it moves the pipeline when a threshold is
+- **`legacy auto` is a policy, not a placement** (‡): it moves the pipeline when a threshold is
   crossed, so a row describes the state it spent the window in — and in this session the three
   repeats ended in **different** states (one stayed on X with `x_fps` 59; two had fallen back,
   `x_fps` 0, with `mode_final` Y and X). The row is therefore an average over behaviours, which is
@@ -325,6 +327,12 @@ rescues it.
   free; it is a verdict on bolting a GPU codec onto a software renderer.
 - **60 Hz ceiling.** A cell at 60.0 fps has unknown headroom; only the stage costs say how much.
 - **What else ran on the machines** is recorded only from 2026-12-05 (`environment.machine`: busy %, RAM and the busiest three processes per tier); from 2026-12-07 it also names each tier's codec (`environment.codecs`) and, where the host has an NVIDIA card, the GPU's utilisation, encoder/decoder counters and memory (`environment.machine.*.gpu`). The earlier cells cannot be backfilled, and one of them - All Cloud at x32, 40.1 fps against 58.9 with identical stage costs - is exactly the case that field explains.
+- **Coverage.** The grid design defines 5 placements × 2 video settings × 3 load levels × 2 latency
+  conditions = **54 runnable combinations**; this table carries the subset that was measured. Of the
+  42 grid plans written, **11 ran** (`grid_tier1`; `grid_rest` never fired), and four real-link cells had
+  no plan until 2026-12-07. Nothing here depends on a cell that was not measured — the unmeasured ones
+  are spike and stress variants at 1080p60 plus heavy-load 1080p60, and `docs/test_history.md` keeps
+  them as extensions rather than gaps.
 - **Small n.** 2–7 runs per combination; a difference smaller than the recorded range is not
   claimed as an ordering.
 
