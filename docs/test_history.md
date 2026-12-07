@@ -26,6 +26,7 @@ regenerated from these; `--check` fails if it drifts.
 | `native_render/` | 2026-12-07 | `1246342` | 3 | 3 | 3/3 ok | kept (render-size A/B, 3 runs) |
 | `condition_cross_20261207/` | 2026-12-07 | `79f348c` | 13 | 20 | 13/20 ok, 7 failed | kept (real-link condition, 13 runs) |
 | `resolution_switch/` | 2026-12-07 | `aafdfda` | 4 | 4 | 4/4 ok | kept (window-fix verification, 4 runs) |
+| `tier2_1080p60_capacity/` | 2026-12-07 | `see README` | 30 | — | — | kept (tier 2, 1080p60 at capacity, 30 runs) |
 
 <!-- generated: end catalogue -->
 

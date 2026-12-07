@@ -59,19 +59,27 @@ bitrate and state are unchanged and only raster cost scales.
 | All Cloud | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 158.6 | 286.8 | 59.9 | 3631 | 0.98 / 0.10 / 0.68 |
 | All Cloud | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 158.2 | 321.6 | 59.9 | 3386 | 0.87 / 0.07 / 0.68 |
 | All Cloud | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 162.1 | 182.8 | 60.0 | 3413 | 1.39 / 0.06 / 0.72 |
+| All Cloud † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | ≥8620.0 | 10360.3 | 3.6 ✗ | 227 | 1.72 / 0.10 / 0.22 |
 | All Cloud | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | 6844.4 | 9909.1 | 4.1 ✗ | 256 | 1.79 / 0.06 / 0.26 |
+| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 10148.7 | 10148.7 | 2.7 ✗ | 142 | 1.54 / 0.06 / 0.17 |
 | Offload A/B | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 160.9 | 232.1 | 60.0 | 3490 | 0.99 / 0.13 / 0.69 |
 | Offload A/B | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 159.1 | 380.0 | 59.9 | 3441 | 0.91 / 0.09 / 0.69 |
 | Offload A/B | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 166.1 | 227.2 | 60.0 | 3441 | 1.38 / 0.08 / 0.70 |
+| Offload A/B † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | — | — | 3.6 ✗ | 230 | 1.72 / 0.12 / 0.13 |
 | Offload A/B | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | — | — | 4.5 ✗ | 273 | 1.80 / 0.06 / 0.15 |
+| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 9886.5 | 9886.5 | 2.7 ✗ | 2 | 1.52 / 0.17 / 0.24 |
 | Offload C | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 165.7 | 188.6 | 6.6 | 3 | 0.02 / 0.17 / 0.22 |
 | Offload C | 1280x720 @ 60 Hz | medium | 100 ms injected | 3 | 159.2 | 171.4 | 6.7 | 3 | 0.01 / 0.16 / 0.24 |
 | Offload C | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 171.7 | 196.5 | 6.5 | 3 | 0.01 / 0.22 / 0.22 |
+| Offload C † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | 179.9 | 202.1 | 6.3 ✗ | 3 | 0.02 / 0.15 / 0.19 |
 | Offload C | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | 174.1 | 191.2 | 6.5 ✗ | 3 | 0.01 / 0.14 / 0.19 |
+| Offload C † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 180.9 | 210.4 | 5.4 ✗ | 2 | 0.01 / 0.07 / 0.13 |
 | All Edge | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 20.9 | 29.7 | 60.0 | 2015 | 0.01 / 1.03 / 0.71 |
 | All Edge † | 1280x720 @ 60 Hz | medium | 100 ms injected | 9 | 20.4 | 25.7 | 60.0 | 2015 | 0.01 / 0.88 / 0.71 |
 | All Edge | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 4 | 62.9 | 69.7 | 59.5 | 2000 | 0.01 / 1.56 / 0.69 |
+| All Edge † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | 381.4 | 453.6 | 59.7 | 1956 | 0.01 / 1.97 / 1.42 |
 | All Edge † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 2 | 401.2 | 494.4 | 60.0 | 1940 | 0.01 / 1.98 / 1.42 |
+| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 94.3 | 111.9 | 37.9 ✗ | 1273 | 0.01 / 1.69 / 0.90 |
 | client render | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 11.0 | 13.2 | 60.0 | 4300 | 0.01 / 0.06 / 0.23 |
 | client render | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 6 | 15.5 | 18.8 | 60.0 | 4300 | 0.01 / 0.06 / 0.73 |
 
@@ -87,7 +95,9 @@ bitrate and state are unchanged and only raster cost scales.
 | All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 33.3 | 41.9 | 30.0 ✗ | 2015 | 0.01 / 1.11 / 0.69 |
 | client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 11.9 | 14.3 | 60.0 | 10471 | 0.01 / 0.12 / 0.28 |
 | client render † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 9.2 | 12.9 | 60.0 | 4300 | 0.01 / 0.09 / 0.19 |
+| client render † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 11.0 | 17.9 | 60.0 | 10472 | 0.01 / 0.11 / 0.52 |
 | client render | 1920x1080 @ 60 Hz | medium | none (real link) | 5 | 10.7 | 13.4 | 60.0 | 4300 | 0.01 / 0.07 / 0.46 |
+| client render † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 567.3 | 835.1 | 59.5 | 4299 | 0.01 / 0.06 / 0.99 |
 
 **Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**
 

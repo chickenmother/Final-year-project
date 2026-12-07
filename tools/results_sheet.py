@@ -38,14 +38,15 @@ LATEST = "session_20261206"
 # A second session whose rows belong in the same table (the real-link condition, measured
 # after the main session). Marked in the table so a reader can see which build produced
 # them; the protocol is identical.
-EXTRA = ("condition_cross_20261207", "resolution_switch")
+EXTRA = ("condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity")
 KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
         "hardware_1080p", "censoring_check", "x_nvenc", "native_render",
-        "condition_cross_20261207", "resolution_switch")
+        "condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity")
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
 STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
           "condition_cross_20261207": "kept (real-link condition, 13 runs)",
           "resolution_switch": "kept (window-fix verification, 4 runs)",
+          "tier2_1080p60_capacity": "kept (tier 2, 1080p60 at capacity, 30 runs)",
           "censoring_check": "kept (fix confirmation, 3 runs)",
           "x_nvenc": "kept (cloud-GPU arm, 3 runs)",
           "native_render": "kept (render-size A/B, 3 runs)",
