@@ -87,6 +87,30 @@ class StructureTests(unittest.TestCase):
             bad = [i + 1 for i, line in enumerate(text.split("\n")) if "?" in line]
             self.assertLessEqual(len(bad), 1, f"{name}: stray '?' on lines {bad}")
 
+    def test_markdown_tables_have_matching_column_counts(self):
+        for name in EXPECTED:
+            lines = (DOCS / name).read_text(encoding="utf-8").splitlines()
+            i = 0
+            while i < len(lines) - 1:
+                if lines[i].startswith("|") and lines[i + 1].startswith("|---"):
+                    cols = lambda row: len(row.strip().strip("|").split("|"))
+                    header_n = cols(lines[i])
+                    sep_n = cols(lines[i + 1])
+                    self.assertEqual(
+                        header_n, sep_n,
+                        f"{name}:{i + 1}-{i + 2} header has {header_n} cols, "
+                        f"separator has {sep_n}")
+                    j = i + 2
+                    while j < len(lines) and lines[j].startswith("|"):
+                        row_n = cols(lines[j])
+                        self.assertEqual(
+                            row_n, header_n,
+                            f"{name}:{j + 1} row has {row_n} cols, expected {header_n}")
+                        j += 1
+                    i = j
+                else:
+                    i += 1
+
 
 if __name__ == "__main__":
     unittest.main()
