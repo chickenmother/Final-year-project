@@ -1993,5 +1993,23 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     alerts on errors and matrix cell failures; unit-tested in tests/test_notify.py). Plan: docs/plans/improve-agents-md.md.
   - Uncommitted locally on dev for user review; lab X not pulled.
 
+[2026-12-08 18:15 +09:00 | from Chicken_Mother — Edge_Y modular refactor on refactor/edge-y (Issue #8)]
+  - Split monolithic y_gateway.py (2,105 lines) into modular Edge_Y/ package under explicit
+    GatewayContext injection: Edge_Y/state.py, Edge_Y/transport.py (DelayLine + X/Y/Z helpers),
+    Edge_Y/stream.py (mode failover/recovery, H.264/JPEG fallback, Y video rebuild), Edge_Y/chain.py
+    (WS3.5 stage-chain execution), Edge_Y/runner.py (TestRunner), and Edge_Y/handlers.py (WebSocket
+    handlers + tick/ping loops), leaving thin entry point + facade exports in y_gateway.py with
+    an `if __name__ == "__main__":` guard.
+  - Added 26 new unit tests across tests/test_edge_y_core.py (13), tests/test_edge_y_stream_chain.py (6),
+    and tests/test_edge_y_runner_handlers.py (7); updated tests/test_testplan.py AST target to
+    Edge_Y/runner.py + facade parity check; updated README.md Directory Structure; added plan in
+    docs/plans/refactor-edge-y.md.
+  - Validation: 478/478 unit tests pass, selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df),
+    results_sheet.py --check OK, git diff --check OK, and isolated 8010-8012 E2E smoke test via
+    tools/test_cli.py (demo_plan) completed cleanly (e2e p50=19.05 ms, z_fps p50=56.2,
+    x_fps p50=54.0, report 20261208-181441).
+  - Pushed milestone commits to origin/refactor/edge-y; awaiting user approval to open/squash-merge
+    PR into dev (Closes #8). Lab X not pulled.
+
 END OF SYNC
 
