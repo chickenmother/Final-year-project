@@ -3,6 +3,7 @@
 Skips on machines without a display (CI); the headless logic lives in
 ``tools/panel_model.py`` and is covered by ``tests/test_panel_model.py``.
 """
+import gc
 import sys
 import unittest
 from pathlib import Path
@@ -21,6 +22,9 @@ except Exception:            # pragma: no cover - headless environments
 
 @unittest.skipUnless(TK_AVAILABLE, "tkinter is not available")
 class PanelSmokeTests(unittest.TestCase):
+    def tearDown(self):
+        gc.collect()
+
     def test_window_builds_and_closes(self):
         try:
             root = tk.Tk()

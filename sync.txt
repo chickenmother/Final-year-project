@@ -2027,5 +2027,23 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed milestone commits to origin/refactor/client-z; awaiting user approval to open/squash-merge
     PR into dev and close Issue #10. Lab X not pulled.
 
+[2026-12-08 19:25 +09:00 | from Chicken_Mother — Cloud_X modular refactor on refactor/cloud-x (Issue #12)]
+  - Merged Client_Z PR #11 (`5932a59`) into dev and closed Issue #10 (`497/497` tests OK).
+  - Split monolithic x_server.py (713 lines) into modular Cloud_X/ package under explicit
+    ServerContext and SessionState containers: Cloud_X/state.py, Cloud_X/video.py,
+    Cloud_X/chain.py, and Cloud_X/handlers.py, leaving thin entry point + compatibility facade in
+    x_server.py (93 lines) with `hires_timer()` + `quiet_handshake_errors()` inside `main()` and
+    an `if __name__ == "__main__":` guard. Also added `gc.collect()` in `PanelSmokeTests.tearDown`
+    (`tests/test_panel_smoke.py`) to prevent cross-thread Tk `Variable.__del__` crashes.
+  - Added 26 new unit tests across tests/test_cloud_x_core.py (13), tests/test_cloud_x_chain.py (6),
+    and tests/test_cloud_x_handlers.py (7); updated README.md Directory Structure; added plan in
+    docs/plans/refactor-cloud-x.md.
+  - Validation: 523/523 unit tests pass, selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df),
+    results_sheet.py --check OK (81/81), git diff --check OK, and isolated 8010-8012 E2E smoke
+    test via tools/test_cli.py (delay/pause smoke) completed cleanly (e2e p50=18.3 ms,
+    z_fps p50=55.9, x_fps p50=60.0, report 20261208-192409).
+  - Pushed milestone commits to origin/refactor/cloud-x; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #12. Lab X not pulled.
+
 END OF SYNC
 

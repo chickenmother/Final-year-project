@@ -139,7 +139,12 @@ FYP/
 ├── run_x.cmd / run_y.cmd / run_z.cmd
 ├── selftest.py                  # determinism / resync check (run on X and Y)
 ├── game_config.json             # editable gameplay tuning
-├── x_server.py                  # Cloud X — game engine + high-quality renderer
+├── x_server.py                  # Cloud X — entry point and Cloud_X compatibility facade
+├── Cloud_X/                     # modular Cloud X server package
+│   ├── state.py                 # ServerContext, SessionState, X_BUILD, send-wait/CSV/resource helpers
+│   ├── video.py                 # H.264 encoder rebuild (apply_video), frame/pixel packet emission
+│   ├── chain.py                 # WS3.5 custom stage-chain execution
+│   └── handlers.py              # 1 Hz x_stats payload, placement/leaderboard dispatch, WebSocket handler
 ├── y_gateway.py                 # Middle Y — entry point and Edge_Y compatibility facade
 ├── Edge_Y/                      # modular Edge Y gateway package
 │   ├── state.py                 # GatewayContext container, constants, window/offload helpers
