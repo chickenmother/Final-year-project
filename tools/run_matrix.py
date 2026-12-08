@@ -19,6 +19,8 @@ The runner only drives Middle Y; start X/Y/Z first (see docs/References/commands
 from __future__ import annotations
 
 import argparse
+import asyncio
+import json
 import os
 import pathlib
 from pathlib import Path
@@ -34,6 +36,7 @@ if str(ROOT) not in sys.path:
 from common import campaign as camp          # noqa: E402
 from common import compare as cmp            # noqa: E402
 from common import graph as graph_mod        # noqa: E402
+from common import notify as notify_mod      # noqa: E402
 from common import report as report_mod      # noqa: E402
 
 
@@ -65,6 +68,68 @@ def link_probe(host, port, samples=3, timeout=2.0):
     return {"host": host, "port": int(port), "ok": True,
             "min_ms": round(min(values), 2),
             "median_ms": camp.median(values), "samples": len(values)}
+
+
+def is_link_drained(msg, max_rtt_ms):
+    """True when Y reports X+Z connected, idle/finished, and RTT <= max_rtt_ms."""
+    if not isinstance(msg, dict):
+        return False
+    if not msg.get("linked") or not msg.get("z_connected"):
+        return False
+    state = (msg.get("test") or {}).get("state")
+    if state not in (None, "idle", "finished", "error"):
+        return False
+    rtt = msg.get("rtt")
+    if rtt is None:
+        return False
+    try:
+        val = float(rtt)
+    except (TypeError, ValueError):
+        return False
+    return 0.0 < val <= float(max_rtt_ms)
+
+
+def wait_for_link_drain(y_uri, max_rtt_ms, timeout_s=90.0, consecutive=2):
+    """Wait until Y reports ``consecutive`` samples with RTT <= ``max_rtt_ms``.
+
+    Returns ``(drained, elapsed_s, last_rtt)`` and never raises on socket or
+    timeout errors so a matrix run can log a warning and continue.
+    """
+    import websockets
+
+    started = time.monotonic()
+    last_rtt = None
+
+    async def _poll():
+        nonlocal last_rtt
+        streak = 0
+        async with websockets.connect(y_uri) as ws:
+            await ws.send(json.dumps({"type": "hello", "role": "panel"}))
+            while True:
+                remaining = float(timeout_s) - (time.monotonic() - started)
+                if remaining <= 0:
+                    return False
+                raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
+                if not isinstance(raw, str):
+                    continue
+                msg = json.loads(raw)
+                if "rtt" in msg and msg.get("rtt") is not None:
+                    try:
+                        last_rtt = round(float(msg["rtt"]), 2)
+                    except (TypeError, ValueError):
+                        pass
+                if is_link_drained(msg, max_rtt_ms):
+                    streak += 1
+                    if streak >= max(1, int(consecutive)):
+                        return True
+                else:
+                    streak = 0
+
+    try:
+        ok = asyncio.run(_poll())
+    except Exception:
+        ok = False
+    return ok, round(time.monotonic() - started, 2), last_rtt
 
 
 def make_runner(y_uri, env_extra=None):
@@ -115,6 +180,17 @@ def main(argv=None):
                         help="session manifest JSON (default: next to --out)")
     parser.add_argument("--no-probe", action="store_true",
                         help="skip the TCP link probe")
+    parser.add_argument("--notify-interval", type=float, default=300.0,
+                        help="seconds between Discord progress updates "
+                             "(0 disables periodic; default: 300)")
+    parser.add_argument("--no-notify", action="store_true",
+                        help="disable Discord webhook notifications")
+    parser.add_argument("--drain-rtt-ms", type=float, default=0.0,
+                        help="wait until Y reports X<->Y RTT <= ms before "
+                             "each run (0 disables)")
+    parser.add_argument("--drain-timeout", type=float, default=90.0,
+                        help="max seconds to wait for link drain "
+                             "(default: %(default)s)")
     args = parser.parse_args(argv)
     if args.png:
         args.aggregate = True
@@ -129,15 +205,40 @@ def main(argv=None):
     items = camp.cells(plans, args.repeat)
     print(f"matrix: {len(plans)} plan(s) x {args.repeat} repeat(s) = "
           f"{len(items)} run(s)", flush=True)
+    label = Path(args.out).stem if args.out else "matrix"
+    notifier = notify_mod.ProgressNotifier(
+        label, len(items), interval_s=args.notify_interval,
+        url="" if args.no_notify else None)
+    notifier.start()
+    counts = {"done": 0, "ok": 0, "fail": 0}
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
 
     def progress(plan, repeat, attempt, note):
         print(f"  [{camp.plan_name(plan)} #{repeat}] try {attempt}: {note}",
               flush=True)
+        if note != "retrying after Z reconnect":
+            counts["done"] += 1
+            if note == "FAILED":
+                counts["fail"] += 1
+            else:
+                counts["ok"] += 1
+            notifier.cell_done(counts["done"], counts["ok"], counts["fail"],
+                               camp.plan_name(plan), repeat, note)
+
+    before_cell = None
+    if args.drain_rtt_ms > 0:
+        def before_cell(plan, repeat, attempt):
+            drained, elapsed, last_rtt = wait_for_link_drain(
+                args.y, args.drain_rtt_ms, args.drain_timeout)
+            if not drained or elapsed >= 1.0:
+                status = "ok" if drained else "timeout"
+                print(f"  [drain] {camp.plan_name(plan)} #{repeat}: "
+                      f"{status} after {elapsed:.1f}s (rtt={last_rtt})",
+                      flush=True)
 
     cells = camp.run_cells(items, make_runner(args.y), time.sleep,
                            gap_s=args.gap, retries=args.retries,
-                           on_progress=progress)
+                           on_progress=progress, before_cell=before_cell)
     finished = time.strftime("%Y-%m-%dT%H:%M:%S")
 
     ids = [cell["report"] for cell in cells if cell["report"]]
@@ -171,7 +272,8 @@ def main(argv=None):
                ("FYP_VIDEO_SIZE", "FYP_VIDEO_FPS") if os.environ.get(key)},
         link=link, repeat=args.repeat, gap_s=args.gap,
         comparison=paths.get("markdown"),
-        extra={"video_observed": camp.observed_video(reports)})
+        extra={"video_observed": camp.observed_video(reports),
+               "drain_rtt_ms": args.drain_rtt_ms})
     data["plans"] = [str(plan) for plan in plans]
     camp.write_manifest(manifest_path, data)
 
@@ -212,6 +314,7 @@ def main(argv=None):
         print(f"busy sessions: {len(busy)} attempt(s) found a test already running "
               f"(a dashboard panel can pause a test and hold the runner out)",
               file=sys.stderr)
+    notifier.finish(len(cells) - len(failed), len(failed), len(invalid))
     if failed:
         return 2
     if short:

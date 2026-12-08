@@ -61,7 +61,8 @@ def _tail(text, lines=3):
     return " | ".join(rows[-lines:])
 
 
-def run_cells(items, run, sleep, gap_s=3.0, retries=2, on_progress=None):
+def run_cells(items, run, sleep, gap_s=3.0, retries=2, on_progress=None,
+              before_cell=None):
     """Run every ``(plan, repeat)`` cell, retrying the Z-reconnect case.
 
     ``run(plan_path) -> output_text`` and ``sleep(seconds)`` are injected so
@@ -75,6 +76,8 @@ def run_cells(items, run, sleep, gap_s=3.0, retries=2, on_progress=None):
         while True:
             if gap_s:
                 sleep(gap_s)            # let Z re-attach between runs
+            if before_cell:
+                before_cell(plan, repeat, attempt)
             output = run(plan)
             rid = report_id(output)
             if rid or not needs_retry(output) or attempt > retries:

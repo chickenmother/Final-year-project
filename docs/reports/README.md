@@ -21,6 +21,9 @@ the measurement machine under `logs/reports/archive/<dataset>/runs/` and are not
 | **`legacy_fallback/`** | calibrated fallback thresholds set by environment, 200 ms for 15 s | 2 |
 | **`local_floor/`** | one machine, no network (`tools/local_bench.py`) | 3 |
 | **`hardware_1080p/`** | the encoder A/B at 720p60 and 1080p60: Y rebuilt on `h264_nvenc` between the arms | 12 |
+| **`tier0_1080p30_baseline/`** | Tier 0 1080p30 medium 100 ms baseline across all four placements | 12 |
+| **`tier3_real_link/`** | Tier 3 real-link (`none`) grid across 22 plans (7 plans drain-rerun on `2026-12-08`) | 66 |
+| **`tier4_spikes/`** | Tier 4 300 ms transient spike grid across 20 plans (6 plans drain-rerun on `2026-12-08`) | 60 |
 
 ## Records of earlier measurements (runs kept locally)
 

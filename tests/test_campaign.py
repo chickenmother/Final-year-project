@@ -95,6 +95,50 @@ class RunCellsTests(unittest.TestCase):
                        on_progress=lambda *args: seen.append(args[3]))
         self.assertEqual(seen, ["retrying after Z reconnect", "FAILED"])
 
+    def test_before_cell_hook_runs_after_gap_before_each_attempt(self):
+        events = []
+
+        def sleep(seconds):
+            events.append(("sleep", seconds))
+
+        def before(plan, repeat, attempt):
+            events.append(("before", plan, repeat, attempt))
+
+        calls = []
+
+        def run(plan):
+            calls.append(plan)
+            events.append(("run", plan, len(calls)))
+            return Z_GONE if len(calls) == 1 else OK
+
+        cells = camp.run_cells([("a.json", 1)], run, sleep, gap_s=5, retries=1,
+                               before_cell=before)
+        self.assertTrue(cells[0]["ok"])
+        self.assertEqual(events, [
+            ("sleep", 5),
+            ("before", "a.json", 1, 1),
+            ("run", "a.json", 1),
+            ("sleep", 5),
+            ("before", "a.json", 1, 2),
+            ("run", "a.json", 2),
+        ])
+
+
+class DrainHelperTests(unittest.TestCase):
+    def test_is_link_drained(self):
+        from tools.run_matrix import is_link_drained
+
+        ok = {"linked": True, "z_connected": True, "rtt": 32.5,
+              "test": {"state": "finished"}}
+        self.assertTrue(is_link_drained(ok, 100.0))
+        self.assertTrue(is_link_drained({**ok, "test": {"state": "idle"}}, 100.0))
+        self.assertFalse(is_link_drained({**ok, "rtt": 150.0}, 100.0))
+        self.assertFalse(is_link_drained({**ok, "rtt": 0.0}, 100.0))
+        self.assertFalse(is_link_drained({**ok, "rtt": None}, 100.0))
+        self.assertFalse(is_link_drained({**ok, "linked": False}, 100.0))
+        self.assertFalse(is_link_drained({**ok, "z_connected": False}, 100.0))
+        self.assertFalse(is_link_drained({**ok, "test": {"state": "running"}}, 100.0))
+
 
 class ManifestTests(unittest.TestCase):
     def test_manifest_shape(self):

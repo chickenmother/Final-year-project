@@ -1938,5 +1938,46 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Added test_markdown_tables_have_matching_column_counts in tests/test_docs_structure.py.
   - Validation: 435/435 unit tests pass, selftest.py OK, results_sheet.py --check OK.
 
+[2026-12-08 11:53 +09:00 | from Chicken_Mother — Discord webhook notifier + 5-min progress rule]
+  - Created git-ignored .env (holding FYP_DISCORD_WEBHOOK) and tracked .env.example template.
+  - Added common/notify.py (stdlib .env loader, send_discord, ProgressNotifier, CLI ping) and
+    tests/test_notify.py (8 tests).
+  - Wired ProgressNotifier into tools/run_matrix.py (--notify-interval 300 default, --no-notify) so
+    matrix batches post start, between-cell/warm-up ~5-min progress updates, and finish summaries.
+  - Documented notification cadence/timing rule in docs/References/notifications.md with a pointer
+    from AGENTS.md.
+  - Plan written in docs/plans/discord-webhook-notifications.md.
+  - Validation: 443/443 unit tests pass, selftest.py OK, results_sheet.py --check OK, .env ignored.
+
+[2026-12-08 12:10 +09:00 | from Chicken_Mother — fix y_gateway PAUSE_LIMIT_S ping_loop crash]
+  - Fixed TestRunner.finish(self, reason="duration") in y_gateway.py so self.finish(reason="paused timeout")
+    after PAUSE_LIMIT_S no longer raises TypeError and kills ping_loop() (which froze the next test
+    at warmup_left_s=5.0). Also guarded test_runner.tick(now) in ping_loop() with try/except.
+  - Added AST regression test in tests/test_testplan.py checking self.finish(...) call sites.
+  - Plan written in docs/plans/fix-y-pause-timeout-crash.md.
+  - Validation: 444/444 unit tests pass, selftest.py OK, results_sheet.py --check OK.
+
+[2026-12-08 16:28 +09:00 | from Chicken_Mother — RTT link-drain guard, two-stage rerun, 81/81 matrix archived]
+  - Added optional before_cell hook in common/campaign.py and --drain-rtt-ms / --drain-timeout
+    (`is_link_drained`, `wait_for_link_drain`) in tools/run_matrix.py with unit tests in
+    tests/test_campaign.py so unhealthy 1080p60 runs wait for X<->Y RTT <= 100 ms before starting.
+  - Ran 138-run batch (tier0_1080p30_baseline 12, tier3_real_link 66, tier4_spikes 60) + Stage 1
+    (21/21 healthy plans, --gap 5) + Stage 2 (18/18 isolated 1080p60 plans, --drain-rtt-ms 100).
+    All 39 rerun reports passed tools/audit_session.py with 0 failures (zero Condition B waivers
+    needed; Offload D/E 1080p60 spikes dropped to 0 backwards / 0 stalls; every drain finished
+    in 2.0-40.3 s).
+  - Archived clean datasets into docs/reports/{tier0_1080p30_baseline,tier3_real_link,tier4_spikes}/,
+    registered them in tools/results_sheet.py, regenerated docs/tests_result.md and
+    docs/test_history.md, and updated docs/reports/README.md.
+  - Plan written in docs/plans/rerun-and-archive-tiers.md. Uncommitted locally on dev; do NOT pull
+    on lab X; ask before commit/push.
+
+[2026-12-08 16:35 +09:00 | from Chicken_Mother — refresh docs/tests_result.md prose for 81/81 & push dev]
+  - Updated prose in docs/tests_result.md (intro, `†` legend, `Offload D/E` footnotes, §4.4 1080p30
+    control & All Edge decoder knife-edge, §4.9 `x_send_wait` mechanism, §6 81/81 coverage &
+    inter-run queue carry-over boundary, §7 dataset links) with zero edits to generated tables.
+  - Validation: `results_sheet.py --check` OK, `coverage.py` 81/81 OK, 446/446 tests OK, selftest OK.
+  - Committed locally on dev and pushed dev -> origin/dev (lab X not pulled).
+
 END OF SYNC
 

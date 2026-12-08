@@ -29,6 +29,9 @@ regenerated from these; `--check` fails if it drifts.
 | `resolution_switch/` | 2026-12-07 | `aafdfda` | 4 | 4 | 4/4 ok | kept (window-fix verification, 4 runs) |
 | `tier2_1080p60_capacity/` | 2026-12-07 | `see README` | 30 | — | — | kept (tier 2, 1080p60 at capacity, 30 runs) |
 | `probe_1080p_capacity/` | 2026-12-07 | `see README` | 5 | — | — | kept (1080p30 control + send-wait probes, 4 runs) |
+| `tier0_1080p30_baseline/` | 2026-12-08 | `a1f1b01` | 12 | 12 | 12/12 ok | kept (tier 0, 1080p30 100 ms baseline, 12 runs) |
+| `tier3_real_link/` | 2026-12-08 | `a1f1b01` | 66 | 66 | 66/66 ok | kept (tier 3, real-link grid with drain-isolated reruns, 66 runs) |
+| `tier4_spikes/` | 2026-12-08 | `a1f1b01` | 60 | 60 | 60/60 ok | kept (tier 4, 300 ms spike grid with drain-isolated reruns, 60 runs) |
 
 <!-- generated: end catalogue -->
 

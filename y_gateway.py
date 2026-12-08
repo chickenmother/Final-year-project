@@ -603,7 +603,10 @@ async def ping_loop():
         state["y_frame_kb"] = window_frame_kb(y_frame_sizes, now)
         refresh_task_stats()
         if test_runner is not None:
-            test_runner.tick(now)
+            try:
+                test_runner.tick(now)
+            except Exception as exc:
+                print(f"[{time.strftime('%X')}] test_runner.tick error: {exc!r}")
         log_w.writerow([round(time.time(), 3), state["mode"], round(state["rtt"], 1),
                         state["delay_ms"], round(state["e2e"], 1),
                         round(state["rtt_zy"], 1), int(state["linked"])])
@@ -1558,11 +1561,11 @@ class TestRunner:
         state["test"] = self.snapshot()
         print(f"[{time.strftime('%X')}] test finished ({reason})")
 
-    def finish(self):
+    def finish(self, reason="duration"):
         set_stream_hold(False)          # WS5: a finished test never holds frames
         if self.phase == "running":
             self.finished_elapsed = max(0.0, time.monotonic() - self.measure_start)
-        self.stop("duration")
+        self.stop(reason)
 
     def fail(self, message):
         global paused
