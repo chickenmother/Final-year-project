@@ -27,3 +27,4 @@ and is read only when the current task needs it.
 - Sync format — `docs/References/sync.md`
 - Roadmap/schedule/workstreams — `docs/References/roadmap.md` (read when you need status/next step)
 - Branching/release model — `docs/References/branches.md` (read when changing branches or packaging nodes)
+- Test notifications (Discord webhook) — `docs/References/notifications.md` (read when running test batches)

@@ -1,5 +1,7 @@
 """Tests for the shared test-plan model."""
+import ast
 import json
+from pathlib import Path
 import unittest
 
 from common.testplan import (
@@ -316,6 +318,39 @@ class LongNameTests(unittest.TestCase):
         self.assertEqual(len(name), 84)
         plan = TestPlan.from_dict({"name": name})
         self.assertEqual(plan.name, name)
+
+
+class YGatewayRunnerRegressionTests(unittest.TestCase):
+    def test_test_runner_finish_calls_match_definition(self):
+        # Prevents paused-timeout `self.finish(reason="paused timeout")` from
+        # crashing ping_loop() with TypeError.
+        src = Path(__file__).resolve().parent.parent / "y_gateway.py"
+        tree = ast.parse(src.read_text(encoding="utf-8"), filename=str(src))
+        runner_cls = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == "TestRunner"
+        )
+        finish_def = next(
+            node for node in runner_cls.body
+            if isinstance(node, ast.FunctionDef) and node.name == "finish"
+        )
+        params = [arg.arg for arg in finish_def.args.args if arg.arg != "self"]
+        kwonly = [arg.arg for arg in finish_def.args.kwonlyargs]
+        allowed_kw = set(params) | set(kwonly)
+        calls = [
+            node for node in ast.walk(runner_cls)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "self"
+            and node.func.attr == "finish"
+        ]
+        self.assertGreaterEqual(len(calls), 2)
+        for call in calls:
+            self.assertLessEqual(len(call.args), len(params))
+            for kw in call.keywords:
+                self.assertIn(kw.arg, allowed_kw,
+                              f"unexpected keyword {kw.arg!r} in self.finish()")
 
 
 if __name__ == "__main__":

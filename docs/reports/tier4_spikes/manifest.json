@@ -1,0 +1,1724 @@
+{
+  "started": "2026-12-08T13:42:26",
+  "finished": "2026-12-08T14:51:09",
+  "commit": "a1f1b01",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "ws://100.110.89.20:8001",
+  "video_freeze": {},
+  "link": {
+    "host": "100.110.89.20",
+    "port": 8001,
+    "ok": true,
+    "min_ms": 32.37,
+    "median_ms": 32.5,
+    "samples": 3
+  },
+  "repeat": 3,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "grid_all_cloud_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_medium_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-134230",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_medium_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-155828",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_medium_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-153619",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_medium_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-134556",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_cloud_720p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-134704",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_ab_720p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-134814",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_c_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_c_720p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-134922",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_edge_720p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135031",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_720p60_stress_spike",
+      "path": "tools\\plans\\grid_all_cloud_720p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135139",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_720p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_ab_720p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135248",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_c_720p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_c_720p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135357",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_720p60_stress_spike",
+      "path": "tools\\plans\\grid_all_edge_720p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135506",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135615",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-155949",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-153734",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_heavy_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-135941",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-140050",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-155633",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-153844",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_stress_spike.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261208-140416",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_medium_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-140524",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_medium_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-160814",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_medium_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-154438",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_medium_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-140850",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_cloud_720p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-140959",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_ab_720p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141108",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_c_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_c_720p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141216",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_edge_720p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141325",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_720p60_stress_spike",
+      "path": "tools\\plans\\grid_all_cloud_720p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141434",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_720p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_ab_720p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141542",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_c_720p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_c_720p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141651",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_720p60_stress_spike",
+      "path": "tools\\plans\\grid_all_edge_720p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141800",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-141908",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-160940",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-154550",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_heavy_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-142235",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-142344",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-160634",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-154700",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_stress_spike.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261208-142710",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_medium_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-142819",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_medium_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-161736",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_medium_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-155254",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_medium_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_medium_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143144",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_cloud_720p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143253",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_ab_720p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143402",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_c_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_c_720p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143511",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_720p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_edge_720p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143619",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_720p60_stress_spike",
+      "path": "tools\\plans\\grid_all_cloud_720p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143728",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_720p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_ab_720p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143837",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_c_720p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_c_720p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-143946",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_edge_720p60_stress_spike",
+      "path": "tools\\plans\\grid_all_edge_720p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-144054",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-144203",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-161857",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-155405",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_heavy_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_heavy_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-144529",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_all_cloud_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_all_cloud_1080p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-144638",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "grid_offload_ab_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_ab_1080p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-161612",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage2_1080p60"
+    },
+    {
+      "plan": "grid_offload_c_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_offload_c_1080p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-155516",
+      "ok": true,
+      "note": "",
+      "rerun_from": "rerun_stage1_healthy"
+    },
+    {
+      "plan": "grid_all_edge_1080p60_stress_spike",
+      "path": "tools\\plans\\grid_all_edge_1080p60_stress_spike.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261208-145004",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261208-134230",
+    "20261208-155828",
+    "20261208-153619",
+    "20261208-134556",
+    "20261208-134704",
+    "20261208-134814",
+    "20261208-134922",
+    "20261208-135031",
+    "20261208-135139",
+    "20261208-135248",
+    "20261208-135357",
+    "20261208-135506",
+    "20261208-135615",
+    "20261208-155949",
+    "20261208-153734",
+    "20261208-135941",
+    "20261208-140050",
+    "20261208-155633",
+    "20261208-153844",
+    "20261208-140416",
+    "20261208-140524",
+    "20261208-160814",
+    "20261208-154438",
+    "20261208-140850",
+    "20261208-140959",
+    "20261208-141108",
+    "20261208-141216",
+    "20261208-141325",
+    "20261208-141434",
+    "20261208-141542",
+    "20261208-141651",
+    "20261208-141800",
+    "20261208-141908",
+    "20261208-160940",
+    "20261208-154550",
+    "20261208-142235",
+    "20261208-142344",
+    "20261208-160634",
+    "20261208-154700",
+    "20261208-142710",
+    "20261208-142819",
+    "20261208-161736",
+    "20261208-155254",
+    "20261208-143144",
+    "20261208-143253",
+    "20261208-143402",
+    "20261208-143511",
+    "20261208-143619",
+    "20261208-143728",
+    "20261208-143837",
+    "20261208-143946",
+    "20261208-144054",
+    "20261208-144203",
+    "20261208-161857",
+    "20261208-155405",
+    "20261208-144529",
+    "20261208-144638",
+    "20261208-161612",
+    "20261208-155516",
+    "20261208-145004"
+  ],
+  "ok": true,
+  "comparison": "docs/reports/tier4_spikes/comparison_tier4_spikes.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\grid_all_cloud_1080p60_medium_spike.json",
+    "tools\\plans\\grid_offload_ab_1080p60_medium_spike.json",
+    "tools\\plans\\grid_offload_c_1080p60_medium_spike.json",
+    "tools\\plans\\grid_all_edge_1080p60_medium_spike.json",
+    "tools\\plans\\grid_all_cloud_720p60_heavy_spike.json",
+    "tools\\plans\\grid_offload_ab_720p60_heavy_spike.json",
+    "tools\\plans\\grid_offload_c_720p60_heavy_spike.json",
+    "tools\\plans\\grid_all_edge_720p60_heavy_spike.json",
+    "tools\\plans\\grid_all_cloud_720p60_stress_spike.json",
+    "tools\\plans\\grid_offload_ab_720p60_stress_spike.json",
+    "tools\\plans\\grid_offload_c_720p60_stress_spike.json",
+    "tools\\plans\\grid_all_edge_720p60_stress_spike.json",
+    "tools\\plans\\grid_all_cloud_1080p60_heavy_spike.json",
+    "tools\\plans\\grid_offload_ab_1080p60_heavy_spike.json",
+    "tools\\plans\\grid_offload_c_1080p60_heavy_spike.json",
+    "tools\\plans\\grid_all_edge_1080p60_heavy_spike.json",
+    "tools\\plans\\grid_all_cloud_1080p60_stress_spike.json",
+    "tools\\plans\\grid_offload_ab_1080p60_stress_spike.json",
+    "tools\\plans\\grid_offload_c_1080p60_stress_spike.json",
+    "tools\\plans\\grid_all_edge_1080p60_stress_spike.json"
+  ],
+  "replaced_plans": [
+    "grid_offload_ab_1080p60_heavy_spike",
+    "grid_offload_ab_1080p60_medium_spike",
+    "grid_offload_ab_1080p60_stress_spike",
+    "grid_offload_c_1080p60_heavy_spike",
+    "grid_offload_c_1080p60_medium_spike",
+    "grid_offload_c_1080p60_stress_spike"
+  ],
+  "rerun_manifests": [
+    "rerun_stage1_healthy",
+    "rerun_stage2_1080p60"
+  ]
+}

@@ -43,18 +43,23 @@ LOCAL_DATASETS = ("local_floor", "local_floor_on_z")
 # after the main session). Marked in the table so a reader can see which build produced
 # them; the protocol is identical.
 EXTRA = ("condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity",
-         "probe_1080p_capacity")
+         "probe_1080p_capacity", "tier0_1080p30_baseline", "tier3_real_link",
+         "tier4_spikes")
 KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
         "local_floor_on_z",
         "hardware_1080p", "censoring_check", "x_nvenc", "native_render",
         "condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity",
-        "probe_1080p_capacity")
+        "probe_1080p_capacity", "tier0_1080p30_baseline", "tier3_real_link",
+        "tier4_spikes")
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
 STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
           "condition_cross_20261207": "kept (real-link condition, 13 runs)",
           "resolution_switch": "kept (window-fix verification, 4 runs)",
           "tier2_1080p60_capacity": "kept (tier 2, 1080p60 at capacity, 30 runs)",
           "probe_1080p_capacity": "kept (1080p30 control + send-wait probes, 4 runs)",
+          "tier0_1080p30_baseline": "kept (tier 0, 1080p30 100 ms baseline, 12 runs)",
+          "tier3_real_link": "kept (tier 3, real-link grid with drain-isolated reruns, 66 runs)",
+          "tier4_spikes": "kept (tier 4, 300 ms spike grid with drain-isolated reruns, 60 runs)",
           "local_floor_on_z": "kept (the local floor on End Z, 27 runs)",
           "censoring_check": "kept (fix confirmation, 3 runs)",
           "x_nvenc": "kept (cloud-GPU arm, 3 runs)",
