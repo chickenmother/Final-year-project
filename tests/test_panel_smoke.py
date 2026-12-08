@@ -218,6 +218,22 @@ class PanelSmokeTests(unittest.TestCase):
         finally:
             app.on_close()
 
+    def test_raise_window_positions_on_screen(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:      # no display / Tcl without Tk
+            self.skipTest(f"no Tk display: {exc}")
+        root.withdraw()
+        app = test_panel.PanelApp(root, uri="ws://127.0.0.1:9", plan=None)
+        try:
+            test_panel._raise_window(root)
+            root.update()
+            self.assertTrue(bool(root.winfo_ismapped()))
+            self.assertGreaterEqual(root.winfo_x(), 0)
+            self.assertGreaterEqual(root.winfo_y(), 0)
+        finally:
+            app.on_close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -405,7 +405,7 @@ def baseline_lines(runs=None):
         return []
     lines = ["| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) "
              "| p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for key in sorted(cells, key=lambda k: (k[0], _rank(k[1], VIDEO_ORDER),
                                             _rank(k[2], WORKLOAD_ORDER))):
         entries = cells[key]

@@ -1913,5 +1913,30 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     tier) is recorded so no bandwidth figure has to quote the configured bitrate.
   - 284 tests green throughout. Commits 3ba16ba, 27f4c97.
 
+[2026-12-08 01:36 +09:00 | from Chicken_Mother — test panel modular refactor (zero impact on test results)]
+  - Split tools/test_panel.py (1,242 lines) and tools/panel_model.py (801 lines) into tools/panel/:
+    plan_model.py, state_model.py, link.py (YLink), system.py (focus_window, open_folder,
+    launch_z_process), widgets_left.py (PlanFormPanel, TasksPanel, EventsPanel, TimelinePanel), and
+    widgets_right.py (RunPanel, MetricsPanel, GraphCanvas, ReportsPanel, show_report_dialog).
+  - tools/panel_model.py remains a full compatibility facade re-exporting all symbols; tools/test_panel.py
+    is now a clean coordinator preserving all PanelApp attributes/callbacks, run_panel.cmd, and
+    tools/rerun_all.ps1 behavior.
+  - Added tests/test_panel_modules.py (facade parity, METRIC_SPECS/model key parity, system/link safety).
+  - Added _raise_window() in tools/test_panel.py::main() so run_panel.cmd centers and pops the Tk
+    window to the foreground on Windows (plus smoke test in tests/test_panel_smoke.py).
+  - Plan written in docs/plans/refactor-test-panel.md. No tier code (x_server.py / y_gateway.py /
+    z_client.py), game core, or archived reports were touched.
+  - Validation: 434/434 unit tests pass (including test_panel_smoke and test_panel_modules),
+    selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df), results_sheet.py --check OK.
+  - Uncommitted locally on dev; lab X not pulled / no push.
+
+[2026-12-08 10:50 +09:00 | from Chicken_Mother — fix Markdown tables in docs/tests_result.md]
+  - Fixed 9-column separator row in tools/results_sheet.py::baseline_lines (line 408) to 10 columns
+    matching the header and regenerated docs/tests_result.md (`--write`).
+  - Fixed two 4-column prose rows (`machine load` and `wire`, lines 70-71) inside the 3-column
+    `How to read the numbers` table in docs/tests_result.md so their caveats are not dropped.
+  - Added test_markdown_tables_have_matching_column_counts in tests/test_docs_structure.py.
+  - Validation: 435/435 unit tests pass, selftest.py OK, results_sheet.py --check OK.
+
 END OF SYNC
 

@@ -6,22 +6,15 @@ Run it next to Middle Y (dashboard websocket on port 8002):
     .\\venv\\Scripts\\python.exe tools\\test_panel.py --y ws://192.168.0.182:8002 ^
         --plan tools\\plans\\ws2_1_smoke.json
 
-The panel never talks to X directly: Y owns the run state machine, the timeline
-and the report.  WS2.3 adds X's runtime video/stats/stop commands; until then
-the X encoder settings stay fixed by FYP_X_* and only the preset name is
-recorded in the plan/report.
+The panel never talks to X directly: Y owns the run state machine, runtime
+video/placement forwarding, the timeline, and the report.
 """
 from __future__ import annotations
 
 import argparse
-import asyncio
-import json
-import os
 from pathlib import Path
 import queue
-import subprocess
 import sys
-import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
@@ -30,113 +23,34 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common.testplan import (  # noqa: E402  (after the sys.path fix)
-    INPUT_PATTERNS,
-    MODES,
-    PLACEMENTS,
-    PlanError,
-    VIDEO_PRESETS,
-    WORKLOADS,
-)
+from common.testplan import PlanError  # noqa: E402
 from tools import panel_model as pm  # noqa: E402
-from websockets.asyncio.client import connect  # noqa: E402
+from tools.panel.link import YLink  # noqa: E402
+from tools.panel.system import (  # noqa: E402
+    Z_CAPTION,
+    focus_window,
+    launch_z_process,
+    open_folder,
+)
+from tools.panel.widgets_left import (  # noqa: E402
+    EventsPanel,
+    PlanFormPanel,
+    TasksPanel,
+    TimelinePanel,
+)
+from tools.panel.widgets_right import (  # noqa: E402
+    GraphCanvas,
+    MetricsPanel,
+    ReportsPanel,
+    RunPanel,
+    show_report_dialog,
+)
 
 PLAN_DIR = ROOT / "tools" / "plans"
-Z_CAPTION = "Z - end node"          # pygame window caption set by z_client.py
-
-
-class YLink(threading.Thread):
-    """Background dashboard client: one connection at a time, auto-reconnect.
-
-    Frames are parsed on the socket thread and pushed as ``panel_model``
-    dictionaries into a ``queue.Queue`` the Tk thread polls, so no Tk call ever
-    happens off the main thread.
-    """
-
-    def __init__(self, uri, inbox):
-        super().__init__(daemon=True)
-        self.uri = uri
-        self.inbox = inbox
-        self._stop = threading.Event()
-        self._loop = asyncio.new_event_loop()
-        self._out = None
-        self._ws = None
-        self._ready = threading.Event()
-
-    def run(self):
-        asyncio.set_event_loop(self._loop)
-        self._loop.run_until_complete(self._main())
-        self._loop.close()
-
-    async def _main(self):
-        self._out = asyncio.Queue()
-        self._ready.set()
-        while not self._stop.is_set():
-            try:
-                async with connect(self.uri, max_size=8 << 20,
-                                   compression=None) as ws:
-                    self._ws = ws
-                    self.inbox.put({"kind": "link", "connected": True,
-                                    "detail": self.uri})
-                    await ws.send(json.dumps(pm.hello_payload()))
-                    tasks = {asyncio.create_task(self._read(ws)),
-                             asyncio.create_task(self._write(ws))}
-                    done, pending = await asyncio.wait(
-                        tasks, return_when=asyncio.FIRST_COMPLETED)
-                    for task in pending:
-                        task.cancel()
-                    for task in done:
-                        try:
-                            task.result()
-                        except (asyncio.CancelledError, Exception):
-                            pass
-            except Exception as exc:
-                self.inbox.put({"kind": "link", "connected": False,
-                                "detail": f"{type(exc).__name__}: {exc}"})
-            finally:
-                self._ws = None
-            if self._stop.is_set():
-                break
-            await asyncio.sleep(2.0)
-        self.inbox.put({"kind": "link", "connected": False, "detail": "closed"})
-
-    async def _read(self, ws):
-        async for raw in ws:
-            item = pm.parse_message(raw)
-            if item is not None:
-                self.inbox.put(item)
-
-    async def _write(self, ws):
-        while not self._stop.is_set():
-            payload = await self._out.get()
-            if payload is None:
-                return
-            await ws.send(json.dumps(payload))
-
-    def send(self, payload):
-        if not self._ready.wait(1.0) or self._out is None:
-            return False
-        self._loop.call_soon_threadsafe(self._out.put_nowait, dict(payload))
-        return True
-
-    def close(self):
-        self._stop.set()
-        if self._out is not None:
-            try:
-                self._loop.call_soon_threadsafe(self._out.put_nowait, None)
-            except RuntimeError:
-                pass
-        ws = self._ws
-        if ws is not None:
-            try:
-                self._loop.call_soon_threadsafe(
-                    lambda: asyncio.ensure_future(ws.close()))
-            except RuntimeError:
-                pass
 
 
 class PanelApp:
-    """Tk shell around ``tools.panel_model`` and one :class:`YLink`."""
+    """Tk coordinator around ``tools.panel`` widgets and one :class:`YLink`."""
 
     POLL_MS = 120
 
@@ -151,9 +65,8 @@ class PanelApp:
         self.z_process = None
         self.pending_csv = None
         self.pending_graph = None
-        self.live_samples = []          # WS4.2: state samples of the live run
-        self.graph_report = None        # report whose graph is on screen
         self._last_state = {}
+        self._poll_id = None
         self.uri_var = tk.StringVar(value=uri or pm.DEFAULT_Y_URI)
         self.link_var = tk.StringVar(value="disconnected")
         self.status_var = tk.StringVar(value="ready")
@@ -161,9 +74,6 @@ class PanelApp:
         self.next_var = tk.StringVar(value="-")
         self.report_var = tk.StringVar(value="-")
         self.plan_file_var = tk.StringVar(value="")
-        self.form_vars = {}
-        self.event_vars = {}
-        self.metric_vars = {}
         self.controls = {}
         self.frames = {}                # named LabelFrames, for layout checks
         self._build()
@@ -171,45 +81,134 @@ class PanelApp:
         self._refresh_plan_views()
         self._refresh_buttons("idle")
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
-        self.root.after(self.POLL_MS, self._poll)
+        self._poll_id = self.root.after(self.POLL_MS, self._poll)
         self.on_connect()
+
+    @property
+    def live_samples(self):
+        return self.graph_panel.live_samples
+
+    @live_samples.setter
+    def live_samples(self, value):
+        self.graph_panel.live_samples = value
+
+    @property
+    def graph_report(self):
+        return self.graph_panel.graph_report
+
+    @graph_report.setter
+    def graph_report(self, value):
+        self.graph_panel.graph_report = value
 
     # -- layout ------------------------------------------------------
 
     def _build(self):
         self.root.title("FYP test control panel (WS2.2)")
-        # Fit smaller laptops: shrink the default window to the screen, and keep
-        # the minimum low enough that the 2-row button block still fits.
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
         self.root.geometry(f"{min(1200, screen_w - 80)}x{min(900, screen_h - 100)}")
-        # 1200 px is the width where the 3-across placement grid keeps its
-        # labels intact (measured; narrower squeezes "A simulation").
+        # 1200 px keeps the 3-across placement grid labels intact.
         self.root.minsize(1200, 680)
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(1, weight=1)
         self._build_topbar()
+
         body = ttk.Frame(self.root, padding=(8, 0, 8, 6))
         body.grid(row=1, column=0, sticky="nsew")
         body.columnconfigure(0, weight=3)
         body.columnconfigure(1, weight=2)
         body.rowconfigure(0, weight=1)
+
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         left.columnconfigure(0, weight=1)
         left.rowconfigure(2, weight=1)          # Timeline events grows
+
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
         right.columnconfigure(0, weight=1)
         right.rowconfigure(3, weight=1)         # Reports takes the slack
-        self._build_plan_frame(left)
-        self._build_tasks_frame(left)
-        self._build_events_frame(left)
-        self._build_timeline_frame(left)
-        self._build_run_frame(right)
-        self._build_metrics_frame(right)
-        self._build_graph_frame(right)
-        self._build_reports_frame(right)
+
+        self.plan_panel = PlanFormPanel(left, PLAN_DIR, {
+            "on_placement_preset": self.on_placement_preset,
+            "on_apply_video_tier": self.on_apply_video_tier,
+            "on_apply_display": self.on_apply_display,
+            "on_apply": self.on_apply,
+            "on_load": self.on_load,
+            "on_save": self.on_save,
+            "on_preview": self.on_preview,
+            "on_apply_video": self.on_apply_video,
+            "on_apply_placement": self.on_apply_placement,
+            "on_pick_plan": self.on_pick_plan,
+        }, plan_file_var=self.plan_file_var)
+        self.plan_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+
+        self.tasks_panel = TasksPanel(left, self.on_task_changed)
+        self.tasks_panel.grid(row=1, column=0, sticky="ew", pady=(0, 6))
+
+        self.events_panel = EventsPanel(left, self.on_add_event,
+                                        self.on_remove_event)
+        self.events_panel.grid(row=2, column=0, sticky="nsew", pady=(0, 6))
+
+        self.timeline_panel = TimelinePanel(left)
+        self.timeline_panel.grid(row=3, column=0, sticky="ew")
+
+        self.run_panel = RunPanel(right, {
+            "on_start": self.on_start,
+            "on_pause": self.on_pause,
+            "on_resume": self.on_resume,
+            "on_stop": self.on_stop,
+        }, progress_var=self.progress_var, next_var=self.next_var)
+        self.run_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+
+        self.metrics_panel = MetricsPanel(right)
+        self.metrics_panel.grid(row=1, column=0, sticky="ew", pady=(0, 6))
+
+        self.graph_panel = GraphCanvas(right)
+        self.graph_panel.grid(row=2, column=0, sticky="ew", pady=(0, 6))
+
+        self.reports_panel = ReportsPanel(right, {
+            "on_refresh_reports": self.on_refresh_reports,
+            "on_open_report": self.on_open_report,
+            "on_export_csv": self.on_export_csv,
+            "on_browse_report": self.on_browse_report,
+            "on_save_graph": self.on_save_graph,
+            "on_launch_z": self.on_launch_z,
+            "on_focus_z": self.on_focus_z,
+            "on_select_report": self.on_select_report,
+        })
+        self.reports_panel.grid(row=3, column=0, sticky="nsew")
+
+        self.frames = {
+            "plan": self.plan_panel,
+            "tasks": self.tasks_panel,
+            "events": self.events_panel,
+            "timeline": self.timeline_panel,
+            "graph": self.graph_panel,
+            "reports": self.reports_panel,
+        }
+        self.controls.update(self.plan_panel.controls)
+        self.controls.update(self.events_panel.controls)
+        self.controls.update(self.run_panel.controls)
+        self.controls.update(self.reports_panel.controls)
+
+        self.form_vars = self.plan_panel.form_vars
+        self.video_vars = self.plan_panel.video_vars
+        self.display_vars = self.plan_panel.display_vars
+        self.placement_combo = self.plan_panel.placement_combo
+        self.plan_picker = self.plan_panel.plan_picker
+        self.task_vars = self.tasks_panel.task_vars
+        self.task_combos = self.tasks_panel.task_combos
+        self.chain_var = self.tasks_panel.chain_var
+        self.event_vars = self.events_panel.event_vars
+        self.event_tree = self.events_panel.event_tree
+        self.timeline = self.timeline_panel.timeline
+        self.bar = self.run_panel.bar
+        self.metric_vars = self.metrics_panel.metric_vars
+        self.canvas = self.graph_panel.canvas
+        self.graph_var = self.graph_panel.graph_var
+        self.report_tree = self.reports_panel.report_tree
+
         status = ttk.Frame(self.root, padding=(8, 2, 8, 6))
         status.grid(row=2, column=0, sticky="ew")
         status.columnconfigure(0, weight=1)
@@ -235,172 +234,27 @@ class PanelApp:
         ttk.Button(bar, text="Browser dashboard",
                    command=self.on_browser).grid(row=0, column=5, padx=(4, 0))
 
-    def _build_plan_frame(self, parent):
-        frame = ttk.LabelFrame(parent, text="Plan", padding=6)
-        frame.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        self.frames["plan"] = frame
-        frame.columnconfigure(1, weight=1)
-        frame.columnconfigure(3, weight=1)
+    # -- plan form ---------------------------------------------------
 
-        def field(row, column, label, key, values=None):
-            ttk.Label(frame, text=label).grid(row=row, column=column,
-                                              sticky="w", padx=(0, 4))
-            var = tk.StringVar()
-            self.form_vars[key] = var
-            if values:
-                widget = ttk.Combobox(frame, textvariable=var, values=values,
-                                      width=12, state="readonly")
-            else:
-                widget = ttk.Entry(frame, textvariable=var, width=12)
-            widget.grid(row=row, column=column + 1, sticky="ew",
-                        padx=(0, 10), pady=2)
-            return widget
+    def _load_plan_into_form(self, plan):
+        self.plan_panel.load_plan(plan)
+        self.tasks_panel.set_tasks(pm.tasks_for(plan))
+        self._refresh_task_states()
 
-        ttk.Label(frame, text="Name").grid(row=0, column=0, sticky="w")
-        name_var = tk.StringVar()
-        self.form_vars["name"] = name_var
-        ttk.Entry(frame, textvariable=name_var).grid(
-            row=0, column=1, columnspan=3, sticky="ew", padx=(0, 10), pady=2)
-        field(1, 0, "Warm-up s", "warmup_s")
-        field(1, 2, "Duration s", "duration_s")
-        field(2, 0, "Seed", "seed")
-        field(2, 2, "Workload", "workload", WORKLOADS)
-        field(3, 0, "Mode", "mode", MODES)
-        field(3, 2, "Video preset", "video_preset", VIDEO_PRESETS)
-        field(4, 0, "Input", "input_pattern", INPUT_PATTERNS)
-        self.placement_combo = field(4, 2, "Placement", "placement", PLACEMENTS)
-        self.placement_combo.bind("<<ComboboxSelected>>",
-                                  self.on_placement_preset)
+    def _load_video_vars(self, plan):
+        self.plan_panel.load_video_vars(plan)
 
-        # WS2.3 extension: runtime resolution/fps per tier.  Separate rows so
-        # nothing is packed off the edge (the Remove-button lesson).
-        sizes, rates = pm.video_choices()
-        self.video_vars = {}
-        video = ttk.Frame(frame)
-        video.grid(row=5, column=0, columnspan=4, sticky="ew")
-        video.columnconfigure(2, weight=1)
-        video.columnconfigure(5, weight=1)
-        defaults = {"x": ("1280x720", "60"), "y": ("960x540", "30")}
-        for index, tier in enumerate(("x", "y")):
-            size_default, fps_default = defaults[tier]
-            size_var = tk.StringVar(value=size_default)
-            fps_var = tk.StringVar(value=fps_default)
-            self.video_vars[f"{tier}_size"] = size_var
-            self.video_vars[f"{tier}_fps"] = fps_var
-            ttk.Label(video, text=tier.upper()).grid(row=index, column=0,
-                                                     sticky="w")
-            ttk.Combobox(video, textvariable=size_var, values=sizes, width=9,
-                         state="readonly").grid(row=index, column=1,
-                                                sticky="w", padx=(4, 6))
-            ttk.Combobox(video, textvariable=fps_var, values=rates, width=4,
-                         state="readonly").grid(row=index, column=2,
-                                                sticky="w", padx=(0, 4))
-            ttk.Label(video, text="fps").grid(row=index, column=3, sticky="w")
-            ttk.Button(video, text=f"Apply {tier.upper()}",
-                       command=lambda t=tier: self.on_apply_video_tier(t)
-                       ).grid(row=index, column=5, sticky="e", padx=(8, 0))
-
-        # WS5: Z's window policy. "auto" follows the stream, so the client never
-        # scales a frame (a 720p window showing 1080p was costing ~40% of Z's
-        # loop); "fit" clamps to Z's desktop; "fixed" keeps one size and scales.
-        display_mode = tk.StringVar(value="auto")
-        display_size = tk.StringVar(value="1280x720")
-        self.display_vars = {"mode": display_mode, "size": display_size}
-        ttk.Label(video, text="Z").grid(row=2, column=0, sticky="w")
-        ttk.Combobox(video, textvariable=display_mode,
-                     values=list(pm.DISPLAY_MODES), width=9,
-                     state="readonly").grid(row=2, column=1, sticky="w",
-                                            padx=(4, 6))
-        ttk.Combobox(video, textvariable=display_size, values=sizes, width=4,
-                     state="readonly").grid(row=2, column=2, sticky="w",
-                                            padx=(0, 4))
-        ttk.Label(video, text="window").grid(row=2, column=3, sticky="w")
-        ttk.Button(video, text="Apply Z", command=self.on_apply_display).grid(
-            row=2, column=5, sticky="e", padx=(8, 0))
-
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(4, 0))
-        for column in range(3):
-            buttons.columnconfigure(column, weight=1)
-        self.controls["apply"] = ttk.Button(buttons, text="Apply",
-                                            command=self.on_apply)
-        self.controls["apply"].grid(row=0, column=0, sticky="ew")
-        ttk.Button(buttons, text="Load\u2026", command=self.on_load).grid(
-            row=0, column=1, sticky="ew", padx=2)
-        ttk.Button(buttons, text="Save as\u2026", command=self.on_save).grid(
-            row=0, column=2, sticky="ew")
-        self.controls["preview"] = ttk.Button(buttons, text="Preview",
-                                              command=self.on_preview)
-        self.controls["preview"].grid(row=1, column=0, sticky="ew",
-                                      pady=(2, 0))
-        self.controls["apply_video"] = ttk.Button(
-            buttons, text="Apply video to X", command=self.on_apply_video)
-        self.controls["apply_video"].grid(row=1, column=1, sticky="ew",
-                                          padx=2, pady=(2, 0))
-        self.controls["apply_placement"] = ttk.Button(
-            buttons, text="Apply placement", command=self.on_apply_placement)
-        self.controls["apply_placement"].grid(row=1, column=2, sticky="ew",
-                                              pady=(2, 0))
-        files = [path.name for path in pm.plan_files(PLAN_DIR)]
-        # The picker gets its own row: packed on the buttons' row it collapsed
-        # to zero width once the window was narrower than ~1150 px.
-        bundled = ttk.Frame(frame)
-        bundled.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(4, 0))
-        bundled.columnconfigure(1, weight=1)
-        ttk.Label(bundled, text="bundled:").grid(row=0, column=0, sticky="e",
-                                                 padx=(0, 4))
-        self.plan_picker = ttk.Combobox(bundled, textvariable=self.plan_file_var,
-                                        values=files, width=26,
-                                        state="readonly")
-        self.plan_picker.grid(row=0, column=1, sticky="ew")
-        self.plan_picker.bind("<<ComboboxSelected>>", self.on_pick_plan)
-
-    def _build_tasks_frame(self, parent):
-        """WS3.5: per-stage placement rows (A-E + L) with a cost label."""
-        frame = ttk.LabelFrame(parent, text="Task placement (X / Y)", padding=6)
-        # row 1: below the Plan frame and above Timeline events (row 2).  The
-        # two used to share row 1, which hid this grid under the events tree.
-        frame.grid(row=1, column=0, sticky="ew", pady=(0, 6))
-        self.frames["tasks"] = frame
-        for column in range(4):
-            frame.columnconfigure(column, weight=1)
-        self.task_vars = {}
-        self.task_combos = {}
-        for index, task in enumerate(pm.TASK_ROWS):
-            row, column = divmod(index, 3)
-            title = pm.stage_title(task)
-            ttk.Label(frame, text=title).grid(row=row, column=column * 2,
-                                              sticky="w", padx=(0, 4), pady=1)
-            var = tk.StringVar(value="X")
-            combo = ttk.Combobox(frame, textvariable=var, width=5,
-                                 values=pm.TIER_CHOICES, state="normal")
-            if task == "L":
-                combo.configure(state="disabled")   # pinned to X by design
-            combo.grid(row=row, column=column * 2 + 1, sticky="w",
-                       padx=(0, 10), pady=1)
-            combo.bind("<<ComboboxSelected>>", self.on_task_changed)
-            self.task_vars[task] = var
-            self.task_combos[task] = combo
-        ttk.Label(frame, text="U → Z (fixed)", foreground="#666").grid(
-            row=2, column=0, columnspan=2, sticky="w")
-        self.chain_var = tk.StringVar(value="0 crossing(s) · stream from X")
-        ttk.Label(frame, textvariable=self.chain_var,
-                  foreground="#375").grid(row=2, column=2, columnspan=4,
-                                          sticky="w")
+    def _form_fields(self):
+        return self.plan_panel.form_fields()
 
     def _tasks_from_form(self):
-        return {task: var.get().strip().upper() or "X"
-                for task, var in self.task_vars.items()}
+        return self.tasks_panel.tasks_from_form()
 
     def _set_task_vars(self, tasks):
-        for task, var in self.task_vars.items():
-            if task in tasks:
-                var.set(str(tasks[task]).upper())
-        self._update_chain_label()
+        self.tasks_panel.set_tasks(tasks)
 
     def _update_chain_label(self):
-        tasks = self._tasks_from_form()
-        self.chain_var.set(pm.chain_summary(tasks))
+        self.tasks_panel.update_chain_label()
 
     def _custom_selected(self):
         return self.form_vars["placement"].get().strip().lower() == "custom"
@@ -408,7 +262,6 @@ class PanelApp:
     def on_task_changed(self, _event=None):
         self._update_chain_label()
         if not self._custom_selected():
-            # touching a row means the user wants the custom table
             self.form_vars["placement"].set("custom")
             self.status_var.set("placement switched to custom "
                                 "(stage row edited)")
@@ -421,292 +274,8 @@ class PanelApp:
         self._refresh_task_states()
 
     def _refresh_task_states(self, current=None):
-        # WS3.5: the rows are the placement selector, so they follow the phase,
-        # not the Placement combo -- editing one switches it to "custom".
         editable = pm.buttons(current or pm.phase(self.state))["edit"]
-        for task, combo in self.task_combos.items():
-            if task == "L":
-                combo.configure(state="disabled")   # pinned to X
-            else:
-                combo.configure(state="normal" if editable else "disabled")
-
-    def _build_events_frame(self, parent):
-        frame = ttk.LabelFrame(parent, text="Timeline events", padding=6)
-        frame.grid(row=2, column=0, sticky="nsew", pady=(0, 6))
-        self.frames["events"] = frame
-        frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(0, weight=1)
-        self.event_tree = ttk.Treeview(
-            frame, columns=("at", "kind", "label", "hold", "window"),
-            show="headings", height=6, selectmode="browse")
-        for column, title, width in (("at", "at_s", 60), ("kind", "kind", 80),
-                                     ("label", "value", 210),
-                                     ("hold", "hold", 70),
-                                     ("window", "window", 150)):
-            self.event_tree.heading(column, text=title)
-            self.event_tree.column(column, width=width, anchor="w")
-        self.event_tree.grid(row=0, column=0, sticky="nsew")
-        scroll = ttk.Scrollbar(frame, orient="vertical",
-                               command=self.event_tree.yview)
-        scroll.grid(row=0, column=1, sticky="ns")
-        self.event_tree.configure(yscrollcommand=scroll.set)
-
-        row = ttk.Frame(frame)
-        row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-        self.event_vars["at_s"] = tk.StringVar()
-        self.event_vars["kind"] = tk.StringVar(value="delay")
-        self.event_vars["value"] = tk.StringVar()
-        self.event_vars["hold_s"] = tk.StringVar()
-        # Grid, not pack: packed on one line the Remove button collapsed to
-        # 1 px once Add filled the row (the delete button looked missing).
-        row.columnconfigure(1, weight=1)
-        row.columnconfigure(3, weight=1)
-        row.columnconfigure(5, weight=1)
-        ttk.Label(row, text="at s").grid(row=0, column=0, sticky="w")
-        ttk.Entry(row, textvariable=self.event_vars["at_s"], width=6).grid(
-            row=0, column=1, sticky="ew", padx=(4, 8))
-        ttk.Combobox(row, textvariable=self.event_vars["kind"],
-                     values=("delay", "mode", "pattern", "pause"), width=8,
-                     state="readonly").grid(row=0, column=2, sticky="w")
-        ttk.Label(row, text="value").grid(row=0, column=3, sticky="w",
-                                          padx=(8, 0))
-        ttk.Entry(row, textvariable=self.event_vars["value"], width=8).grid(
-            row=0, column=4, sticky="ew", padx=(4, 8))
-        ttk.Label(row, text="hold s").grid(row=0, column=5, sticky="w")
-        ttk.Entry(row, textvariable=self.event_vars["hold_s"], width=6).grid(
-            row=0, column=6, sticky="ew", padx=(4, 8))
-        ttk.Button(row, text="Add", command=self.on_add_event).grid(
-            row=0, column=7, sticky="ew")
-        self.controls["remove_event"] = ttk.Button(row, text="Remove",
-                                                   command=self.on_remove_event)
-        self.controls["remove_event"].grid(row=1, column=6, columnspan=2,
-                                           sticky="ew", pady=(4, 0))
-        ttk.Label(row, text="delays may not overlap; hold is the window length",
-                  foreground="#666").grid(row=1, column=0, columnspan=6,
-                                          sticky="w", pady=(4, 0))
-
-    def _build_timeline_frame(self, parent):
-        frame = ttk.LabelFrame(parent, text="Timeline", padding=6)
-        frame.grid(row=3, column=0, sticky="ew")
-        self.frames["timeline"] = frame
-        frame.columnconfigure(0, weight=1)
-        self.timeline = tk.Text(frame, height=7, wrap="none",
-                                font=("Consolas", 9))
-        self.timeline.grid(row=0, column=0, sticky="ew")
-        ttk.Label(frame, text=pm.timeline_legend(), foreground="#666").grid(
-            row=1, column=0, sticky="w", pady=(2, 0))
-
-    def _build_run_frame(self, parent):
-        frame = ttk.LabelFrame(parent, text="Run", padding=6)
-        frame.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        frame.columnconfigure(0, weight=1)
-        ttk.Label(frame, textvariable=self.progress_var,
-                  font=("Segoe UI", 11, "bold")).grid(row=0, column=0, sticky="w")
-        self.bar = ttk.Progressbar(frame, maximum=1.0)
-        self.bar.grid(row=1, column=0, sticky="ew", pady=4)
-        info = ttk.Frame(frame)
-        info.grid(row=2, column=0, sticky="ew")
-        ttk.Label(info, text="next event:").pack(side="left")
-        ttk.Label(info, textvariable=self.next_var).pack(side="left",
-                                                         padx=(4, 0))
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=3, column=0, sticky="ew", pady=(6, 0))
-        for key, text, command in (("start", "Start", self.on_start),
-                                   ("pause", "Pause", self.on_pause),
-                                   ("resume", "Resume", self.on_resume),
-                                   ("stop", "Terminate", self.on_stop)):
-            self.controls[key] = ttk.Button(buttons, text=text, command=command)
-            self.controls[key].pack(side="left", padx=(0, 4))
-
-    def _build_metrics_frame(self, parent):
-        frame = ttk.LabelFrame(parent, text="Live metrics", padding=6)
-        frame.grid(row=1, column=0, sticky="ew", pady=(0, 6))
-        titles = (("mode", "active tier"), ("linked", "X linked"),
-                  ("paused", "paused"), ("rtt", "RTT X<->Y ms"),
-                  ("delay", "injected ms"), ("e2e", "input->display ms"),
-                  ("e2e_raw", "raw ms"), ("rtt_zy", "RTT Z<->Y ms"),
-                  ("z", "Z"), ("z_display", "Z window"),
-                  ("x_fps", "X fps"), ("y_fps", "Y fps"), ("z_fps", "Z fps"),
-                  ("x_encode", "X encode p50 ms"), ("x_encode_p95", "p95 ms"),
-                  ("x_kf", "X keyframes/s"), ("x_kb", "frame KB"),
-                  ("task_sim", "sim p50 X / Y"), ("task_hit", "hit p50 X / Y"),
-                  ("task_render", "render p50 X / Y"),
-                  ("task_encode", "encode p50 X / Y"),
-                  ("offload", "offload (A/B state)"), ("z_decode", "Z decode ms"),
-                  ("z_render", "Z render ms"), ("z_present", "Z present ms"),
-                  ("load", "render load Y / Z"), ("decoder", "Z decoder"),
-                  ("y_kb", "Y frame KB"), ("gates", "gates"),
-                  ("panels", "panels"), ("cpu", "CPU core % X/Y/Z"),
-                  ("rss", "RSS MB X/Y/Z"))
-        for index, (key, title) in enumerate(titles):
-            row, column = divmod(index, 2)
-            ttk.Label(frame, text=title).grid(row=row, column=column * 2,
-                                              sticky="w", padx=(0, 4), pady=1)
-            var = tk.StringVar(value="-")
-            self.metric_vars[key] = var
-            ttk.Label(frame, textvariable=var, width=16, anchor="w",
-                      font=("Consolas", 9)).grid(row=row, column=column * 2 + 1,
-                                                 sticky="w", padx=(0, 14),
-                                                 pady=1)
-        # Long values get their own full-width rows *below* the grid, computed
-        # from its height: a fixed row number used to collide with the last grid
-        # row, and `placement` was truncated to the 16-character value width.
-        grid_rows = (len(titles) + 1) // 2
-        extra = (("placement", "placement"), ("chain", "chain (WS3.5)"),
-                 ("x_video", "video X"), ("y_video", "video Y"))
-        for offset, (key, label) in enumerate(extra):
-            holder = ttk.Frame(frame)
-            holder.grid(row=grid_rows + offset, column=0, columnspan=4,
-                        sticky="w", pady=(2, 0))
-            ttk.Label(holder, text=label).pack(side="left", padx=(0, 4))
-            var = tk.StringVar(value="-")
-            self.metric_vars[key] = var
-            ttk.Label(holder, textvariable=var, anchor="w", wraplength=980,
-                      justify="left",
-                      font=("Consolas", 9)).pack(side="left")
-        ttk.Label(frame, text="intra-refresh needs Z started with "
-                              "FYP_X_INTRA_REFRESH=1",
-                  foreground="#666").grid(row=grid_rows + len(extra), column=0,
-                                          columnspan=4, sticky="w", pady=(4, 0))
-
-    def _build_graph_frame(self, parent):
-        """WS4.2: the run graph above the report list (same geometry as the PNG)."""
-        frame = ttk.LabelFrame(parent, text="Graph", padding=6)
-        frame.grid(row=2, column=0, sticky="ew", pady=(0, 6))
-        self.frames["graph"] = frame
-        self.graph_var = tk.StringVar(value="live (no run yet)")
-        ttk.Label(frame, textvariable=self.graph_var, foreground="#375",
-                  font=("Consolas", 8)).pack(anchor="w")
-        self.canvas = tk.Canvas(frame, height=170, background="#ffffff",
-                                highlightthickness=1, highlightbackground="#ccc")
-        self.canvas.pack(fill="both", expand=True)
-        self.canvas.bind("<Configure>", lambda _event: self._draw_graph())
-
-    def _draw_graph(self):
-        """Redraw the canvas from the selected report, else the live run."""
-        canvas = getattr(self, "canvas", None)
-        if canvas is None:
-            return
-        report = self.graph_report
-        samples = (report or {}).get("samples") if report else self.live_samples
-        events = (report or {}).get("events") if report else ()
-        self.graph_var.set(pm.graph_caption(report, live=not report))
-        canvas.delete("all")
-        width = max(160, canvas.winfo_width() or 360)
-        height = max(110, canvas.winfo_height() or 170)
-        try:
-            geometry = pm.graph_geometry(samples, width, height, events)
-        except Exception:                     # a graph must never break the UI
-            return
-        left, right = geometry["left"], geometry["right"]
-        if geometry["empty"]:
-            canvas.create_text((left + right) / 2, height / 2,
-                               text="no samples yet", fill="#999")
-        for block in geometry["panels"]:
-            for tick in block["y_ticks"]:
-                canvas.create_line(left, tick["y"], right, tick["y"],
-                                   fill="#e8e8e8")
-                canvas.create_text(3, tick["y"], text=tick["label"], anchor="w",
-                                   fill="#666", font=("Consolas", 7))
-            canvas.create_text(left, block["top"] - 10, text=block["title"],
-                               anchor="w", fill="#222", font=("Consolas", 8))
-            legend_x = right - 2
-            for entry in reversed(block["series"]):
-                text_id = canvas.create_text(legend_x, block["top"] - 10,
-                                             text=entry["label"], anchor="e",
-                                             fill=entry["color"],
-                                             font=("Consolas", 7))
-                box = canvas.bbox(text_id)
-                legend_x = (box[0] if box else legend_x) - 12
-                canvas.create_rectangle(legend_x, block["top"] - 13,
-                                        legend_x + 8, block["top"] - 6,
-                                        fill=entry["color"], outline="")
-                legend_x -= 8
-            for entry in block["series"]:
-                points = [coord for point in entry["points"] for coord in point]
-                if len(points) >= 4:
-                    canvas.create_line(*points, fill=entry["color"], width=1)
-        for marker in geometry["events"]:
-            canvas.create_line(marker["x"], geometry["panels"][0]["top"],
-                               marker["x"], geometry["panels"][-1]["bottom"],
-                               fill=marker["color"], dash=(2, 3))
-        for tick in geometry["x_ticks"]:
-            canvas.create_text(tick["x"], height - 6, text=tick["label"],
-                               fill="#666", font=("Consolas", 7))
-
-    def _set_graph_report(self, report):
-        """Show a report's graph (``None`` returns to the live view)."""
-        self.graph_report = report or None
-        self._draw_graph()
-
-    def _build_reports_frame(self, parent):
-        frame = ttk.LabelFrame(parent, text="Reports", padding=6)
-        frame.grid(row=3, column=0, sticky="nsew")
-        self.frames["reports"] = frame
-        frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(0, weight=1)
-        self.report_tree = ttk.Treeview(
-            frame, columns=("id", "when", "name", "detail"), show="headings",
-            height=4, selectmode="browse")
-        for column, title, width in (("id", "id", 130), ("when", "when", 145),
-                                     ("name", "plan", 170),
-                                     ("detail", "summary", 260)):
-            self.report_tree.heading(column, text=title)
-            self.report_tree.column(column, width=width, anchor="w")
-        self.report_tree.grid(row=0, column=0, sticky="nsew")
-        scroll = ttk.Scrollbar(frame, orient="vertical",
-                               command=self.report_tree.yview)
-        scroll.grid(row=0, column=1, sticky="ns")
-        hscroll = ttk.Scrollbar(frame, orient="horizontal",
-                                command=self.report_tree.xview)
-        hscroll.grid(row=1, column=0, columnspan=2, sticky="ew")
-        self.report_tree.configure(yscrollcommand=scroll.set,
-                                   xscrollcommand=hscroll.set)
-        row = ttk.Frame(frame)
-        row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-        ttk.Button(row, text="Refresh", command=self.on_refresh_reports).pack(
-            side="left")
-        ttk.Button(row, text="Open JSON", command=self.on_open_report).pack(
-            side="left", padx=4)
-        ttk.Button(row, text="Export CSV",
-                   command=self.on_export_csv).pack(side="left")
-        ttk.Button(row, text="Browse\u2026",
-                   command=self.on_browse_report).pack(side="left", padx=4)
-        ttk.Button(row, text="Save graph\u2026",
-                   command=self.on_save_graph).pack(side="left")
-        ttk.Separator(row, orient="vertical").pack(side="left", fill="y",
-                                                   padx=8)
-        self.controls["launch_z"] = ttk.Button(row, text="Launch Z (test)",
-                                              command=self.on_launch_z)
-        self.controls["launch_z"].pack(side="left")
-        ttk.Button(row, text="Focus Z", command=self.on_focus_z).pack(
-            side="left", padx=4)
-        self.report_tree.bind("<<TreeviewSelect>>", self.on_select_report)
-
-    # -- plan form ---------------------------------------------------
-
-    def _load_plan_into_form(self, plan):
-        for key in pm.PLAN_FIELDS:
-            value = getattr(plan, key)
-            text = f"{float(value):g}" if key in ("warmup_s",
-                                                  "duration_s") else str(value)
-            self.form_vars[key].set(text)
-        self._load_video_vars(plan)
-        self._set_task_vars(pm.tasks_for(plan))
-        self._refresh_task_states()
-
-    def _load_video_vars(self, plan):
-        """Show a plan's explicit X/Y video blocks in the panel combos."""
-        for tier in ("x", "y"):
-            block = (plan.x_video if tier == "x" else plan.y_video) or {}
-            size = block.get("size")
-            if size:
-                self.video_vars[f"{tier}_size"].set(f"{size[0]}x{size[1]}")
-            if block.get("fps"):
-                self.video_vars[f"{tier}_fps"].set(str(block["fps"]))
-
-    def _form_fields(self):
-        return {key: var.get() for key, var in self.form_vars.items()}
+        self.tasks_panel.refresh_states(editable)
 
     def _plan_error(self, exc):
         self.status_var.set(f"plan error: {exc}")
@@ -766,14 +335,10 @@ class PanelApp:
             pm.save_plan(path, plan)
         except OSError as exc:
             return self._plan_error(exc)
-        self._refresh_picker()
+        self.plan_panel.refresh_picker(PLAN_DIR)
         self.plan_file_var.set(Path(path).name)
         self.status_var.set(f"saved {Path(path).name}")
         return plan
-
-    def _refresh_picker(self):
-        self.plan_picker.configure(
-            values=[path.name for path in pm.plan_files(PLAN_DIR)])
 
     def on_preview(self):
         plan = self.on_apply()
@@ -781,7 +346,7 @@ class PanelApp:
             self._send(pm.preview_payload(plan), "preview plan")
 
     def on_apply_video(self):
-        """Apply the selected preset to Cloud X without starting a run (WS2.3)."""
+        """Apply the selected preset to Cloud X without starting a run."""
         preset = self.form_vars["video_preset"].get()
         payload = pm.x_video_payload(preset)
         if payload is None:
@@ -791,7 +356,7 @@ class PanelApp:
         self._send(payload, f"apply video {preset} to X")
 
     def on_apply_video_tier(self, tier):
-        """Apply an explicit size/fps to X or Y (WS2.3 extension)."""
+        """Apply an explicit size/fps to X or Y."""
         size = self.video_vars[f"{tier}_size"].get()
         fps = self.video_vars[f"{tier}_fps"].get()
         try:
@@ -801,7 +366,7 @@ class PanelApp:
         self._send(payload, f"video {tier.upper()} {size} @ {fps} fps")
 
     def on_apply_display(self):
-        """Apply Z's window policy without restarting the client (WS5)."""
+        """Apply Z's window policy without restarting the client."""
         mode = self.display_vars["mode"].get()
         size = self.display_vars["size"].get()
         try:
@@ -812,9 +377,9 @@ class PanelApp:
         self._send(payload, f"Z window {mode}")
 
     def on_apply_placement(self):
-        """Switch Y's router placement without starting a run (WS3.1/WS3.5)."""
+        """Switch Y's router placement without starting a run."""
         pattern = self.form_vars["placement"].get().strip().lower()
-        target = (self._tasks_from_form() if pattern == "custom" else pattern)
+        target = self._tasks_from_form() if pattern == "custom" else pattern
         try:
             payload = pm.placement_payload(target)
         except PlanError as exc:
@@ -822,18 +387,8 @@ class PanelApp:
         self._send(payload, f"placement {pattern}")
 
     def _refresh_plan_views(self):
-        self.event_tree.delete(*self.event_tree.get_children())
-        for row in pm.event_rows(self.plan):
-            self.event_tree.insert("", "end", iid=str(row["index"]),
-                                   values=(row["at_s"], row["kind"],
-                                           row["label"], row["hold"],
-                                           row["window"]))
-        self.timeline.configure(state="normal")
-        self.timeline.delete("1.0", "end")
-        for row in pm.timeline_rows(self.plan, width=40):
-            self.timeline.insert(
-                "end", f"{row['kind']:<8}{row['bar']}  {row['labels']}\n")
-        self.timeline.configure(state="disabled")
+        self.events_panel.refresh(self.plan)
+        self.timeline_panel.refresh(self.plan)
 
     def on_add_event(self):
         plan = self.on_apply()
@@ -851,12 +406,12 @@ class PanelApp:
         self.status_var.set(f"{len(plan.events)} event(s) in the plan")
 
     def on_remove_event(self):
-        selection = self.event_tree.selection()
-        if not selection:
+        index = self.events_panel.selected_index()
+        if index is None:
             self.status_var.set("select an event to remove")
             return
         try:
-            self.plan = pm.remove_event(self.plan, int(selection[0]))
+            self.plan = pm.remove_event(self.plan, index)
         except PlanError as exc:
             return self._plan_error(exc)
         self._refresh_plan_views()
@@ -929,7 +484,7 @@ class PanelApp:
                 self._handle(self.inbox.get_nowait())
         except queue.Empty:
             pass
-        self.root.after(self.POLL_MS, self._poll)
+        self._poll_id = self.root.after(self.POLL_MS, self._poll)
 
     def _handle(self, item):
         kind = item.get("kind")
@@ -975,9 +530,7 @@ class PanelApp:
         self.next_var.set(view["next"])
         if view["report_id"]:
             self.report_var.set(f"report {view['report_id']}")
-        values = pm.metrics(self.state)
-        for key, var in self.metric_vars.items():
-            var.set(values.get(key, "-"))
+        self.metrics_panel.update_metrics(pm.metrics(self.state))
         previous = pm.phase(self._last_state)
         self._refresh_buttons(view["state"])
         self._collect_live_sample(view["state"], previous)
@@ -985,18 +538,14 @@ class PanelApp:
             self.on_refresh_reports()
         self._last_state = self.state
 
+    def _draw_graph(self):
+        self.graph_panel.draw()
+
+    def _set_graph_report(self, report):
+        self.graph_panel.set_report(report)
+
     def _collect_live_sample(self, current, previous):
-        """Keep the running graph fed (and start a fresh one per run)."""
-        if current in ("starting", "warmup") and previous not in (
-                "starting", "warmup", "running", "paused"):
-            self.live_samples = []
-            self.graph_report = None
-        if current in ("warmup", "running", "paused"):
-            sample = pm.live_sample(self.state)
-            if sample is not None:
-                self.live_samples.append(sample)
-                del self.live_samples[:-1200]      # 20 min at 1 Hz
-            self._draw_graph()
+        self.graph_panel.collect_live_sample(self.state, current, previous)
 
     # -- reports -----------------------------------------------------
 
@@ -1005,18 +554,15 @@ class PanelApp:
             self._send(pm.list_payload(), "list reports")
 
     def _selected_report_id(self):
-        selection = self.report_tree.selection()
-        return selection[0] if selection else ""
+        return self.reports_panel.selected_id()
 
     def _meta_for(self, report_id):
-        """Metadata of one report id (id, file, folder, …), possibly empty."""
         for meta in self.reports or []:
             if str(meta.get("id")) == str(report_id):
                 return meta
         return {"id": report_id} if report_id else {}
 
     def _selected_meta(self):
-        """Metadata of the selected report, if any."""
         return self._meta_for(self._selected_report_id())
 
     def on_select_report(self, _event=None):
@@ -1036,28 +582,14 @@ class PanelApp:
         self._open_folder(self._selected_meta())
 
     def _open_folder(self, meta):
-        """Open a run's folder in the OS file manager (Explorer on Windows)."""
         folder = pm.report_folder(meta, ROOT)
-        if not folder.is_dir():
-            self.status_var.set(f"report folder not found here: {folder}")
-            return None
-        try:
-            if sys.platform.startswith("win"):
-                os.startfile(str(folder))
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", str(folder)])
-            else:
-                subprocess.Popen(["xdg-open", str(folder)])
-        except (OSError, AttributeError) as exc:
-            self.status_var.set(f"could not open {folder}: {exc}")
-            return None
-        self.status_var.set(f"opened {folder}")
-        return folder
+        ok, message = open_folder(folder)
+        self.status_var.set(message)
+        return folder if ok else None
 
     def on_save_graph(self):
         """Save the graph on screen (selected report or the live run) as PNG."""
-        report = self.graph_report or {"id": "live", "samples":
-                                       list(self.live_samples), "events": []}
+        report = self.graph_panel.current_report_payload()
         path = filedialog.asksaveasfilename(
             parent=self.root, defaultextension=".png",
             initialfile=f"{report.get('id') or 'live'}.png",
@@ -1114,55 +646,26 @@ class PanelApp:
 
     def _show_report(self, report):
         self._set_graph_report(report)          # graph follows the opened report
-        window = tk.Toplevel(self.root)
-        window.title(f"Report {report.get('id', '?')}")
-        window.geometry("820x600")
-        bar = ttk.Frame(window, padding=(6, 6))
-        bar.pack(side="bottom", fill="x")
-        ttk.Button(bar, text="Export CSV\u2026",
-                   command=lambda: self._save_csv(report)).pack(side="left")
-        ttk.Button(bar, text="Browse folder\u2026",
-                   command=lambda: self._open_folder(
-                       self._meta_for(report.get("id")))).pack(side="left",
-                                                                padx=4)
-        ttk.Button(bar, text="Close", command=window.destroy).pack(side="right")
-        text = tk.Text(window, wrap="none", font=("Consolas", 9))
-        text.pack(side="top", fill="both", expand=True)
-        text.insert("1.0", json.dumps(report, indent=2))
-        text.configure(state="disabled")
+        show_report_dialog(
+            self.root, report, self._save_csv,
+            lambda report_id: self._open_folder(self._meta_for(report_id)),
+        )
         self.status_var.set(f"report {report.get('id', '?')} loaded")
 
     def _refresh_reports(self):
-        self.report_tree.delete(*self.report_tree.get_children())
-        for row in pm.report_rows(self.reports):
-            iid = row["id"]
-            if self.report_tree.exists(iid):
-                continue
-            self.report_tree.insert("", "end", iid=iid,
-                                    values=(row["id"], row["when"],
-                                            row["name"], row["detail"]))
+        self.reports_panel.refresh(self.reports)
 
     # -- End Z -------------------------------------------------------
 
     def on_launch_z(self):
         if self.z_process is not None and self.z_process.poll() is None:
             return self.on_focus_z()
-        command = pm.z_command(ROOT)
-        if not Path(command[0]).is_file():
-            messagebox.showerror("Launch Z",
-                                 f"python not found: {command[0]}",
-                                 parent=self.root)
+        proc, message = launch_z_process(ROOT, self.uri_var.get())
+        if proc is None:
+            messagebox.showerror("Launch Z", message, parent=self.root)
             return
-        env = pm.z_env(os.environ, self.uri_var.get())
-        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-        try:
-            self.z_process = subprocess.Popen(command, cwd=str(ROOT), env=env,
-                                              creationflags=flags)
-        except OSError as exc:
-            messagebox.showerror("Launch Z", str(exc), parent=self.root)
-            return
-        self.status_var.set("End Z started in test mode (pid "
-                            f"{self.z_process.pid}, FYP_TEST=1)")
+        self.z_process = proc
+        self.status_var.set(message)
 
     def on_focus_z(self):
         if focus_window(Z_CAPTION):
@@ -1174,41 +677,33 @@ class PanelApp:
     # -- shutdown ----------------------------------------------------
 
     def on_close(self):
+        if self._poll_id is not None:
+            try:
+                self.root.after_cancel(self._poll_id)
+            except tk.TclError:
+                pass
+            self._poll_id = None
         self.on_disconnect()
         self.root.destroy()
 
 
-def focus_window(fragment):
-    """Bring the first visible window whose title contains ``fragment`` up."""
-    if os.name != "nt":
-        return False
-    try:
-        import ctypes
-        from ctypes import wintypes
-        user32 = ctypes.windll.user32
-        found = []
-
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def callback(hwnd, _param):
-            if not user32.IsWindowVisible(hwnd):
-                return True
-            length = user32.GetWindowTextLengthW(hwnd)
-            if length:
-                buffer = ctypes.create_unicode_buffer(length + 1)
-                user32.GetWindowTextW(hwnd, buffer, length + 1)
-                if fragment.lower() in buffer.value.lower():
-                    found.append(hwnd)
-                    return False
-            return True
-
-        user32.EnumWindows(callback, 0)
-        if not found:
-            return False
-        user32.ShowWindow(found[0], 9)          # SW_RESTORE
-        user32.SetForegroundWindow(found[0])
-        return True
-    except Exception:
-        return False
+def _raise_window(root):
+    """Center and bring the Tk window to the foreground on Windows."""
+    root.update_idletasks()
+    width = max(root.winfo_width(), root.winfo_reqwidth(), 1200)
+    height = max(root.winfo_height(), root.winfo_reqheight(), 680)
+    screen_w = root.winfo_screenwidth()
+    screen_h = root.winfo_screenheight()
+    width = min(width, max(640, screen_w - 80))
+    height = min(height, max(480, screen_h - 100))
+    x = max(20, (screen_w - width) // 2)
+    y = max(20, (screen_h - height) // 2)
+    root.geometry(f"{width}x{height}+{x}+{y}")
+    root.deiconify()
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(250, lambda: root.attributes("-topmost", False))
+    root.focus_force()
 
 
 def main(argv=None):
@@ -1227,16 +722,12 @@ def main(argv=None):
             return 2
     root = tk.Tk()
     PanelApp(root, uri=args.y, plan=plan)
+    _raise_window(root)
+    print(f"Panel window opened ({args.y}) — check foreground/taskbar; "
+          "close window to exit.", flush=True)
     root.mainloop()
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-
-
-
-
-

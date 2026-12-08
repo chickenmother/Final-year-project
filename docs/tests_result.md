@@ -67,8 +67,8 @@ control, the second prices a double crossing. Neither is claimed anywhere in thi
 | `n (runs)` | count | 2–7 per combination; the range is the honest error bar, which is why the history file keeps the spread. **n above the design budget (4, 6, 7) means the same plan was measured by more than one dataset** and the runs are pooled because the protocol is identical - All Edge 720p60 medium is campaign 5 + `client_load` 2, All Edge x32 is stress 2 + render_load 2, client render x32 is stress 2 + render_load 2 + client_load 2 |
 | `‡` after `legacy auto` | marker | that row is a **policy**, not a placement (it moves the pipeline when a threshold is crossed), so it describes the state the window was spent in |
 | `†` after a placement | marker | the cell was measured in the **second session** (`docs/reports/condition_cross_20261207/`, tier code `2187e1d`) rather than the main one. Same plans, same protocol, so the rows are comparable; the marker exists so a reader can see which build produced them |
-| `machine` load | whole-machine CPU busy (%), RAM, and the three busiest processes over the run | % / MB / names | **every run in this document carries it**, so a row's cost can be checked against what else was using that machine. The tiers themselves appear in `top` as `python.exe` |
-| `wire` | kbit/s on the leg the pattern pays for - X->Y for All Cloud and Offload A/B (`frame_kb.x`), Y->Z for All Edge, state down for client render, state up for Offload D/E | kbit/s | derived from the achieved frame size x the rate, **not** the configured bitrate; a chain's state rate is its tick rate, so its figure is small |
+| `machine` load | % / MB / names | whole-machine CPU busy (%), RAM, and the three busiest processes over the run — **every run in this document carries it**, so a row's cost can be checked against what else was using that machine. The tiers themselves appear in `top` as `python.exe` |
+| `wire` | kbit/s | on the leg the pattern pays for - X->Y for All Cloud and Offload A/B (`frame_kb.x`), Y->Z for All Edge, state down for client render, state up for Offload D/E; derived from the achieved frame size x the rate, **not** the configured bitrate; a chain's state rate is its tick rate, so its figure is small |
 | `status` | marker | `measured` = a designed cell that ran; **`not measured`** = a designed cell with no runs yet (printed `0` and `—`, so the table shows the shape of the plan rather than only what happened to run); `extra` = measured but not a designed cell (kept so no data is lost) |
 | naming | note | `Offload D/E` was called **"Offload C"** before 2026-12-08. The label changed because that pattern moves **D** and **E** (render + present) to Y — it never moved C. Archived session reports and their plan names keep the old wording, so both names appear in the repository |
 | `Δ vs real link` | ms | this row's e2e minus the same cell measured without the injection (the `none (real link)` block): `+100` means the injected 100 ms arrived intact, close to 0 means the path was already over capacity and the queue swamped it. An em dash means the no-injection twin has not been measured yet |
@@ -84,7 +84,7 @@ cells further down.
 
 <!-- generated: begin baseline -->
 | measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) | p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |
-|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|---|
 | CHICKEN_MOTHER | 1280x720 @ 60 Hz | medium | 2 | 0.9 | 1.2 | 59.0 | — | — | measured |
 | MATSLABSUNGKY | 1280x720 @ 60 Hz | medium | 1 | 0.8 | 1.0 | 58.7 | — | — | measured |
 | PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.9 | 2.0 | 58.5 | 1.2 | 0.14 | measured |
