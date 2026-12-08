@@ -1,79 +1,48 @@
-# Branching and releases
+# Branching, Commits, PRs and Releases
 
-Status: 2026-11-23. Current working branch `feature/Cloud_X`; local/remote `main`
-exists; no `dev` yet. This document is the source of truth for the branch/release
-model. Read when creating or moving branches, or when packaging nodes.
+Status: `2026-12-08`. Active integration branch is `dev`; `main` holds tagged stable/submission milestones. Read when creating branches, writing commits, opening PRs, tagging releases, or packaging node bundles.
 
-## Short version
+## Workflow Summary
 
-- Develop on `dev` plus short-lived `feature/wsX.Y-*` branches.
-- `main` is stable and tagged.
-- Split X/Y/Z only at release time: `release/x|y|z` from a `main` tag, or
-  `dist/x|y|z` bundles.
-- Do not develop on node release branches; merge fixes forward.
+- **Branches**: work on short-lived `refactor/<module>` or `feature/<topic>` branches off `dev`; target PRs into `dev`. Keep `main` stable and tagged (`dev` → `main` only with explicit approval). Never commit directly to `main`, never force-push to `main`, and never develop on `release/*`.
+- **Milestone commits**: commit once per working stage (one coherent, single-sentence milestone such as *"extract Y delay-queue helper"* — not per file, and not one giant commit at the end). Every commit must pass tests first.
+- **Push per stage**: push the working branch whenever a stage completes so work is never left unpushed across sessions. Always check `git status --short` first so `.env` and `logs/` never sneak in.
+- **Pull Requests**: open **one PR** per completed feature or refactor (not per stage) after asking permission. The PR body must state **what changed**, **why**, **how it was tested**, and reference **`Closes #N`** if linked to a GitHub Issue. **Squash-merge** with a Conventional Commit message, then **delete the branch**.
+- **Pin Lab X**: do **not** pull, commit, or restart on pinned Lab X (`matslabsungky`) unless explicitly asked.
 
-## Current state
+## Conventional Commits (Adopted Going Forward)
 
-- `feature/Cloud_X` is a long-lived working branch; it contains all three tiers
-  (`x_server.py`, `y_gateway.py`, `z_client.py`), `common/`, `game/`, `ui/`,
-  `web/`, `tools/`, `tests/`, `docs/`.
-- `main` and `origin/main` exist; no `dev`.
-- Lab X is at `cda0f52`; do not pull until the branch/deploy decision is applied.
+```text
+<type>(<scope>): <short summary>
 
-## Why not three node development branches now
+<optional body: what changed and why>
+```
 
-- Shared imports: X/Y use `common/` + `game.simulation`; Z uses `common/`,
-  `game.settings` (plus `game/__init__`/`workload`) and `ui/`; Y also uses
-  `common.testplan`/`report` and `web/`.
-- Node branches would duplicate `common/`/`game/` and require three-way merges
-  on every shared change.
-- Cross-tier tests, the lab X to home Y to Z workflow, `tools/`, `tests/`,
-  `docs/`, `AGENTS.md` and `sync.txt` do not belong to one node.
-- "Only the files a node needs" is a package manifest, not source history.
+- **Types**: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `perf`
+- **Scopes**: `x`, `y`, `z`, `game`, `common`, `panel`, `tools`, `docs`, `reports`, `chore`
 
-## Branch model
+## Branch & Tag Model
 
-| Branch | Purpose | Lifetime |
+| Ref | Purpose | Lifetime |
 |---|---|---|
-| `main` | stable, tagged FYP milestones | long-lived |
-| `dev` | integration of feature branches | long-lived |
-| `feature/wsX.Y-*` | one roadmap item | short-lived |
-| `release/x|y|z` | deploy-only node snapshots from a `main` tag | release-only |
+| `main` | stable, tagged FYP milestones & final submission (PR/merge only, never direct commit/force-push) | long-lived |
+| `dev` | primary integration branch | long-lived |
+| `refactor/<module>` | structural split of one module (e.g. `refactor/y-gateway`) | short-lived (deleted on squash merge) |
+| `feature/<topic>` | isolated feature or experiment (e.g. `feature/gpu-renderer`) | short-lived (deleted on squash merge) |
+| `release/x\|y\|z` | deploy-only node snapshots cut from a `main` tag | release-only |
+| `hotfix/*` | urgent fix from `main`, merged back to `main` and `dev` | short-lived |
 
-Tags: `v0.x-ws...` on `main`. Hotfix: `hotfix/*` from `main`, merged back to
-`main` and `dev`.
+## Why One Monorepo Instead of Node Branches
 
-## Feature branch names
+- X and Y both import `common/` and `game/simulation.py`; Z imports `common/`, `game/settings.py`, `game/workload.py`, and `ui/`. Splitting dev branches would duplicate shared code and break cross-tier tests (`tools/`, `tests/`, `docs/`, `AGENTS.md`, `sync.txt`).
+- Split X/Y/Z **only at release time** into `release/x|y|z` (or `dist/x|y|z` bundles).
 
-Examples: `feature/ws2.2-test-panel`, `feature/ws3.1-router`,
-`feature/ws3.2-offload`, `feature/ws1.3-rtt-repeat`.
-
-## Node bundles
+## Node Bundles (Release Packaging)
 
 | Node | Include | Exclude |
 |---|---|---|
-| X | `x_server.py`, `common/`, `game/`, `run_x.cmd`, `requirements.txt`, `game_config.json`, `selftest.py`, `images/` (if used) | Y/Z entry points, `ui/`, `web/`, `tools/`, `tests/`, `docs/` |
-| Y | `y_gateway.py`, `common/`, `game/`, `web/`, `run_y.cmd`, `requirements.txt`, `game_config.json`, `selftest.py`, `images/` | X/Z entry points, `ui/`, `tools/`, `tests/`, `docs/` |
-| Z | `z_client.py`, `common/`, `game/__init__.py`, `game/settings.py`, `game/workload.py`, `ui/`, `game_config.json`, `run_z.cmd`, `requirements.txt` | X/Y entry points, `web/`, `tools/`, `tests/`, `docs/`, `images/` |
+| **X** | `x_server.py`, `Cloud_X/`, `common/`, `game/`, `run_x.cmd`, `requirements.txt`, `game_config.json`, `selftest.py`, `images/` | `Edge_Y/`, `Client_Z/`, Y/Z entry points, `ui/`, `web/`, `tools/`, `tests/`, `docs/` |
+| **Y** | `y_gateway.py`, `Edge_Y/`, `common/`, `game/`, `web/`, `run_y.cmd`, `requirements.txt`, `game_config.json`, `selftest.py`, `images/` | `Cloud_X/`, `Client_Z/`, X/Z entry points, `ui/`, `tools/`, `tests/`, `docs/` |
+| **Z** | `z_client.py`, `Client_Z/`, `common/`, `game/__init__.py`, `game/settings.py`, `game/workload.py`, `ui/`, `game_config.json`, `run_z.cmd`, `requirements.txt` | `Cloud_X/`, `Edge_Y/`, X/Y entry points, `web/`, `tools/`, `tests/`, `docs/`, `images/` |
 
-The exact subsets must be import-smoke-tested. The node bundles exclude
-`tests/`, `tools/`, `docs/`, `AGENTS.md`, `sync.txt`, `venv/` and `logs/`.
-
-## Migration
-
-1. Commit/push the current work on `feature/Cloud_X`.
-2. Create `dev` from `feature/Cloud_X`; push `dev`.
-3. Create `feature/ws2.2-test-panel` from `dev`; do WS2.2 there.
-4. When stable: merge `dev` into `main`; tag; create `release/x|y|z` from the
-   tag (or generate `dist/`); do not develop on release branches.
-5. Merge fixes forward from `main` to `dev`; keep `release/*` deploy-only.
-
-## Validation
-
-- Docs-only changes: link/path checks and `git diff --check`.
-- Code changes: full unittest suite and `selftest.py` per the AGENTS rule.
-
-## Related docs
-
-- `README.md` (Branching and releases), `docs/References/roadmap.md`,
-  `AGENTS.md`, `sync.txt`.
+Node bundles exclude `tests/`, `tools/`, `docs/`, `AGENTS.md`, `sync.txt`, `.agents/`, `venv/`, and `logs/`, and must be import-smoke-tested before deploy.

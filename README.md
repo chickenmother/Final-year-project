@@ -1115,7 +1115,7 @@ Archived in `docs/reports/local_floor/`; run it anywhere with
 
 ## Branching and releases
 
-Development uses `dev` plus short-lived `feature/wsX.Y-*` branches; `main` is stable and tagged. The X/Y/Z split is a **release/packaging** step, not a development branch split. At release time create `release/x`, `release/y`, `release/z` from a stable `main` tag (or generate `dist/x|y|z` bundles); each contains only that node’s entry point and the shared modules it imports. `tests/`, `tools/`, `docs/`, `AGENTS.md` and `sync.txt` stay on `dev`/`main`. The current `feature/Cloud_X` is a working branch for the whole 3-tier, not an X-only branch. Details: [docs/References/branches.md](docs/References/branches.md).
+Development integrates on `dev` plus short-lived `refactor/<module>` and `feature/<topic>` branches; `main` is stable and tagged. The X/Y/Z split is a **release/packaging** step, not a development branch split. At release time create `release/x`, `release/y`, `release/z` from a stable `main` tag (or generate `dist/x|y|z` bundles); each contains only that node’s entry point and the shared modules it imports. `tests/`, `tools/`, `docs/`, `AGENTS.md` and `sync.txt` stay on `dev`/`main`. Details: [docs/References/branches.md](docs/References/branches.md).
 
 ---
 
@@ -1401,18 +1401,16 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 - [docs/test-panel.md](docs/test-panel.md) — test protocol, plan/report schema, WS2.2/WS2.3 plan.
 - [docs/reports/](docs/reports/) — the archived comparison tables (`.md` + `.csv`) for presets and
   chains, with report ids, the plans that produced them, how to regenerate them and which to quote.
-- [docs/References/roadmap.md](docs/References/roadmap.md) — workstreams, schedule, current progress and next step.
-- [docs/References/branches.md](docs/References/branches.md) — branch model (dev/feature/release), node bundles, migration.
+- [docs/References/roadmap.md](docs/References/roadmap.md) — workstreams, milestone status, and next steps.
+- [docs/References/branches.md](docs/References/branches.md) — branch model (`dev`/`main`/`refactor/*`/`release/*`) and node bundles.
 - [docs/notes/latency-notes.md](docs/notes/latency-notes.md) — Wi-Fi/client-isolation/DERP findings and threshold calibration.
-- [docs/References/context.md](docs/References/context.md) — topology, machines, current status.
+- [docs/References/context.md](docs/References/context.md) — current topology, machines, and verified baseline.
 - [docs/References/commands.md](docs/References/commands.md) — setup/run/test commands.
 - [docs/References/placement.md](docs/References/placement.md) — folder rules and root-file policy.
-- [docs/References/research.md](docs/References/research.md) — research/citation rules.
-- [docs/References/plans.md](docs/References/plans.md) — plan template.
-- [docs/References/sync.md](docs/References/sync.md) — sync entry format.
-- [docs/References/implementation.md](docs/References/implementation.md) — implementation rules.
+- [docs/References/refactoring.md](docs/References/refactoring.md) — structural refactoring guardrails and dataset separation rules.
+- [docs/References/sync.md](docs/References/sync.md) — sync entry format (`AGENTS.md` holds the inlined plan, notification, and research rules).
 - [docs/archive/GAME_MVP_PLAN.md](docs/archive/GAME_MVP_PLAN.md) — historical milestone plan.
-- `AGENTS.md` — agent workflow, current machine assignment, no-push/pull.
+- `AGENTS.md` — root agent instructions, tiered test commands, 3-tier boundaries, and reference index.
 - `sync.txt` — live cross-tier handoff log (root; updated by the machines).
 
 ---

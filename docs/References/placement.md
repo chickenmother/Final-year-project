@@ -17,6 +17,9 @@
 | Path | Purpose |
 |---|---|
 | `/common` | shared by all tiers (config, net, video, testplan, report, legacy game oracle) |
+| `/Cloud_X` | modular internals for `x_server.py` (exact casing in imports) |
+| `/Edge_Y` | modular internals for `y_gateway.py` (exact casing in imports) |
+| `/Client_Z` | modular internals for `z_client.py` (exact casing in imports) |
 | `/docs` | documentation |
 | `/docs/archive` | finished plans/files no longer current |
 | `/docs/guides` | how-to guides (future; currently `.gitkeep`) |
@@ -27,9 +30,10 @@
 | `/images` | game assets |
 | `/logs` | runtime logs, reports and raw archives (git-ignored) |
 | `/tests` | unit tests |
-| `/tools` | test driver, autoplay, plans |
+| `/tools` | test driver, autoplay, utility/automation scripts, plans (keep scripts here — no separate `/scripts` folder) |
 | `/ui` | Z menus and overlays |
 | `/web` | browser dashboard |
+| `/.agents/skills` | reusable workspace agent runbooks (`<skill>/SKILL.md`) |
 
 ## Root files
 

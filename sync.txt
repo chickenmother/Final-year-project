@@ -1979,5 +1979,19 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Validation: `results_sheet.py --check` OK, `coverage.py` 81/81 OK, 446/446 tests OK, selftest OK.
   - Committed locally on dev and pushed dev -> origin/dev (lab X not pulled).
 
+[2026-12-08 17:25 +09:00 | from Chicken_Mother — improve AGENTS.md, workflow/PR/testing rules, and refactor-module skill]
+  - Rewrote root AGENTS.md (~60-75 lines) with PowerShell 5.1/venv conventions, stronger unit/regression/
+    isolated-smoke testing rules, 3-tier boundaries (Always/Ask First/Never), GitHub Issue traceability,
+    Conventional Commits (`<type>(<scope>): <summary>`), milestone commits + per-stage pushes, and
+    single squash-merged PRs (Ask First before PR/merge; keep scripts in tools/).
+  - Pruned/refreshed stale context.md, branches.md, placement.md (`/.agents/skills`), and roadmap.md;
+    added docs/References/refactoring.md, .agents/skills/refactor-module/SKILL.md, and
+    docs/notes/agents-md-best-practices.md.
+  - Archived tiny redundant docs/References/{plans,research,implementation,notifications}.md to
+    docs/archive/references/ and updated README.md reference links; added Option C hybrid Discord
+    notifications in common/notify.py (impl-start / impl-done with test results at end, instant
+    alerts on errors and matrix cell failures; unit-tested in tests/test_notify.py). Plan: docs/plans/improve-agents-md.md.
+  - Uncommitted locally on dev for user review; lab X not pulled.
+
 END OF SYNC
 
