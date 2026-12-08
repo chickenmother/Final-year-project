@@ -1,5 +1,12 @@
 """Modular Edge Y gateway package (Cloud X <-> Edge Y <-> End Z)."""
 
+from Edge_Y.chain import (
+    apply_stage,
+    chain_tick,
+    forward_chain,
+    on_chain_game_over,
+    run_chain,
+)
 from Edge_Y.state import (
     CHAIN_TIMEOUT,
     CLIENT_RENDER_PATTERN,
@@ -21,6 +28,15 @@ from Edge_Y.state import (
     window_fps,
     window_frame_kb,
     y_size,
+)
+from Edge_Y.stream import (
+    apply_y_video,
+    broadcast_y_jpeg,
+    offload_pixels,
+    pixels_image,
+    render_and_stream_fallback,
+    stream_frame,
+    update_mode,
 )
 from Edge_Y.transport import (
     DelayLine,
@@ -50,13 +66,23 @@ __all__ = [
     "GatewayContext",
     "_lb_timeout",
     "all_h264",
+    "apply_stage",
+    "apply_y_video",
     "broadcast",
+    "broadcast_y_jpeg",
+    "chain_tick",
     "chain_tick_rate",
     "count_offload",
     "default_state",
     "default_y_video",
+    "forward_chain",
     "game_summary",
+    "offload_pixels",
+    "on_chain_game_over",
+    "pixels_image",
     "refresh_task_stats",
+    "render_and_stream_fallback",
+    "run_chain",
     "send_caps",
     "send_stream",
     "send_to_z",
@@ -64,7 +90,9 @@ __all__ = [
     "set_delay",
     "set_stream_hold",
     "stream_allowed",
+    "stream_frame",
     "submit_score",
+    "update_mode",
     "video_override",
     "window_fps",
     "window_frame_kb",

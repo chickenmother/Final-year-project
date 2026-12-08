@@ -20,7 +20,7 @@ from common.placement import (
     render_tier,
     validate as validate_placement,
 )
-from common.testplan import MODE_OVERRIDE, PlanError, TestPlan, video_payload, stream_every as _stream_every
+from common.testplan import MODE_OVERRIDE, PlanError, TestPlan, video_payload
 from common.build import commit as build_commit   # WS6: which commit this process is
 from common.win import hires_timer
 from Edge_Y import (
@@ -35,11 +35,20 @@ from Edge_Y import (
     DelayLine,
     GatewayContext,
     all_h264 as _all_h264,
+    apply_stage as _apply_stage,
+    apply_y_video as _apply_y_video,
     broadcast as _broadcast,
+    chain_tick as _chain_tick,
     chain_tick_rate as _chain_tick_rate,
     count_offload as _count_offload,
+    forward_chain as _forward_chain,
     game_summary as _game_summary,
+    offload_pixels as _offload_pixels,
+    on_chain_game_over as _on_chain_game_over,
+    pixels_image,
     refresh_task_stats as _refresh_task_stats,
+    render_and_stream_fallback as _render_and_stream_fallback,
+    run_chain as _run_chain,
     send_caps as _send_caps,
     send_stream as _send_stream,
     send_to_z as _send_to_z,
@@ -47,7 +56,9 @@ from Edge_Y import (
     set_delay as _set_delay,
     set_stream_hold as _set_stream_hold,
     stream_allowed as _stream_allowed,
+    stream_frame as _stream_frame,
     submit_score as _submit_score,
+    update_mode as _update_mode,
     video_override as _video_override,
     window_fps,
     window_frame_kb,
@@ -115,33 +126,7 @@ def submit_score():
 
 
 def update_mode():
-    override = ctx.state.get("mode_override")
-    if override in ("X", "Y"):
-        if ctx.state["mode"] != override:
-            ctx.state["mode"] = override
-            ctx.bad, ctx.good_since = 0, None
-            if override == "Y":
-                ctx.y_force_key = True      # first edge frame must be an IDR
-            print(f"[{time.strftime('%X')}] MODE OVERRIDE -> {override}")
-            send_stream()
-        return
-    r = ctx.state["rtt"]
-    if ctx.state["mode"] == "X":
-        ctx.bad = ctx.bad + 1 if r > C.HIGH_MS else 0
-        if ctx.bad >= C.BAD_COUNT:
-            ctx.state["mode"], ctx.bad, ctx.good_since = "Y", 0, None
-            ctx.y_force_key = True          # the first EDGE Y frame must be an IDR
-            print(f"[{time.strftime('%X')}] SWITCH X -> Y (rtt={r:.0f} ms)")
-            send_stream()               # stop the cloud video: nobody displays it
-    else:
-        if r < C.LOW_MS:
-            ctx.good_since = ctx.good_since or time.monotonic()
-            if time.monotonic() - ctx.good_since > C.RECOVER_S:
-                ctx.state["mode"], ctx.bad = "X", 0
-                print(f"[{time.strftime('%X')}] SWITCH Y -> X (rtt={r:.0f} ms)")
-                send_stream()           # resume the cloud video
-        else:
-            ctx.good_since = None
+    return _update_mode(ctx)
 
 
 async def on_x_msg(msg):               # message from X, AFTER the simulated downlink delay
@@ -323,35 +308,7 @@ async def tick_loop():
         else:
             ctx.up.put(json.dumps({"t": "in", "tick": ctx.game.tick, "keys": keys,
                                    "seq": seq}))
-        if (ctx.state["mode"] == "Y" and stream_allowed()
-                and ctx.game.tick % ctx.y_video["stream_every"] == 0):
-            if ctx.y_encoder is not None and all_h264():
-                try:
-                    if ctx.y_force_key:
-                        ctx.y_encoder.force_keyframe()
-                        ctx.y_force_key = False
-                    t_render = time.perf_counter()
-                    frame = ctx.game.render_surface(_y_size(), smooth=False)
-                    t_encode = time.perf_counter()
-                    packets = ctx.y_encoder.encode_surface(frame)
-                    ctx.task_stats.add("render", (t_encode - t_render) * 1000, "Y")
-                    ctx.task_stats.add("encode",
-                                       (time.perf_counter() - t_encode) * 1000, "Y")
-                    for payload, key in packets:
-                        # Lowercase 'y' marks H.264; byte 1 is the keyframe flag.
-                        broadcast(b"y" + bytes([1 if key else 0])
-                                  + struct.pack("!II", ctx.game.tick, seq) + payload,
-                                  keyframe=key)
-                except Exception as exc:          # keep the tier alive
-                    print(f"H.264 encode failed ({exc!r}); falling back to JPEG")
-                    ctx.y_encoder = None
-                    broadcast(b"Y" + struct.pack("!II", ctx.game.tick, seq)
-                              + ctx.game.render(_y_size(), C.Y_QUALITY, smooth=False),
-                              keyframe=True)
-            else:
-                broadcast(b"Y" + struct.pack("!II", ctx.game.tick, seq)
-                          + ctx.game.render(_y_size(), C.Y_QUALITY, smooth=False),
-                          keyframe=True)
+        _render_and_stream_fallback(ctx, seq)
         now = time.monotonic()
         if nxt < now - 0.2:
             nxt = now                  # fell far behind: don't try to catch up
@@ -400,35 +357,7 @@ def send_to_z(data):
 # The three presets keep their old, separately tested paths.
 # ---------------------------------------------------------------------------
 def chain_tick(keys, seq):
-    """One tick of a custom placement, starting at A's owner.
-
-    Only one tick may be in flight: the other tier still owes the return of the
-    previous one, and stepping A meanwhile would be rolled back by it (the
-    signature was a tick that goes backwards in the report).
-    """
-    if CHAIN_TIMEOUT:
-        ctx.chain_gate.timeout = float(CHAIN_TIMEOUT)
-    else:
-        ctx.chain_gate.timeout = P.chain_timeout(ctx.state.get("rtt"))
-    verdict = ctx.chain_gate.begin(ctx.game.tick + 1, time.monotonic())
-    if verdict == P.FlowGate.SKIP:
-        return False
-    if verdict == P.FlowGate.TIMEOUT:
-        print(f"[{time.strftime('%X')}] chain: no answer for "
-              f"{ctx.chain_gate.timeout:.2f}s; resuming ({ctx.chain_gate.timeouts} "
-              f"timeout(s) so far)")
-        ctx.chain_gate.begin(ctx.game.tick + 1, time.monotonic())
-    ctx.chain_ticks.append((time.monotonic(), ctx.game.tick))
-    entry = ctx.chain.first()
-    if entry["tier"] == "Y":
-        run_chain("A", keys, seq)
-    else:
-        payload = P.stage_message("A", ctx.game.tick + 1, seq, keys)
-        ctx.chain_stats.crossing(P.STATE, len(payload))
-        if ctx.up is None or not ctx.up.put(payload):
-            ctx.chain_stats.stall(ctx.game.tick + 1)
-            ctx.chain_gate.done()                # nothing will come back
-    return True
+    return _chain_tick(ctx, keys, seq)
 
 
 def chain_tick_rate():
@@ -436,140 +365,23 @@ def chain_tick_rate():
 
 
 def run_chain(stage, keys="", seq=0, snapshot=None, pixels=None):
-    """Run Y's slice of the chain from ``stage``; returns True if it was ours."""
-    run, forward = ctx.chain.local_run(stage, "Y")
-    if not run:
-        return False                     # another tier owns this stage
-    if snapshot is not None:
-        ctx.game.restore(snapshot, effects=False)
-    frame = {"surface": None}
-    for name in run:
-        apply_stage(name, keys, seq, frame, pixels)
-        if name == "E":
-            pixels = None                # consumed by the local encoder
-    ctx.state["tick"] = ctx.game.tick
-    ctx.state["game"] = game_summary()
-    if ctx.game.game_over and not ctx.edge_over_sent:
-        on_chain_game_over()
-    if forward is not None:
-        forward_chain(forward, keys, seq, frame)
-    else:
-        ctx.chain_gate.done()                # this tier ran E: the tick is complete
-    return True
+    return _run_chain(ctx, stage, keys=keys, seq=seq, snapshot=snapshot, pixels=pixels)
 
 
 def apply_stage(name, keys, seq, frame, pixels=None):
-    """Run one stage on Y and record its cost (WS3.5)."""
-    t0 = time.perf_counter()
-    if name == "A":
-        ctx.game.step_a(keys)
-    elif name == "B":
-        ctx.game.step_b()
-    elif name == "C":
-        ctx.game.step_c()
-    elif name == "D":
-        frame["surface"] = ctx.game.render_surface(_y_size(), smooth=False)
-    elif name == "E":
-        stream_frame(seq, frame, pixels)
-    ctx.chain_stats.stage(name, (time.perf_counter() - t0) * 1000)
-    if name in ("A", "B"):
-        ctx.task_stats.add("sim", (time.perf_counter() - t0) * 1000, "Y")
-    elif name == "C":
-        ctx.task_stats.add("hit", (time.perf_counter() - t0) * 1000, "Y")
-    elif name == "D":
-        ctx.task_stats.add("render", (time.perf_counter() - t0) * 1000, "Y")
+    return _apply_stage(ctx, name, keys, seq, frame, pixels=pixels)
 
 
 def forward_chain(forward, keys, seq, frame):
-    """Ship the tick onward: client state, pixels for D->E, or JSON state."""
-    if ctx.chain.owner(forward) == CLIENT_TIER:
-        payload = P.client_state_message(ctx.game.tick, seq, _y_size(),
-                                         ctx.game.snapshot())
-        ctx.chain_stats.crossing(P.STATE, len(payload))
-        if not send_to_z(payload):
-            ctx.chain_stats.stall(ctx.game.tick)
-        ctx.chain_gate.done()
-        return
-    if forward == "E":
-        data, fmt, size = offload_pixels(frame)
-        payload = P.pixels_message(ctx.game.tick, seq, fmt, size,
-                                   ctx.game.snapshot(), data)
-    else:
-        payload = P.stage_message(forward, ctx.game.tick, seq, keys,
-                                  ctx.game.snapshot())
-    ctx.chain_stats.crossing(P.PIXELS if forward == "E" else P.STATE, len(payload))
-    if ctx.up is None or not ctx.up.put(payload):
-        ctx.chain_stats.stall(ctx.game.tick)
+    return _forward_chain(ctx, forward, keys, seq, frame)
 
 
 def offload_pixels(frame):
-    """Pixels for the D->E crossing: ``(bytes, fmt, size)``."""
-    if PIXELS_RAW and frame.get("surface") is not None:
-        import pygame
-        surface = frame["surface"]
-        fmt = P.pixel_format(raw=True)
-        ctx.chain_stats.set_pixel_format(fmt)
-        return pygame.image.tobytes(surface, "RGBA"), fmt, surface.get_size()
-    fmt = P.pixel_format(quality=C.Y_QUALITY)
-    ctx.chain_stats.set_pixel_format(fmt)
-    return (ctx.game.render(_y_size(), C.Y_QUALITY, smooth=False), fmt, _y_size())
-
-
-def pixels_image(pixels):
-    """Decode a D->E pixel payload into a PIL image for the H.264 encoder."""
-    from PIL import Image
-    fmt, size, data = pixels
-    if fmt == "raw":
-        return Image.frombytes("RGBA", (int(size[0]), int(size[1])),
-                              data).convert("RGB")
-    return Image.open(io.BytesIO(data)).convert("RGB")
+    return _offload_pixels(ctx, frame)
 
 
 def stream_frame(seq, frame, pixels=None):
-    """E on Y: encode the tick (H.264 when every Z can decode) and broadcast.
-
-    ``frame["surface"]`` is set when D also ran here; otherwise ``pixels`` is
-    the (fmt, size, bytes) payload received from the tier that rendered.
-
-    The WS2.3.1 stream stride applies here too: a chain's E stage runs every
-    tick, so without this check ``FYP_VIDEO_FPS`` (or a plan's ``y_video``) would
-    be recorded as if applied while the wire still carried 60 fps.
-    """
-    every = max(1, int(ctx.y_video.get("stream_every") or 1))
-    if not stream_allowed():
-        return                           # handshake outstanding / between tests
-    if every > 1 and ctx.game.tick % every:
-        return                           # stride: this tick is not displayed
-    tick = ctx.game.tick
-    surface = frame.get("surface")
-    if ctx.y_encoder is not None and all_h264() and (surface is not None or pixels):
-        try:
-            if ctx.y_force_key:
-                ctx.y_encoder.force_keyframe()
-                ctx.y_force_key = False
-            t_enc = time.perf_counter()
-            if surface is not None:
-                packets = ctx.y_encoder.encode_surface(surface)
-            else:
-                packets = ctx.y_encoder.encode(pixels_image(pixels))
-            ms = (time.perf_counter() - t_enc) * 1000
-            ctx.task_stats.add("encode", ms, "Y")
-            ctx.chain_stats.encoded(ms)
-            for payload, key in packets:
-                # Lowercase 'y' marks H.264; byte 1 is the keyframe flag.
-                broadcast(b"y" + bytes([1 if key else 0])
-                          + struct.pack("!II", tick, seq) + payload,
-                          keyframe=key)
-            return
-        except Exception as exc:          # keep the tier alive
-            print(f"H.264 encode failed ({exc!r}); falling back to JPEG")
-            ctx.y_encoder = None
-    if pixels is not None and len(pixels) == 3 and pixels[0] != "raw":
-        jpeg = pixels[2]                  # already JPEG: only re-framed here
-    else:
-        jpeg = ctx.game.render(_y_size(), C.Y_QUALITY, smooth=False)
-    ctx.chain_stats.encoded()
-    broadcast(b"Y" + struct.pack("!II", tick, seq) + jpeg, keyframe=True)
+    return _stream_frame(ctx, seq, frame, pixels=pixels)
 
 
 def video_override():
@@ -577,62 +389,11 @@ def video_override():
 
 
 async def apply_y_video(block):
-    """Rebuild Y's encoder for a runtime/plan video setting (WS2.3 extension).
-
-    ``block`` has the plan's shape (size/fps/bitrate/gop/intra_refresh); a
-    missing key keeps the value in force.  Returns the applied dict, which is
-    also stored in ``y_video`` so every render/gating site sees it, or
-    ``{"error": ...}`` when the rebuild cannot happen.
-    """
-    try:
-        size = tuple(int(v) for v in (block.get("size") or ctx.y_video["size"]))
-        fps = int(block.get("fps") or ctx.y_video["fps"])
-        gop = int(block.get("gop") or ctx.y_video["gop"])
-        bitrate = int(block.get("bitrate") or ctx.y_video["bitrate"])
-        stream_every = _stream_every(fps)
-    except (TypeError, ValueError, PlanError) as exc:
-        return {"error": f"bad video settings: {exc}"}
-    if H264Encoder is None:
-        return {"error": "PyAV is unavailable; Y is streaming JPEG"}
-
-    def build():
-        return H264Encoder(size, fps, bitrate, gop, encoder=C.Y_ENCODER)
-
-    try:
-        new = await asyncio.to_thread(build)
-    except Exception as exc:                  # keep the old encoder alive
-        print(f"[{time.strftime('%X')}] Y video: rebuild failed ({exc!r})")
-        return {"error": f"Y encoder rebuild failed: {exc}"}
-    old, ctx.y_encoder = ctx.y_encoder, new
-    if old is not None:
-        try:
-            old.close()
-        except Exception:
-            pass
-    ctx.y_video.update(size=(size[0], size[1]), fps=fps, stream_every=stream_every,
-                       bitrate=bitrate, gop=gop)
-    ctx.state["y_video"] = dict(ctx.y_video)
-    ctx.y_force_key = True                        # the size change needs an IDR
-    for slot in ctx.zs.values():
-        slot["queue"].clear()
-    # Z must know the new stride or its gap detector reads frames as losses.
-    send_to_z(P.stride_message("y", 0 if ctx.chain is not None else stream_every))
-    print(f"[{time.strftime('%X')}] Y video: {new.name} "
-          f"{size[0]}x{size[1]} @ {fps} fps (every {stream_every} tick(s)), "
-          f"{bitrate} bps, GOP {gop}")
-    return dict(ctx.y_video)
+    return await _apply_y_video(ctx, block)
 
 
 def on_chain_game_over():
-    """The custom chain finished the match: broadcast once and stop."""
-    ctx.edge_over_sent = True
-    ctx.state["playing"] = False
-    broadcast(json.dumps({"t": "game_over", "score": ctx.game.score,
-                          "deaths": ctx.game.deaths}), keyframe=True)
-    print(f"game over (chain): score={ctx.game.score}")
-    submit_score()
-    if ctx.test_runner is not None:
-        ctx.test_runner.on_game_over()
+    return _on_chain_game_over(ctx)
 
 
 def game_summary():

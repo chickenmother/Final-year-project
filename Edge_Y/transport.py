@@ -8,7 +8,7 @@ import os
 import time
 from websockets.exceptions import ConnectionClosed
 
-from Edge_Y.state import CLIENT_RENDER_PATTERN, GatewayContext
+from Edge_Y.state import GatewayContext
 from common.placement import CLIENT_TIER
 
 
