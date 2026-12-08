@@ -1972,5 +1972,12 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Plan written in docs/plans/rerun-and-archive-tiers.md. Uncommitted locally on dev; do NOT pull
     on lab X; ask before commit/push.
 
+[2026-12-08 16:35 +09:00 | from Chicken_Mother — refresh docs/tests_result.md prose for 81/81 & push dev]
+  - Updated prose in docs/tests_result.md (intro, `†` legend, `Offload D/E` footnotes, §4.4 1080p30
+    control & All Edge decoder knife-edge, §4.9 `x_send_wait` mechanism, §6 81/81 coverage &
+    inter-run queue carry-over boundary, §7 dataset links) with zero edits to generated tables.
+  - Validation: `results_sheet.py --check` OK, `coverage.py` 81/81 OK, 446/446 tests OK, selftest OK.
+  - Committed locally on dev and pushed dev -> origin/dev (lab X not pulled).
+
 END OF SYNC
 
