@@ -21,9 +21,9 @@ from Cloud_X import (
     emit_frame,
     emit_pixels,
     encoder_name,
+    handle_stage_message,
     reset_run_resources,
     send_summary,
-    x_size,
 )
 hires_timer()
 quiet_handshake_errors()
@@ -120,54 +120,6 @@ async def handler(ws):
                                        "encoder": encoder_name(CTX),
                                        **CTX.resources.sample()}))
 
-    async def run_chain(stage, keys, seq, snapshot):
-        """WS3.5: run X's slice of the custom chain; forwards at a crossing."""
-        run, forward = CTX.chain.local_run(stage, "X")
-        if not run:
-            return None                  # not ours (Y forwarded wrongly)
-        if snapshot is not None:
-            CTX.game.restore(snapshot, effects=False)
-        stage_ctx = {"surface": None, "render_ms": None, "sim_ms": None,
-                     "hit_ms": None, "stream_here": "E" in run,
-                     "ended": forward is None}
-        for name in run:
-            t_stage = time.perf_counter()
-            if name == "A":
-                t0 = time.perf_counter()
-                CTX.game.step_a(keys)
-                stage_ctx["sim_ms"] = (time.perf_counter() - t0) * 1000
-            elif name == "B":
-                t0 = time.perf_counter()
-                CTX.game.step_b()
-                ms = (time.perf_counter() - t0) * 1000
-                stage_ctx["sim_ms"] = (stage_ctx["sim_ms"] or 0.0) + ms
-            elif name == "C":
-                t0 = time.perf_counter()
-                CTX.game.step_c()
-                stage_ctx["hit_ms"] = (time.perf_counter() - t0) * 1000
-            elif name == "D":
-                t0 = time.perf_counter()
-                stage_ctx["surface"] = CTX.game.render_surface(x_size(CTX), True)
-                stage_ctx["render_ms"] = (time.perf_counter() - t0) * 1000
-            CTX.chain_stats.stage(name, (time.perf_counter() - t_stage) * 1000)
-        if forward is None:
-            return stage_ctx             # E ran here: the caller streams it
-        if forward == "E":
-            # D here, E on Y: ship the rendered pixels (JPEG unless RAW).
-            fmt = P.pixel_format(raw=False, quality=C.X_QUALITY)
-            CTX.chain_stats.set_pixel_format(fmt)
-            data = CTX.game.render(x_size(CTX), C.X_QUALITY)
-            payload = P.pixels_message(CTX.game.tick, seq, fmt, x_size(CTX),
-                                       CTX.game.snapshot(), data)
-            CTX.chain_stats.crossing(P.PIXELS, len(payload))
-            await send(payload)
-            return stage_ctx
-        payload = P.stage_message(forward, CTX.game.tick, seq, keys,
-                                  CTX.game.snapshot())
-        CTX.chain_stats.crossing(P.STATE, len(payload))
-        await send(payload)
-        return stage_ctx
-
     stp = asyncio.create_task(stats_pump())
 
     try:
@@ -209,30 +161,7 @@ async def handler(ws):
                 continue
             if t == "stage" and CTX.chain is not None:
                 # WS3.5: Y started a tick whose stages live here.
-                if not session.playing:
-                    continue
-                try:
-                    stage, tick, seq, keys, snapshot = P.parse_stage(m)
-                except P.PipelineError as exc:
-                    print(f"bad stage message: {exc}")
-                    continue
-                if session.paused:
-                    continue
-                stage_ctx = await run_chain(stage, keys, seq, snapshot)
-                if stage_ctx is None:
-                    continue
-                if CTX.game.game_over:
-                    if not CTX.game_over_sent:
-                        CTX.game_over_sent, session.playing = True, False
-                        await send(json.dumps({"t": "game_over",
-                                               "score": CTX.game.score,
-                                               "deaths": CTX.game.deaths}))
-                elif stage_ctx.get("stream_here"):
-                    # E ran here (with D): one render, one encode, one frame.
-                    await emit_frame(CTX, session, seq, stage_ctx)
-                if stage_ctx.get("ended"):
-                    # E ran here, so Y has no other way to see this tick.
-                    await send(P.final_message(CTX.game.tick, seq, CTX.game.snapshot()))
+                await handle_stage_message(CTX, session, send, m)
                 continue
             # Y probes the X<->Y RTT every 200 ms (WS1.4): echo its stamp back
             # so it can measure the round trip on one clock.  This used to

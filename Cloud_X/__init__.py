@@ -1,5 +1,9 @@
 """Modular Cloud X server package."""
 
+from Cloud_X.chain import (
+    handle_stage_message,
+    run_chain,
+)
 from Cloud_X.state import (
     X_BUILD,
     ServerContext,
@@ -26,8 +30,10 @@ __all__ = [
     "emit_frame",
     "emit_pixels",
     "encoder_name",
+    "handle_stage_message",
     "log_frame",
     "reset_run_resources",
+    "run_chain",
     "send_summary",
     "x_size",
 ]
