@@ -140,7 +140,14 @@ FYP/
 ├── selftest.py                  # determinism / resync check (run on X and Y)
 ├── game_config.json             # editable gameplay tuning
 ├── x_server.py                  # Cloud X — game engine + high-quality renderer
-├── y_gateway.py                 # Middle Y — proxy, fallback renderer, RTT, dashboard + test runner
+├── y_gateway.py                 # Middle Y — entry point and Edge_Y compatibility facade
+├── Edge_Y/                      # modular Edge Y gateway package
+│   ├── state.py                 # GatewayContext container, constants, window/offload helpers
+│   ├── transport.py             # DelayLine links and X/Y/Z control/frame transport
+│   ├── stream.py                # mode failover/recovery, H.264/JPEG fallback, Y video rebuild
+│   ├── chain.py                 # WS3.5 custom stage-chain execution
+│   ├── runner.py                # TestRunner plan clock, timeline events, samples and reports
+│   └── handlers.py              # WebSocket handlers (X/Z/dashboard) and tick/ping loops
 ├── z_client.py                  # End Z — menu/test mode, input sampling, frame display
 ├── AGENTS.md                    # agent workflow, machine table, no-push/pull
 ├── sync.txt                     # live cross-tier handoff log (root)
