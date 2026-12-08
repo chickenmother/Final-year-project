@@ -2011,5 +2011,21 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed milestone commits to origin/refactor/edge-y; awaiting user approval to open/squash-merge
     PR into dev (Closes #8). Lab X not pulled.
 
+[2026-12-08 18:47 +09:00 | from Chicken_Mother — Client_Z modular refactor on refactor/client-z (Issue #10)]
+  - Merged Edge_Y PR #9 (`4af6ac1`) into dev and closed Issue #8 (`478/478` tests OK).
+  - Split monolithic z_client.py (781 lines) into modular Client_Z/ package under explicit
+    ClientContext, PainterState, and DecoderState containers: Client_Z/state.py, Client_Z/display.py,
+    Client_Z/decoder.py, and Client_Z/session.py, leaving thin entry point + compatibility facade in
+    z_client.py (98 lines) with `hires_timer()` inside `main()` and `if __name__ == "__main__":` guard.
+  - Added 19 new unit tests across tests/test_client_z_core.py (10), tests/test_client_z_decoder.py (4),
+    and tests/test_client_z_session.py (5); updated README.md Directory Structure; added plan in
+    docs/plans/refactor-client-z.md.
+  - Validation: 497/497 unit tests pass, selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df),
+    results_sheet.py --check OK, git diff --check OK, and isolated 8010-8012 E2E smoke test via
+    tools/test_cli.py (demo_plan) completed cleanly (e2e p50=20.75 ms, z_fps p50=56.2,
+    x_fps p50=54.0, report 20261208-184721).
+  - Pushed milestone commits to origin/refactor/client-z; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #10. Lab X not pulled.
+
 END OF SYNC
 

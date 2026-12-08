@@ -148,7 +148,12 @@ FYP/
 │   ├── chain.py                 # WS3.5 custom stage-chain execution
 │   ├── runner.py                # TestRunner plan clock, timeline events, samples and reports
 │   └── handlers.py              # WebSocket handlers (X/Z/dashboard) and tick/ping loops
-├── z_client.py                  # End Z — menu/test mode, input sampling, frame display
+├── z_client.py                  # End Z — entry point and Client_Z compatibility facade
+├── Client_Z/                    # modular End Node Z package
+│   ├── state.py                 # ClientContext, PainterState, KEYMAP, display-policy/latency helpers
+│   ├── display.py               # window policy sizing, HUD/FPS overlay paint, events, idle view
+│   ├── decoder.py               # H.264/JPEG frame decoding and client_render state presentation
+│   └── session.py               # WebSocket loops, input sampler, leaderboard fetch, mode runners
 ├── AGENTS.md                    # agent workflow, machine table, no-push/pull
 ├── sync.txt                     # live cross-tier handoff log (root)
 ├── common/
