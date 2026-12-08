@@ -332,6 +332,86 @@ class ValidityTests(unittest.TestCase):
         self.assertEqual(len(cmp.validity(row, min_z_fps=50.0)), 0)
         self.assertTrue(cmp.annotate([dict(row)], min_z_fps=50.0)[0]["valid"])
 
+    def test_a_30_hz_cell_is_judged_against_its_own_rate(self):
+        # 2026-12-07: the 1080p30 control presented 29.8 fps and was marked
+        # "4 < 57", which made the only sub-60 Hz cells the testbed has
+        # unquotable even though nothing was wrong with them.
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 29.8,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 30.0}
+        self.assertEqual(cmp.validity(row), [])
+        self.assertTrue(cmp.annotate([dict(row)])[0]["valid"])
+
+    def test_a_30_hz_cell_that_misses_its_rate_is_still_invalid(self):
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 12.0,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 30.0}
+        self.assertIn("z_fps 12 < 27", cmp.validity(row))
+
+    def test_a_60_hz_cell_keeps_the_57_floor(self):
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 56.0,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 60.0}
+        self.assertTrue(any("57" in item for item in cmp.validity(row)))
+
+    def test_target_fps_comes_from_the_applied_video(self):
+        report = _report("20260101-000002", "all_cloud", fps=30.0)
+        report["environment"]["video_applied"] = {"fps": 30, "size": [1920, 1080]}
+        self.assertEqual(cmp.summarise(report)["target_fps"], 30.0)
+
+    def test_a_local_x32_floor_passes_the_load_gate(self):
+        # A local floor renders on Z, so the load gate must accept Z's render
+        # cost; otherwise every local x32 row is silently dropped as "the load
+        # was not applied" even though it was.
+        report = _report("20260101-000004", "local", fps=30.0)
+        report["environment"].update(
+            placement="local", render_overdraw=32, client_overdraw=32,
+            task_stats={"render": {"Z": {"n": 60, "p50": 9.4}}})
+        self.assertTrue(cmp.load_applied(report))
+        report["environment"]["task_stats"] = {}
+        self.assertFalse(cmp.load_applied(report))
+
+    def test_a_local_x32_floor_that_renders_nothing_is_caught(self):
+        report = _report("20260101-000005", "local", fps=60.0)
+        report["environment"].update(
+            placement="local", render_overdraw=32,
+            task_stats={"render": {"Z": {"n": 60, "p50": 0.4}}})
+        self.assertFalse(cmp.load_applied(report))
+
+    def test_a_local_30hz_draw_cell_is_valid_although_it_ticks_at_60(self):
+        # --present-every 2: the simulation keeps its 60 Hz, the player sees 30.
+        # The chain rule would judge that against 0.9 x 58.6 = 53 and fail it.
+        row = {"samples": 10, "rtt_p50": 0.0, "placement": "local", "z_fps": 29.3,
+               "ticks_per_s": 58.6, "tick_backwards": 0, "stalls": 0,
+               "target_fps": 30.0}
+        self.assertEqual(cmp.validity(row), [])
+
+    def test_a_local_30hz_cell_that_misses_its_draw_rate_is_still_invalid(self):
+        row = {"samples": 10, "rtt_p50": 0.0, "placement": "local", "z_fps": 12.0,
+               "ticks_per_s": 58.6, "tick_backwards": 0, "stalls": 0,
+               "target_fps": 30.0}
+        self.assertIn("z_fps 12 < 27", cmp.validity(row))
+
+    def test_a_chain_is_still_judged_by_its_tick_rate(self):
+        # Offload C flow-controls to 1/RTT: 6.5 fps against a 3 tick/s chain is
+        # correct, and must not be re-judged against the 60 Hz it declares.
+        row = {"samples": 10, "rtt_p50": 5.0, "z_fps": 6.5, "ticks_per_s": 3.0,
+               "tick_backwards": 0, "stalls": 0, "target_fps": 60.0}
+        self.assertEqual(cmp.validity(row), [])
+
+    def test_render_z_is_available_for_a_local_run(self):
+        report = _report("20260101-000006", "local", fps=30.0)
+        report["environment"].update(placement="local",
+                                     task_stats={"render": {"Z": {"n": 10, "p50": 9.4}}})
+        self.assertEqual(cmp.summarise(report)["render_z"], 9.4)
+
+    def test_target_fps_can_come_from_the_edge_video(self):
+        # An All Edge cell streams from Y: X has no video_applied at all, so
+        # looking only at the cloud tier left the historical 1080p30 All Edge row
+        # flagged as a failed 60 Hz cell.
+        report = _report("20260101-000003", "all_edge", fps=30.0)
+        report["environment"]["video_applied_y"] = {"fps": 30, "size": [1920, 1080]}
+        row = cmp.summarise(report)
+        self.assertEqual(row["target_fps"], 30.0)
+        self.assertEqual(cmp.validity(row), [])
+
     def test_markdown_shows_rtt_zy_and_the_verdict(self):
         report = _report("20260101-000001", "all_cloud", ticks=60.0,
                          crossings=0)

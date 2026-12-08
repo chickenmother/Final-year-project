@@ -1,0 +1,337 @@
+{
+  "started": "2026-12-07T17:39:13",
+  "finished": "2026-12-07T18:09:27",
+  "commit": "79f348c",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "",
+  "video_freeze": {},
+  "link": {},
+  "repeat": 5,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws4_2_none_all_cloud",
+      "path": "tools\\plans\\ws4_2_none_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261207-173916",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_offload_ab",
+      "path": "tools\\plans\\ws4_2_none_offload_ab.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261207-174025",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_all_edge",
+      "path": "tools\\plans\\ws4_2_none_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261207-174134",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_client_render",
+      "path": "tools\\plans\\ws4_2_none_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261207-174242",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_all_cloud",
+      "path": "tools\\plans\\ws4_2_none_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261207-174351",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_offload_ab",
+      "path": "tools\\plans\\ws4_2_none_offload_ab.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261207-174459",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_all_edge",
+      "path": "tools\\plans\\ws4_2_none_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261207-174608",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_client_render",
+      "path": "tools\\plans\\ws4_2_none_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261207-174716",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_all_cloud",
+      "path": "tools\\plans\\ws4_2_none_all_cloud.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261207-174825",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_offload_ab",
+      "path": "tools\\plans\\ws4_2_none_offload_ab.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261207-174934",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_all_edge",
+      "path": "tools\\plans\\ws4_2_none_all_edge.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261207-175042",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_client_render",
+      "path": "tools\\plans\\ws4_2_none_client_render.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261207-175151",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_all_cloud",
+      "path": "tools\\plans\\ws4_2_none_all_cloud.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": "20261207-175300",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws4_2_none_offload_ab",
+      "path": "tools\\plans\\ws4_2_none_offload_ab.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "runner error: TimeoutExpired(['C:\\\\Users\\\\as041\\\\Work\\\\FYP\\\\Final-year-project\\\\venv\\\\Scripts\\\\python.exe', 'C:\\\\Users\\\\as041\\\\Work\\\\FYP\\\\Final-year-project\\\\tools\\\\test_cli.py', '--y', 'ws://127.0.0.1:8002', '--plan', 'tools\\\\plans\\\\ws4_2_none_offload_ab.json'], 900)"
+    },
+    {
+      "plan": "ws4_2_none_all_edge",
+      "path": "tools\\plans\\ws4_2_none_all_edge.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "== test paused == |   t=0.0/60.0s mode=X rtt=31 delay=0 e2e=51 x=0.0 y=0.0 z=13.1 next=- | Y error: a test is already running"
+    },
+    {
+      "plan": "ws4_2_none_client_render",
+      "path": "tools\\plans\\ws4_2_none_client_render.json",
+      "repeat": 4,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "== test paused == |   t=0.0/60.0s mode=X rtt=31 delay=0 e2e=51 x=0.0 y=0.0 z=13.1 next=- | Y error: a test is already running"
+    },
+    {
+      "plan": "ws4_2_none_all_cloud",
+      "path": "tools\\plans\\ws4_2_none_all_cloud.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "== test paused == |   t=0.0/60.0s mode=X rtt=31 delay=0 e2e=51 x=0.0 y=0.0 z=13.1 next=- | Y error: a test is already running"
+    },
+    {
+      "plan": "ws4_2_none_offload_ab",
+      "path": "tools\\plans\\ws4_2_none_offload_ab.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "== test paused == |   t=0.0/60.0s mode=X rtt=31 delay=0 e2e=51 x=0.0 y=0.0 z=13.1 next=- | Y error: a test is already running"
+    },
+    {
+      "plan": "ws4_2_none_all_edge",
+      "path": "tools\\plans\\ws4_2_none_all_edge.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "== test paused == |   t=0.0/60.0s mode=X rtt=31 delay=0 e2e=51 x=0.0 y=0.0 z=13.1 next=- | Y error: a test is already running"
+    },
+    {
+      "plan": "ws4_2_none_client_render",
+      "path": "tools\\plans\\ws4_2_none_client_render.json",
+      "repeat": 5,
+      "attempts": 1,
+      "report": null,
+      "ok": false,
+      "note": "== test paused == |   t=0.0/60.0s mode=X rtt=31 delay=0 e2e=51 x=0.0 y=0.0 z=13.1 next=- | Y error: a test is already running"
+    }
+  ],
+  "reports": [
+    "20261207-173916",
+    "20261207-174025",
+    "20261207-174134",
+    "20261207-174242",
+    "20261207-174351",
+    "20261207-174459",
+    "20261207-174608",
+    "20261207-174716",
+    "20261207-174825",
+    "20261207-174934",
+    "20261207-175042",
+    "20261207-175151",
+    "20261207-175300"
+  ],
+  "ok": false,
+  "comparison": "logs\\reports\\condition_cross.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws4_2_none_all_cloud.json",
+    "tools\\plans\\ws4_2_none_offload_ab.json",
+    "tools\\plans\\ws4_2_none_all_edge.json",
+    "tools\\plans\\ws4_2_none_client_render.json"
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "note": "The intended matrix, as data. tools/coverage.py expands this and compares it with the cells that were actually measured; a required cell that is neither measured nor waived fails the check. Labels are the ones the results table prints, so the design and the table speak the same language.",
+  "placements": [
+    "All Cloud",
+    "Offload A/B",
+    "Offload D/E",
+    "All Edge",
+    "client render"
+  ],
+  "video": [
+    "1280x720 @ 60 Hz",
+    "1920x1080 @ 60 Hz",
+    "1920x1080 @ 30 Hz"
+  ],
+  "loads": [
+    "medium",
+    "heavy",
+    "stress (raster \u00d732)"
+  ],
+  "conditions": [
+    "100 ms injected",
+    "300 ms spike (5 s @ t=25 s)",
+    "none (real link)"
+  ],
+  "include": [
+    {
+      "why": "the 54-cell grid: every placement x both 60 Hz resolutions x three loads, under the injected baseline and under a spike. The 30 Hz cell is deliberately not in here - it is a rate question, not a second resolution grid",
+      "conditions": [
+        "100 ms injected",
+        "300 ms spike (5 s @ t=25 s)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz",
+        "1920x1080 @ 60 Hz"
+      ]
+    },
+    {
+      "why": "1080p at 30 Hz: the rate this system shipped as its default before 2026-11-16T19:32 (commit 0cc7c48), and the only way to separate 'the codec cannot afford 1080p' from 'the path cannot afford 60 Hz'. One base cell per placement - the rate question needs a control, not a second grid",
+      "video": [
+        "1920x1080 @ 30 Hz"
+      ],
+      "loads": [
+        "medium"
+      ],
+      "conditions": [
+        "100 ms injected"
+      ]
+    },
+    {
+      "why": "the real-link condition is mirrored cell-for-cell against the 100 ms block for the four server placements, because an injection is only a measurement where the same cell exists without it: delta(injection) = e2e(100 ms) - e2e(real link), and that delta is the finding at 1080p60 where the queue swamps it",
+      "placements": [
+        "All Cloud",
+        "Offload A/B",
+        "Offload D/E",
+        "All Edge"
+      ],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz",
+        "1920x1080 @ 60 Hz"
+      ],
+      "loads": [
+        "medium",
+        "heavy",
+        "stress (raster ×32)"
+      ]
+    },
+    {
+      "why": "and the 1080p30 base cell gets a no-injection twin for the same reason, so the rate control is comparable against the edge/cloud rows without an injection",
+      "placements": [
+        "All Cloud",
+        "Offload A/B",
+        "Offload D/E",
+        "All Edge"
+      ],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1920x1080 @ 30 Hz"
+      ],
+      "loads": [
+        "medium"
+      ]
+    },
+    {
+      "why": "client render never crosses the injected leg, so the real link is its only condition: this is the base cell the client-draw pattern is actually required at",
+      "placements": [
+        "client render"
+      ],
+      "conditions": [
+        "none (real link)"
+      ],
+      "video": [
+        "1280x720 @ 60 Hz"
+      ],
+      "loads": [
+        "medium"
+      ]
+    }
+  ],
+  "waivers": [
+    {
+      "placements": [
+        "client render"
+      ],
+      "conditions": [
+        "300 ms spike (5 s @ t=25 s)"
+      ],
+      "reason": "client render never crosses the injected leg, so a spike on it cannot be paid - the grid definition already excludes these six cells"
+    },
+    {
+      "placements": [
+        "client render"
+      ],
+      "conditions": [
+        "100 ms injected"
+      ],
+      "reason": "client render never crosses the injected leg, so this condition is not a variable for it: its 100 ms and real-link cells measure the same thing (11.0 ms against 9.2 ms at 720p60 medium, the difference being the input leg). Its cells are required at the real-link condition instead."
+    },
+    {
+      "placements": [
+        "client render"
+      ],
+      "video": [
+        "1920x1080 @ 30 Hz"
+      ],
+      "reason": "client render streams no video, so the stream rate is not a variable for it: it renders on Z and only receives state. Its 1080p30 cell would measure the same thing as its 720p60 one."
+    }
+  ]
+}

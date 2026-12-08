@@ -24,3 +24,22 @@ def pattern_keys(name, elapsed):
             keys += " "
         return keys
     return ""
+
+
+def prune_sent(sent, now, horizon_s):
+    """Drop input timestamps older than ``horizon_s``; return how many were dropped.
+
+    The client pairs a frame with the input that caused it by sequence number, so it
+    has to keep that history - but it used to keep a fixed *count* of entries
+    (``Z_INPUT_HZ * 10``). Counting is only equivalent while inputs keep flowing at
+    ``Z_INPUT_HZ``: a stalled stream stops the sequence while the clock keeps running,
+    so the old rule measured latency against inputs minutes old, which is exactly the
+    state a collapse leaves the client in. Pruning by time makes the window mean what
+    it says, and the count returned lets the run report the frames it could not time.
+    """
+    horizon = now - float(horizon_s)
+    stale = [seq for seq, seen_at in sent.items() if seen_at < horizon]
+    for seq in stale:
+        del sent[seq]
+    return len(stale)
+

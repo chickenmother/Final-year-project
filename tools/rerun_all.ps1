@@ -11,7 +11,11 @@
 # sessions is what produced the "is this stale?" audit in the first place.
 param(
     [string[]]$Only = @(),
-    [switch]$SkipCampaign
+    [switch]$SkipCampaign,
+    # Cloud X's address, used for the outside-view link probe that lands in
+    # each session manifest (the field was always empty because the flag was
+    # never passed). Empty string disables it.
+    [string]$XHost = '100.110.89.20'
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,13 +23,22 @@ Set-Location (Split-Path -Parent $PSScriptRoot) | Out-Null
 $py = ".\venv\Scripts\python.exe"
 $log = "logs\rerun_all.log"
 $fail = @()
+$expect = @()   # what this script meant to run, for the closing check
 
 # -File passes "-Only a,b" as one string, so split it here rather than silently
 # matching nothing.
 $Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 
 function Free-Panels {
-    # Panels add machine load on Y's host and inflate its CPU (WS5 audit).
+    # Panels add machine load on Y's host and inflate its CPU (WS5 audit). They are
+    # closed by default; a session that WANTS one to watch (the owner asked to see
+    # the panel while it runs) drops logs\keep_panel.flag first, and the cost is then
+    # recorded in machine.y like any other process.
+    if (Test-Path "logs\keep_panel.flag") {
+        "panel kept by request (logs\keep_panel.flag); its cost lands in machine.y" |
+            Tee-Object -FilePath $log -Append
+        return
+    }
     Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
         Where-Object { $_.CommandLine -like "*test_panel*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -34,11 +47,13 @@ function Free-Panels {
 function Run-Dataset([string]$name, [string[]]$plans, [int]$repeat, [string[]]$extra = @()) {
     if ($Only.Count -and ($Only -notcontains $name)) { return }
     if ($SkipCampaign -and $name -eq "campaign_v3") { return }
+    $script:expect += [pscustomobject]@{ Name = $name; Plans = $plans.Count; Repeat = $repeat }
     $args = @("tools\run_matrix.py")
     foreach ($p in $plans) { $args += @("--plan", "tools\plans\$p.json") }
     $args += @("--repeat", "$repeat", "--aggregate")
     $args += @("--out", "logs\reports\$name.md", "--csv", "logs\reports\$name.csv",
                "--png", "logs\reports\$name.png")
+    if ($XHost) { $args += @("--x-host", $XHost) }   # manifest link probe
     $args += $extra
     "=== $name  ($($plans.Count) plans x $repeat)  $(Get-Date -Format HH:mm:ss)" |
         Tee-Object -FilePath $log -Append
@@ -64,18 +79,17 @@ Run-Dataset "campaign_v3" @(
 # The rest of the test grid, in priority order (tools/plans/grid_order.txt, written
 # by tools/make_grid_plans.py). Tier 1 fills the 720p60 gaps and the comparable
 # Offload-C row; the tail is every cell under a spike while the renderer is loaded.
-$gridOrder = @()
-if (Test-Path "tools\plans\grid_order.txt") {
-    $gridOrder = Get-Content "tools\plans\grid_order.txt" | Where-Object { $_ }
-}
-if ($gridOrder.Count) {
-    $tier1 = $gridOrder[0..([Math]::Min(10, $gridOrder.Count - 1))]
-    Run-Dataset "grid_tier1" $tier1 3
-    if ($gridOrder.Count -gt 11) {
-        Run-Dataset "grid_rest" $gridOrder[11..($gridOrder.Count - 1)] 3
+$tiersPath = "tools\plans\tiers.json"
+if (Test-Path $tiersPath) {
+    $tiers = (Get-Content $tiersPath -Raw | ConvertFrom-Json).tiers
+    foreach ($tier in $tiers.PSObject.Properties) {
+        Run-Dataset $tier.Name @($tier.Value) 3
     }
 } else {
-    "no tools\plans\grid_order.txt: run tools\make_grid_plans.py first" |
+    # The tiers used to be an index slice here ($gridOrder[0..10]) and it silently
+    # stranded the twelfth plan in a step that never ran. They are data now, and
+    # tools/make_tiers.py proves the split covers every plan exactly once.
+    "no tools\plans\tiers.json: run tools/make_tiers.py first" |
         Tee-Object -FilePath $log -Append
 }
 
@@ -85,6 +99,13 @@ Run-Dataset "campaign_v3_b_spikes" @(
     "ws5_spike_client_render", "ws5_spike_legacy") 3
 Run-Dataset "campaign_v3_b_offload_c" @("ws5_offload_c") 3
 Run-Dataset "campaign_v3_b_1080p30" @("ws5_1080p30_all_edge") 3 @("--min-z-fps", "29")
+
+# The real-link condition, so every placement has a matched {none, 100 ms, spike}
+# triple at the 720p60 medium base cell. Without these four plans the "no injection"
+# block was only where a plan happened to omit the delay event.
+Run-Dataset "condition_cross" @(
+    "ws4_2_none_all_cloud", "ws4_2_none_offload_ab",
+    "ws4_2_none_all_edge", "ws4_2_none_client_render") 5
 
 Run-Dataset "render_load" @(
     "ws5_ovd2_client_render", "ws5_ovd2_all_edge",
@@ -103,6 +124,34 @@ Run-Dataset "client_load" @(
 Run-Dataset "stress_matrix" @(
     "ws5_ovd32_all_cloud", "ws5_ovd32_offload_ab", "ws5_ovd32_offload_c",
     "ws5_ovd32_all_edge", "ws5_ovd32_client_render") 2
+
+# WS6: every dataset this script intended to run must have produced a manifest, and
+# every cell must have run `repeat` times. A step that never fires, or runs refused
+# because a dashboard paused the session, was otherwise invisible - it happened on
+# 2026-12-06 (grid_rest never ran) and again on 2026-12-07 (7 of 20 refused).
+foreach ($e in $expect) {
+    $man = "logs\reports\$($e.Name).manifest.json"
+    if (-not (Test-Path $man)) {
+        $script:fail += "$($e.Name): no manifest (the dataset never ran)"
+        continue
+    }
+    $m = Get-Content $man -Raw | ConvertFrom-Json
+    $got = @($m.cells | Where-Object { $_.report }).Count
+    $want = $e.Plans * $e.Repeat
+    if ($got -lt $want) {
+        $script:fail += "$($e.Name): $got of $want reports"
+    }
+}
+
+# WS6: a session is not finished until the design is covered (or the gaps are
+# waived with a reason). This is the check that would have caught a table that looked
+# complete while 1080p60 heavy and stress had never run.
+$was = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $py tools\coverage.py --quiet 2>&1 | Tee-Object -FilePath $log -Append
+$cov = $LASTEXITCODE
+$ErrorActionPreference = $was
+if ($cov -ne 0) { $script:fail += "coverage (exit $cov)" }
 
 if ($fail.Count) {
     "FAILED: $($fail -join ', ')" | Tee-Object -FilePath $log -Append

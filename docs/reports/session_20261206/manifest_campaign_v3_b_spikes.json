@@ -1,0 +1,289 @@
+{
+  "started": "2026-12-06T18:17:02",
+  "finished": "2026-12-06T18:30:45",
+  "commit": "d0e37d3",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "ws://100.110.89.20:8001",
+  "video_freeze": {},
+  "link": {
+    "host": "100.110.89.20",
+    "port": 8001,
+    "ok": true,
+    "min_ms": 32.46,
+    "median_ms": 42.49,
+    "samples": 3
+  },
+  "repeat": 3,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_spike_all_cloud",
+      "path": "tools\\plans\\ws5_spike_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-181705",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_all_edge",
+      "path": "tools\\plans\\ws5_spike_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-181814",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_client_render",
+      "path": "tools\\plans\\ws5_spike_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-181923",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_legacy",
+      "path": "tools\\plans\\ws5_spike_legacy.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-182031",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_all_cloud",
+      "path": "tools\\plans\\ws5_spike_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-182140",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_all_edge",
+      "path": "tools\\plans\\ws5_spike_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-182248",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_client_render",
+      "path": "tools\\plans\\ws5_spike_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-182357",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_legacy",
+      "path": "tools\\plans\\ws5_spike_legacy.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-182505",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_all_cloud",
+      "path": "tools\\plans\\ws5_spike_all_cloud.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261206-182614",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_all_edge",
+      "path": "tools\\plans\\ws5_spike_all_edge.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261206-182722",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_client_render",
+      "path": "tools\\plans\\ws5_spike_client_render.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261206-182831",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_spike_legacy",
+      "path": "tools\\plans\\ws5_spike_legacy.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261206-182939",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261206-181705",
+    "20261206-181814",
+    "20261206-181923",
+    "20261206-182031",
+    "20261206-182140",
+    "20261206-182248",
+    "20261206-182357",
+    "20261206-182505",
+    "20261206-182614",
+    "20261206-182722",
+    "20261206-182831",
+    "20261206-182939"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\campaign_v3_b_spikes.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_spike_all_cloud.json",
+    "tools\\plans\\ws5_spike_all_edge.json",
+    "tools\\plans\\ws5_spike_client_render.json",
+    "tools\\plans\\ws5_spike_legacy.json"
+  ]
+}

@@ -1,4 +1,4 @@
-﻿"""Generate the tables of docs/tests_result.md and docs/test_history.md.
+"""Generate the tables of docs/tests_result.md and docs/test_history.md.
 
 The prose in both documents is hand-written; every table between a pair of
 ``<!-- generated: ... -->`` markers is produced here, so a number cannot drift
@@ -30,18 +30,101 @@ import common.report as report_mod    # noqa: E402
 DOC = ROOT / "docs" / "tests_result.md"
 HISTORY = ROOT / "docs" / "test_history.md"
 
-LATEST = "recheck_20261205"
-KEPT = ("hardware_codec", "legacy_fallback", "local_floor")
+# A median this close to the client's 10 s input window can be a floor;
+# below it the censored frames cannot have shaped the median.
+CENSOR_SHADOW_MS = 5000.0
+
+LATEST = "session_20261206"
+
+# Local floors are read by the baseline block, not by the grid: a local run has
+# no placement and no injected condition, so it cannot be a combination row.
+LOCAL_DATASETS = ("local_floor", "local_floor_on_z")
+# A second session whose rows belong in the same table (the real-link condition, measured
+# after the main session). Marked in the table so a reader can see which build produced
+# them; the protocol is identical.
+EXTRA = ("condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity",
+         "probe_1080p_capacity")
+KEPT = ("recheck_20261205", "hardware_codec", "legacy_fallback", "local_floor",
+        "local_floor_on_z",
+        "hardware_1080p", "censoring_check", "x_nvenc", "native_render",
+        "condition_cross_20261207", "resolution_switch", "tier2_1080p60_capacity",
+        "probe_1080p_capacity")
+# Why a dataset is kept, when "cannot be re-measured" would be wrong.
+STATUS = {"hardware_1080p": "kept (encoder A/B, one build)",
+          "condition_cross_20261207": "kept (real-link condition, 13 runs)",
+          "resolution_switch": "kept (window-fix verification, 4 runs)",
+          "tier2_1080p60_capacity": "kept (tier 2, 1080p60 at capacity, 30 runs)",
+          "probe_1080p_capacity": "kept (1080p30 control + send-wait probes, 4 runs)",
+          "local_floor_on_z": "kept (the local floor on End Z, 27 runs)",
+          "censoring_check": "kept (fix confirmation, 3 runs)",
+          "x_nvenc": "kept (cloud-GPU arm, 3 runs)",
+          "native_render": "kept (render-size A/B, 3 runs)",
+          "recheck_20261205": "superseded (previous session)"}
 
 PLACEMENTS = {
     "all_cloud": "All Cloud",
     "offload_ab": "Offload A/B",
-    "custom": "Offload C",
+    "custom": "Offload D/E",
     "all_edge": "All Edge",
     "client_render": "client render",
     "legacy": "legacy auto",
 }
-ORDER = ["All Cloud", "Offload A/B", "Offload C", "All Edge", "client render", "legacy auto"]
+ORDER = ["All Cloud", "Offload A/B", "Offload D/E", "All Edge", "client render", "legacy auto"]
+# The axes in the order the document reads them: condition first (nothing
+# injected, the baseline injection, then the transient), then resolution/rate,
+# then load. Placement keeps ORDER above.
+CONDITION_ORDER = ["none (real link)", "100 ms injected",
+                   "300 ms spike (5 s @ t=25 s)"]
+VIDEO_ORDER = ["1280x720 @ 60 Hz", "1920x1080 @ 30 Hz", "1920x1080 @ 60 Hz"]
+WORKLOAD_ORDER = ["medium", "heavy", "stress (raster ×32)"]
+SPIKE_TITLE = "300 ms spike on the X↔Y leg (5 s at t=25 s)"
+
+
+def is_local(report):
+    """A local floor: one machine, no network, no tier to attribute."""
+    return ((report.get("environment") or {}).get("placement") or "") == "local"
+
+
+def local_host(report):
+    """Which machine a floor was measured on: two hosts must never pool.
+
+    A floor is a property of the box, not of the study: 0.9 ms on the edge PC and
+    1.4 ms on the weak laptop are two rows, and averaging them would describe a
+    machine that does not exist.
+    """
+    env = report.get("environment") or {}
+    reason = str(env.get("reason") or "")
+    if " on " in reason:
+        return reason.split(" on ", 1)[1].strip()
+    name = str((report.get("plan") or {}).get("name") or "")
+    if " on " in name:                       # "local floor on <host> (...)"
+        return name.split(" on ", 1)[1].split(" (", 1)[0].strip()
+    return "—"                          # a report from before the host was named
+
+
+def _rank(value, order):
+    return order.index(value) if value in order else len(order)
+
+
+def row_sort_key(cell):
+    """Placement, then resolution/rate, then load - the document's reading order."""
+    placement, video, workload, _condition = cell
+    return (_rank(placement, ORDER), _rank(video, VIDEO_ORDER),
+            _rank(workload, WORKLOAD_ORDER))
+
+
+def designed_cells():
+    """The cells the design requires, so an unrun cell still gets a row.
+
+    Imported lazily: coverage imports this module for the cell definition, so a
+    module-level import would be circular.
+    """
+    try:
+        from tools import coverage
+        cells, _waived = coverage.expand(coverage.load_design())
+        return cells
+    except Exception:                      # a broken design must not kill the doc
+        return set()
 
 
 def dash(value, digits=1):
@@ -107,14 +190,19 @@ def workload_of(report):
 
 def run_row(report):
     summary = report.get("summary") or {}
-    problems = cmp.validity(cmp.summarise(report))
+    # One source of truth: the flattened, repaired view that `validity` judges.
+    # Reading the stored summary here is what let a cell print e2e 0.0 ms (never
+    # measured) while the gate called the same row "e2e not measured".
+    flat = cmp.summarise(report)
+    problems = cmp.validity(flat)
     return {
-        "e2e": (summary.get("e2e_raw") or {}).get("p50"),
-        "p90": (summary.get("e2e_raw") or {}).get("p90"),
-        "max": (summary.get("e2e_raw") or {}).get("max"),
-        "z_fps": (summary.get("z_fps") or {}).get("p50"),
-        "ticks": (summary.get("ticks_per_s") or {}).get("p50")
-                 or (report.get("environment") or {}).get("ticks_per_s"),
+        "e2e": flat.get("e2e_p50"),
+        "p90": flat.get("e2e_p90"),
+        "max": flat.get("e2e_max"),
+        "z_fps": flat.get("z_fps"),
+        "ticks": flat.get("ticks_per_s"),
+        "censored": flat.get("e2e_censored"),
+        "render": flat.get("render_z"),      # a local floor renders on Z
         "cpu_x": (summary.get("cpu_x") or {}).get("p50"),
         "cpu_y": (summary.get("cpu_y") or {}).get("p50"),
         "cpu_z": (summary.get("cpu_z") or {}).get("p50"),
@@ -137,7 +225,7 @@ def collect(dataset):
         if not cmp.load_applied(report):
             continue                       # the declared render load was not applied
         runs.append({"id": report.get("id") or path.stem, "report": report,
-                     "row": run_row(report)})
+                     "row": run_row(report), "dataset": dataset})
     return runs
 
 
@@ -150,6 +238,8 @@ def combinations(runs):
     cells = {}
     for entry in runs:
         report = entry["report"]
+        if is_local(report):        # the floor has its own table, not a placement row
+            continue
         load = load_of(report)
         if load not in (1, 32):
             continue
@@ -159,52 +249,175 @@ def combinations(runs):
     return cells
 
 
+def wire_mbps(report, row):
+    """kbit/s on the link the pattern actually pays for - derived, not configured.
+
+    Which leg that is depends on the placement, so the figure is only comparable
+    between rows that cross the same link:
+
+    * All Cloud / Offload A/B - the **WAN**, ``frame_kb.x``, the stream X produces;
+    * All Edge - the **LAN to the viewer**, ``frame_kb.y``;
+    * client render - **state down** to Z, ~9 KB per tick;
+    * Offload C - **state up** to Y, a few tens of bytes per tick (the render moved,
+      so nothing large crosses).
+  
+    Bytes are what arrived, not what the plan asked for: the video preset is a
+    cap, and the encoder may sit well under it.
+    """
+    env = report.get("environment") or {}
+    placement = placement_of(report)
+    fps = row.get("z_fps") or 0.0
+    frames = env.get("frame_kb") or {}
+    if placement in ("All Cloud", "Offload A/B") and frames.get("x"):
+        return frames["x"] * 8.192 * fps
+    if placement == "All Edge" and frames.get("y"):
+        return frames["y"] * 8.192 * fps
+    channels = env.get("channels") or {}
+    messages = channels.get("state_msgs") or 0
+    if messages:
+        per_message = channels.get("state_bytes", 0) / messages
+        rate = row.get("ticks") or fps      # a chain's state rate is its tick rate
+        if not rate or rate <= 0:
+            return None                     # a rollback must not print a negative rate
+        return per_message * 8 * rate / 1e3
+    if frames.get("y"):
+        if not fps or fps <= 0:
+            return None
+        return frames["y"] * 8192 * fps / 1e6
+    return None
+
+
+def e2e_cell(rows):
+    """The cell's e2e, prefixed with a floor sign when the median may be a floor.
+
+    A censored frame is one whose input had aged out of the client's history, so it has
+    no latency sample at all. That matters when the cell's latency is *near* the window
+    - the tail is cut and the median is the edge of the ruler. It does not matter on a
+    48 ms cell where a handful of frames were untimed at the start of the run, and
+    marking those would cry wolf.
+    """
+    values = [r["e2e"] for r in rows if r["e2e"] is not None]
+    value = dash(median(values)) if values else "—"
+    censored = sum((r.get("censored") or 0) for r in rows)
+    if value != "—" and censored and values:
+        if median(values) >= CENSOR_SHADOW_MS:
+            return "≥" + value
+    return value
+
+
+def session_mark(entries):
+    """" †" when the cell was measured by an extra session rather than the main one."""
+    return " †" if any(e.get("dataset") in EXTRA for e in entries) else ""
+
+
+def _grid_header():
+    return ["| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
+            "| \u0394 vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) "
+            "| CPU X/Y/Z (cores) | status |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+
+
 def combination_lines(runs):
-    """Table 1: the combination grid, grouped by latency condition."""
-    cells = combinations(runs)
+    """Table 1: the combination grid, grouped by latency condition.
+
+    Rows are the **designed** cells plus anything measured that the design does
+    not require, so a cell that has not run yet still appears (``0`` and ``—``)
+    instead of quietly vanishing, and a measured cell that is not designed is
+    kept and marked ``extra`` instead of being lost. Order: condition (nothing
+    injected -> the baseline injection -> the transient), then placement, then
+    resolution/rate (720p60, 1080p30, 1080p60), then load (medium, heavy,
+    stress) - the order the document reads them in.
+    """
+    measured = combinations(runs)
+    designed = designed_cells()
+    # The no-injection twin of each cell, so the injection can be quoted as a
+    # delta instead of an absolute: where the path has capacity it should be
+    # ~the injected 100 ms, and where it does not the queue swamps it.
+    real = {}
+    for cell, entries in measured.items():
+        if cell[3] != "none (real link)":
+            continue
+        values = [e["row"]["e2e"] for e in entries if e["row"].get("e2e") is not None]
+        if values:
+            real[cell[:3]] = median(values)
+    keys = set(measured) | designed
+    conditions = [c for c in CONDITION_ORDER if any(k[3] == c for k in keys)]
+    conditions += sorted({k[3] for k in keys} - set(CONDITION_ORDER))
     lines = []
-    for condition in ("100 ms injected", "none (real link)"):
-        block = {k: v for k, v in cells.items() if k[3] == condition}
+    for condition in conditions:
+        block = sorted((k for k in keys if k[3] == condition), key=row_sort_key)
         if not block:
             continue
-        lines += [f"**Condition: {condition}**", "",
-                  "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
-                  "| p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |",
-                  "|---|---|---|---|---|---|---|---|---|"]
-        for key in sorted(block, key=lambda k: (ORDER.index(k[0]) if k[0] in ORDER else 99,
-                                                k[1], k[2])):
+        title = SPIKE_TITLE if condition.startswith("300 ms spike") else condition
+        lines += [f"**Condition: {title}**", ""] + _grid_header()
+        for key in block:
             placement, video, workload, cond = key
-            entries = block[key]
+            entries = measured.get(key) or []
+            if not entries:
+                lines.append(f"| {placement} | {video} | {workload} | {cond} | 0 "
+                             f"| — | — | — | — | — | — "
+                             f"| not measured |")
+                continue
             rows = [e["row"] for e in entries]
-            z_fps = median([r["z_fps"] for r in rows])
             bad = "" if all(r["valid"] for r in rows) else " ✗"
             cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
                              for t in ("x", "y", "z"))
+            status = "measured" if key in designed else "extra"
+            base = real.get((placement, video, workload))
+            here = median([r["e2e"] for r in rows if r.get("e2e") is not None])
+            if cond == "none (real link)" or base is None or here is None:
+                delta = "—"
+            else:
+                delta = f"{here - base:+.1f}"
             lines.append(
-                f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
-                f"| {dash(median([r['e2e'] for r in rows]))} "
+                f"| {placement}{session_mark(entries)} | {video} | {workload} | {cond} "
+                f"| {len(rows)} | {e2e_cell(rows)} | {delta} "
                 f"| {dash(median([r['p90'] for r in rows]))} "
-                f"| {dash(z_fps)}{bad} | {cpu} |")
+                f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
+                f"| {dash(median([wire_mbps(e['report'], r) for e, r in zip(entries, rows)]), 0)} "
+                f"| {cpu} | {status} |")
         lines.append("")
-    # spikes last: they are a different question (transient response, not latency)
-    block = {k: v for k, v in cells.items() if k[3].startswith("300 ms spike")}
-    if block:
-        lines += ["**Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**", "",
-                  "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
-                  "| p90 (ms) | Z fps (1/s) | CPU X/Y/Z (cores) |",
-                  "|---|---|---|---|---|---|---|---|---|"]
-        for key in sorted(block, key=lambda k: ORDER.index(k[0]) if k[0] in ORDER else 99):
-            placement, video, workload, cond = key
-            rows = [e["row"] for e in block[key]]
-            bad = "" if all(r["valid"] for r in rows) else " ✗"
-            cpu = " / ".join(dash(median([r[f"cpu_{t}"] for r in rows]), 2)
-                             for t in ("x", "y", "z"))
-            lines.append(
-                f"| {placement} | {video} | {workload} | {cond} | {len(rows)} "
-                f"| {dash(median([r['e2e'] for r in rows]))} "
-                f"| {dash(median([r['p90'] for r in rows]))} "
-                f"| {dash(median([r['z_fps'] for r in rows]))}{bad} | {cpu} |")
-        lines.append("")
+    return lines
+
+
+def baseline_lines(runs=None):
+    """The floor: local play on one machine, no network, no codec.
+
+    Every remote row is read against this one ("All Edge costs +X ms over local
+    play"), so it sits above the grid rather than inside it: a local run has no
+    placement and no injected condition. ``fps`` is presented frames, which is
+    what that column means everywhere else; a local run cannot ask for a 30 Hz
+    *stream*, only for a 30 Hz draw (simulation stays at 60).
+    """
+    if runs is None:
+        runs = []
+        for dataset in LOCAL_DATASETS:
+            if (ROOT / "docs" / "reports" / dataset / "runs").is_dir():
+                runs += collect(dataset)
+    cells = {}
+    for entry in runs:
+        report = entry["report"]
+        if not is_local(report):
+            continue
+        key = (local_host(report), video_of(report), workload_of(report))
+        cells.setdefault(key, []).append(entry)
+    if not cells:
+        return []
+    lines = ["| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) "
+             "| p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for key in sorted(cells, key=lambda k: (k[0], _rank(k[1], VIDEO_ORDER),
+                                            _rank(k[2], WORKLOAD_ORDER))):
+        entries = cells[key]
+        rows = [e["row"] for e in entries]
+        bad = "" if all(r["valid"] for r in rows) else " ✗"
+        lines.append(
+            f"| {key[0]} | {key[1]} | {key[2]} | {len(rows)} | {e2e_cell(rows)} "
+            f"| {dash(median([r['p90'] for r in rows]))} "
+            f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
+            f"| {dash(median([r['render'] for r in rows]))} "
+            f"| {dash(median([r['cpu_z'] for r in rows]), 2)} | measured |")
+    lines.append("")
     return lines
 
 
@@ -239,8 +452,10 @@ def curve_lines(runs):
         elif "render load" in name or "super stress" in name:
             render_load.setdefault((placement_of(report), load), []).append(entry)
 
-    lines = ["**Render load — the renderer draws the same frame N times** "
-             "(`render_overdraw`): ", "",
+    lines = ["**Render load — CPU rasterisation only: the renderer draws the same frame N "
+             "times** (`render_overdraw`). This stresses the software renderer and nothing "
+             "else; a GPU renderer would barely notice it, so the boundary below is a "
+             "property of this implementation rather than of the placement.", "",
              "| raster passes (×) | client render: Z render + present (ms) "
              "| client render: Z fps (1/s) | All Edge: Y render + encode (ms) "
              "| All Edge: Z fps (1/s) |",
@@ -272,7 +487,7 @@ def curve_lines(runs):
             f"| {dash(median([_render_cost(e['report']) for e in entries]))} "
             f"| {dash(median([r['cpu_z'] for r in rows]), 2)} "
             f"| {dash(median([r['z_fps'] for r in rows]))} "
-            f"| {dash(median([r['e2e'] for r in rows]))} |")
+            f"| {e2e_cell(rows)} |")
     lines.append("")
     return lines
 
@@ -317,14 +532,8 @@ def exception_lines():
             f"| legacy fallback, calibrated | 720p60, medium, 200 ms for 15 s, {moved} | 1 "
             f"| {dash(entry['row']['e2e'])} | {dash(entry['row']['z_fps'])} "
             f"| the thresholds are environment settings, not a plan field |")
-    local = collect("local_floor")
-    if local:
-        rows = [e["row"] for e in local]
-        lines.append(
-            f"| local play (floor) | one machine, no network, 720p60, medium | {len(rows)} "
-            f"| {dash(median([r['e2e'] for r in rows]), 2)} "
-            f"| {dash(median([r['z_fps'] for r in rows]))} "
-            f"| `tools/local_bench.py`: no placement, no tier to attribute |")
+    # The local floor used to be listed here; it now opens section 1 as the row
+    # every remote configuration is read against, so it is not repeated.
     lines.append("")
     return lines
 
@@ -371,7 +580,8 @@ def catalogue_lines():
             started = _first_date(base)
         cells = ok + bad
         verdict = (f"{ok}/{cells} ok" + (f", {bad} failed" if bad else "")) if cells else "—"
-        status = "current" if dataset == LATEST else "kept (cannot be re-measured)"
+        status = ("current" if dataset == LATEST
+                  else STATUS.get(dataset, "kept (cannot be re-measured)"))
         lines.append(f"| `{dataset}/` | {started} | `{commit or 'see README'}` | {runs} "
                      f"| {cells or '—'} | {verdict} | {status} |")
     lines.append("")
@@ -379,7 +589,7 @@ def catalogue_lines():
 
 
 REGIONS = {
-    DOC: ("combinations", "curves", "exceptions"),
+    DOC: ("baseline", "combinations", "curves", "exceptions"),
     HISTORY: ("catalogue",),
 }
 
@@ -408,10 +618,11 @@ def replace_region(text, name, block):
 
 def build_regions():
     """Everything the two documents get from the runs."""
-    runs = collect(LATEST)
+    runs = collect(LATEST) + [e for ds in EXTRA for e in collect(ds)]
     if not runs:
         raise SystemExit(f"no runs found in docs/reports/{LATEST}/runs")
     return {
+        "baseline": "\n".join(baseline_lines()).strip(),
         "combinations": "\n".join(combination_lines(runs)).strip(),
         "curves": "\n".join(curve_lines(runs)).strip(),
         "exceptions": "\n".join(exception_lines()).strip(),
@@ -472,6 +683,17 @@ def main(argv=None):
             return 1
         print(f"both documents up to date ({sum(1 for _ in REGIONS)} files, "
               f"{len(collect(LATEST))} runs)")
+        # WS6: the table can only show what ran, so say how much of the design that is.
+        try:
+            import tools.coverage as coverage
+            missing, _ = coverage.report(quiet=True)
+            required = len(coverage.expand(coverage.load_design())[0])
+            print(f"coverage: {required - len(missing)} of {required} required "
+                  f"cells measured"
+                  + (f" ({len(missing)} missing - run tools/coverage.py)"
+                     if missing else ""))
+        except Exception as exc:          # never let this hide a real problem
+            print(f"coverage: unavailable ({exc})")
         return 0
 
     for path, names in REGIONS.items():

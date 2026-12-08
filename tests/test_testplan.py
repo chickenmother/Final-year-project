@@ -307,5 +307,16 @@ class TestPlanTests(unittest.TestCase):
 
 
 
+class LongNameTests(unittest.TestCase):
+    def test_an_84_character_name_is_not_truncated(self):
+        # two canonical plans are this long; truncating them made a report
+        # impossible to match back to the plan it ran
+        name = ("WS5 placement gap - A,B,C on X / D,E on Y "
+                "(offload C: cloud sim, edge render+encode)")
+        self.assertEqual(len(name), 84)
+        plan = TestPlan.from_dict({"name": name})
+        self.assertEqual(plan.name, name)
+
+
 if __name__ == "__main__":
     unittest.main()

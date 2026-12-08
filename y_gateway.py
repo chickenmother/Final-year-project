@@ -1,4 +1,4 @@
-﻿"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
+"""EDGE Y (laptop A): sequencer + fallback renderer + latency monitor + mode switch + dashboard backend."""
 import asyncio, collections, csv, io, json, os, struct, sys, time
 from websockets.exceptions import ConnectionClosed
 from websockets.asyncio.client import connect
@@ -26,9 +26,12 @@ from common.testplan import (MODE_OVERRIDE, PlanError, TestPlan, video_payload,
                              parse_size as _parse_size,
                              stream_every as _stream_every)
 from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
+from common.machine import MachineSampler     # WS6: what else shared the machine
+from common.build import commit as build_commit   # WS6: which commit this process is
 from common.win import hires_timer
 hires_timer()
 Y_RESOURCES = ResourceSampler()
+Y_MACHINE = MachineSampler()   # whole-machine load + the busiest programs
 quiet_handshake_errors()
 from game.simulation import Game
 from game.settings import SAFE_TEST_CONFIG      # WS3.4.1 overlay, shared with the bench
@@ -70,6 +73,10 @@ y_frame_times = collections.deque()     # frames broadcast by Y (for y_fps)
 y_frame_sizes = collections.deque()     # (time, bytes) of Y's pixel frames
 test_runner = None
 task_stats = TaskStats()               # per-task timings measured on Y (WS3.1)
+# WS6: what happened to the stream Y sends to End Z. A client queue that fills is
+# cleared and asks X for an IDR, so a collapse can be a drop loop rather than a slow
+# stage - and until now nothing counted it.
+stream_stats = {"drops": 0, "queue_max": 0, "idr": 0}
 offload = {"n": 0, "bytes": 0, "kb_s": 0.0, "total": 0}   # WS3.2 state upload
 offload_window = collections.deque()   # (t, bytes) over the last second
 edge_over_sent = False                 # WS3.3: Y owns the game-over event
@@ -126,8 +133,13 @@ REPORT_DIR = os.path.join("logs", "reports")
 class DelayLine:                       # simulated one-way network delay, order preserving
     """fn is the current sink (xws.send / on_x_msg). While it is None the line
     is disconnected and messages are dropped instead of piling up."""
-    def __init__(self):
+    def __init__(self, name=""):
+        self.name = name
         self.q, self.fn, self.delay = asyncio.Queue(), None, 0.0
+        # WS6: how long a message waited in this line and how long the sink took.
+        # Timer on X says the frame write blocks; this says whether the peer was
+        # slow to read it or the wire was.
+        self.forward = collections.deque(maxlen=1200)
     def put(self, d):
         """Queue a message; False when it was dropped (link down or backlog).
 
@@ -143,16 +155,30 @@ class DelayLine:                       # simulated one-way network delay, order 
     async def run(self):
         while True:
             t, d = await self.q.get()
-            w = t - time.monotonic()
+            t_got = time.monotonic()
+            w = t - t_got
             if w > 0:
                 await asyncio.sleep(w)
             fn = self.fn
             if fn is None:
                 continue
+            t_fn = time.monotonic()
             try:
                 await fn(d)
             except (ConnectionClosed, OSError):
                 pass
+            self.forward.append(((t_fn - t_got) * 1000,
+                                 (time.monotonic() - t_fn) * 1000))
+
+    def forward_summary(self):
+        """``{n, wait_p50, fn_p50, fn_max}`` in ms for the messages seen so far."""
+        if not self.forward:
+            return None
+        waits = sorted(x[0] for x in self.forward)
+        calls = sorted(x[1] for x in self.forward)
+        n = len(calls)
+        return {"n": n, "wait_p50": round(waits[n // 2], 1),
+                "fn_p50": round(calls[n // 2], 1), "fn_max": round(calls[-1], 1)}
 
 
 def broadcast(data, keyframe=True):
@@ -174,14 +200,18 @@ def broadcast(data, keyframe=True):
         if keyframe:
             q.clear()
         q.append(data)
+        if len(q) > stream_stats["queue_max"]:
+            stream_stats["queue_max"] = len(q)
         if len(q) > 30:                 # ~1 s at 30 fps; wait for the next keyframe
             q.clear()
+            stream_stats["drops"] += 1
             dropped = True
         slot["ev"].set()
     if dropped and isinstance(data, (bytes, bytearray)):
         # A queue overflow is a real application-level drop: recover with an IDR
         # instead of waiting for the next scheduled GOP keyframe.
         if data[:1] == b"x" and up is not None and up.fn is not None:
+            stream_stats["idr"] += 1
             up.put(json.dumps({"t": "need_idr"}))
         elif data[:1] == b"y":
             y_force_key = True
@@ -1196,6 +1226,10 @@ class TestRunner:
         # lifetime (a long-lived Y diluted a 60 s run to 0.6 %), so every tier
         # re-bases its sampler here, before the start is sent.
         Y_RESOURCES.reset()
+        Y_MACHINE.reset()        # WS6: the machine's own load, per run
+        stream_stats.update(drops=0, queue_max=0, idr=0)   # WS6: per-run stream record
+        for line in (up, down):                             # WS6: per-run forward records
+            line.forward.clear()
         state["cpu_y"] = 0.0
         # WS5 G: clear the per-run caches. A tier that reports nothing during a
         # run (X in All Edge stops stepping *and* streaming) used to leave the
@@ -1423,6 +1457,7 @@ class TestRunner:
         x_stats = state.get("x_stats") or {}
         game_state = state.get("game") or {}
         y_res = Y_RESOURCES.sample()             # WS5 G: Y's own cost, 5 Hz
+        Y_MACHINE.sample()                       # WS6: machine-wide, same cadence
         # WS5 G: when D lives on the client there is no codec in the path, so a
         # decode/copy figure would be a leftover from some earlier video frame.
         # Record nothing instead of a number the run never paid.
@@ -1559,6 +1594,11 @@ class TestRunner:
                            "bad_count": C.BAD_COUNT,
                            "recover_s": C.RECOVER_S},
             "y_version": sys.version.split()[0],
+            # WS6: the commit each tier was STARTED from. A pull without a restart
+            # leaves a stale process, and that is invisible in every other field.
+            "builds": {"y": build_commit(),
+                       "x": (state.get("x_stats") or {}).get("build"),
+                       "z": state.get("z_build")},
             "video_preset": self.plan.video_preset,
             "video_runtime": ("applied (WS2.3)" if self.video_applied
                               else "current (fixed)"),
@@ -1566,7 +1606,39 @@ class TestRunner:
             "video_requested": self.video_requested,
             "video_applied_y": self.video_applied_y,
             "z_display": state.get("z_display") or {},
+            # WS6: a foreground client pays ~1.4 ms in present; a background one
+            # ~0.3, so the flag travels with the number.
+            "z_foreground": state.get("z_focus"),
+            # WS6: how many frames arrived after their input aged out of Z history;
+            # they are absent from every latency percentile in this report.
+            "e2e_censored": state.get("z_censored"),
+            # WS6: did the stream drop frames because the client queue filled?
+            "y_stream": dict(stream_stats),
+            # WS6: how long Cloud X waited to write each frame. The stages are all
+            # fast at 1080p60 while the stream delivers 4 fps, so this is the number
+            # that says whether X is blocked on the socket or somewhere else.
+            "x_send_wait": (state.get("x_stats") or {}).get("send_wait_ms"),
+            # WS6: the same question asked inside Y - how long each message
+            # waited in the delay line and how long its sink took to accept it.
+            "y_forward": {"up": up.forward_summary(),
+                          "down": down.forward_summary()},
+            # WS6: how the rtt column was obtained. The probe travels on the same
+            # link as the video (ping_loop -> the X socket), so when frames queue the
+            # probe queues behind them and the figure is a queue depth, not a network
+            # round trip. Recorded so no row can be read as the latter.
+            "rtt_method": "in-band (shares the X<->Y link with the video)",
             "resources": self.resource_summary(),
+            # WS6: what the machine itself was doing, so a reader can judge
+            # whether another program could explain an odd number.
+            "machine": {"y": Y_MACHINE.summary(),
+                        "x": (state.get("x_stats") or {}).get("machine"),
+                        "z": (state.get("z_stats") or {}).get("machine")},
+            # WS6: which codec each tier actually ran. Without this a hardware
+            # run is indistinguishable from a software one in the archive.
+            "codecs": {"x": (state.get("x_stats") or {}).get("encoder"),
+                       "y": (y_encoder.name if y_encoder is not None
+                             else ("jpeg" if C.Y_CODEC == "jpeg" else None)),
+                       "z": state.get("z_decoder")},
             "placement": self.plan.placement,
             "placement_table": state.get("placement") or {},
             "placement_applied": state.get("placement_applied", False),
@@ -1734,8 +1806,17 @@ async def z_handler(ws):
             state["rtt_zy"] = m.get("rzy", state["rtt_zy"])
             if m.get("decoder"):
                 state["z_decoder"] = m["decoder"]     # WS5 G: software or hw
+            if "censored" in m:
+                # WS6: frames whose input had already left Z history, so their
+                # latency was never measured. A non-zero count makes the latency
+                # a floor rather than a measurement.
+                state["z_censored"] = m["censored"]
             if m.get("cpus"):
                 state["z_cpus"] = m["cpus"]           # WS5 G: Z's logical CPUs
+            if "focus" in m:
+                state["z_focus"] = bool(m["focus"])   # WS6: is its window foreground?
+            if m.get("build"):
+                state["z_build"] = m["build"]      # WS6: which commit Z started from
             if "fps" in m or "decode" in m or "render" in m:
                 state["z_stats"] = {"fps": float(m.get("fps", 0.0)),
                                     "decode": float(m.get("decode", 0.0)),
@@ -1746,7 +1827,12 @@ async def z_handler(ws):
                                     "present": m.get("present"),
                                     "copy": m.get("copy"),
                                     "cpu": m.get("cpu"),
-                                    "rss": m.get("rss")}
+                                    "rss": m.get("rss"),
+                                    # WS6: the machine itself (sent ~1 Hz, so a
+                                    # message without it must NOT erase it)
+                                    "machine": (m.get("machine")
+                                                or (state.get("z_stats") or {})
+                                                .get("machine"))}
             if m.get("want_idr"):               # Z lost a frame: recover immediately
                 if state["mode"] == "Y" and y_encoder is not None:
                     y_force_key = True          # we are the sender in fallback
@@ -1973,7 +2059,7 @@ async def main():
     else:
         print("Y fallback encoder: JPEG (FYP_Y_CODEC=jpeg or PyAV missing)")
 
-    up, down = DelayLine(), DelayLine()     # live for the whole process, attached per session
+    up, down = DelayLine("up"), DelayLine("down")   # live for the whole process, attached per session
     loops = [asyncio.create_task(c) for c in (up.run(), down.run(), tick_loop(), ping_loop())]
     try:
         async with serve(z_handler, C.Y_HOST, C.Y_PORT_Z, max_size=4 << 20, compression=None,

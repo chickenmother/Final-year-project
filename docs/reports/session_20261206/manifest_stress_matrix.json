@@ -1,0 +1,243 @@
+{
+  "started": "2026-12-06T19:24:19",
+  "finished": "2026-12-06T19:35:44",
+  "commit": "d0e37d3",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "ws://100.110.89.20:8001",
+  "video_freeze": {},
+  "link": {
+    "host": "100.110.89.20",
+    "port": 8001,
+    "ok": true,
+    "min_ms": 33.59,
+    "median_ms": 35.32,
+    "samples": 3
+  },
+  "repeat": 2,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_ovd32_all_cloud",
+      "path": "tools\\plans\\ws5_ovd32_all_cloud.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-192422",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_ab",
+      "path": "tools\\plans\\ws5_ovd32_offload_ab.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-192531",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_c",
+      "path": "tools\\plans\\ws5_ovd32_offload_c.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-192639",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_edge",
+      "path": "tools\\plans\\ws5_ovd32_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-192748",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_client_render",
+      "path": "tools\\plans\\ws5_ovd32_client_render.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-192856",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_cloud",
+      "path": "tools\\plans\\ws5_ovd32_all_cloud.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-193005",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_ab",
+      "path": "tools\\plans\\ws5_ovd32_offload_ab.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-193113",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_offload_c",
+      "path": "tools\\plans\\ws5_ovd32_offload_c.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-193222",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_all_edge",
+      "path": "tools\\plans\\ws5_ovd32_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-193330",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_ovd32_client_render",
+      "path": "tools\\plans\\ws5_ovd32_client_render.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-193439",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261206-192422",
+    "20261206-192531",
+    "20261206-192639",
+    "20261206-192748",
+    "20261206-192856",
+    "20261206-193005",
+    "20261206-193113",
+    "20261206-193222",
+    "20261206-193330",
+    "20261206-193439"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\stress_matrix.md",
+  "video_observed": [
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "x",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    },
+    {
+      "tier": "y",
+      "size": [
+        1280,
+        720
+      ],
+      "fps": 60,
+      "stream_every": 1
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_ovd32_all_cloud.json",
+    "tools\\plans\\ws5_ovd32_offload_ab.json",
+    "tools\\plans\\ws5_ovd32_offload_c.json",
+    "tools\\plans\\ws5_ovd32_all_edge.json",
+    "tools\\plans\\ws5_ovd32_client_render.json"
+  ]
+}

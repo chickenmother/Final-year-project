@@ -1,4 +1,4 @@
-﻿"""WS4.2: compare test reports across placement patterns.
+"""WS4.2: compare test reports across placement patterns.
 
 The research question is "where should each task run?", so the comparison has
 to line up the same workload/video preset under All Cloud, Offload A/B and All
@@ -14,6 +14,8 @@ import io
 import json
 from pathlib import Path
 
+from common import pipeline as P   # tick rate: forward steps only (see tick_stats)
+
 PLACEMENT_ORDER = {"legacy": 0, "all_cloud": 1, "offload_ab": 2, "all_edge": 3,
                    "local": 4}
 CHAIN_STAGES = ("A", "B", "C", "D", "E")
@@ -22,7 +24,7 @@ FIELDS = (
     "mode_final", "duration_s", "samples",
     "e2e_p50", "e2e_p90", "e2e_p99", "rtt_p50", "rtt_p90",
     "x_fps", "y_fps", "z_fps", "x_encode_p50", "x_encode_p95", "z_decode_p50",
-    "sim_x", "sim_y", "hit_x", "hit_y", "render_x", "render_y",
+    "sim_x", "sim_y", "hit_x", "hit_y", "render_x", "render_y", "render_z",
     "encode_x", "encode_y", "net_x", "net_z", "offload_kb_s", "offload_total",
     "chain", "ticks_per_s", "tick_backwards", "chain_timeouts", "crossings",
     "render_tier",
@@ -76,6 +78,22 @@ def summarise(report):
     def task(name, tier):
         return (((tasks.get(name) or {}).get(tier)) or {}).get("p50")
 
+    # The rate the stream was asked to run at. Without it a 30 Hz cell reads as a
+    # broken 60 (see validity); older reports carry no video_applied at all.
+    target_fps = None
+    # An All Edge cell streams from Y, so its rate lives in video_applied_y / y_video;
+    # an All Cloud cell's lives in video_applied / x_video. Take whichever the report
+    # actually carries rather than assuming the cloud tier is the one encoding.
+    for source in (env.get("video_applied"), env.get("video_applied_y"),
+                   plan.get("x_video"), plan.get("y_video"),
+                   env.get("video_requested")):
+        if isinstance(source, dict) and source.get("fps"):
+            try:
+                target_fps = float(source["fps"])
+            except (TypeError, ValueError):
+                continue
+            break
+
     # WS4.2: reports written after the raw-latency fix carry e2e_raw (true
     # per-frame latency); older ones only have the EMA that Z used to send.
     # Prefer raw, and record which was used so a mixed table cannot mislead.
@@ -89,12 +107,23 @@ def summarise(report):
         "placement_applied": bool(env.get("placement_applied")),
         "workload": plan.get("workload"),
         "video_preset": plan.get("video_preset"),
+        "target_fps": target_fps,
         "mode_final": env.get("mode_final"),
         "duration_s": report.get("duration_s"),
         "samples": len(report.get("samples") or []),
-        "e2e_p50": metric(e2e_key),
-        "e2e_p90": metric(e2e_key, "p90"),
-        "e2e_p99": metric(e2e_key, "p99"),
+        # A run whose client never presented a frame has hundreds of samples and
+        # no latency in any of them. 0.0 ms would be a lie - no frame is presented
+        # instantly - so every percentile is absent rather than zero.
+        "e2e_p50": metric(e2e_key) or None,
+        "e2e_p90": metric(e2e_key, "p90") or None,
+        "e2e_p99": metric(e2e_key, "p99") or None,
+        "e2e_max": metric(e2e_key, "max") or None,
+        # Frames that arrived after their input aged out of Z history: they are
+        # absent from every percentile above, so the latency here is a floor.
+        "e2e_censored": env.get("e2e_censored"),
+        # WS6: Y's view of the stream it sends to Z - drops mean the client queue
+        # filled and the sender asked for a keyframe instead of queueing more.
+        "y_stream": env.get("y_stream") or {},
         "e2e_source": "raw" if has_raw else "ema",
         "e2e_ema_p50": metric("e2e") if has_raw else None,
         "rtt_p50": metric("rtt"),
@@ -113,6 +142,8 @@ def summarise(report):
         "hit_y": task("hit", "Y"),
         "render_x": task("render", "X"),
         "render_y": task("render", "Y"),
+        "render_z": task("render", "Z"),   # a local floor draws on the client
+
         "encode_x": task("encode", "X"),
         "encode_y": task("encode", "Y"),
         "net_x": task("net", "X"),
@@ -130,7 +161,11 @@ def summarise(report):
         # counters live in environment (they are per run, not per sample).
         "chain": chain_label(plan.get("placement_tasks")),
         "render_tier": env.get("render_tier"),
-        "ticks_per_s": env.get("ticks_per_s"),
+        # Reports written before the forward-only fix can hold a negative rate
+        # (a rollback made the net advance negative). Tick rates are >= 0, so
+        # recompute from the samples rather than quote a number like -60.4.
+        "ticks_per_s": (env.get("ticks_per_s") if (env.get("ticks_per_s") or 0) >= 0
+                         else P.tick_stats(report.get("samples"))[0]),
         "tick_backwards": env.get("tick_backwards"),
         "chain_timeouts": env.get("chain_timeouts"),
         "crossings": env.get("crossings"),
@@ -274,6 +309,10 @@ def validity(row, min_z_fps=MIN_Z_FPS):
     problems = []
     if not row.get("samples"):
         problems.append("no samples")
+    elif row.get("e2e_source") == "raw" and row.get("e2e_p50") is None:
+        # the report carries raw latency and has none: the client never showed
+        # a new frame (1080p60 streaming, where X encodes at 20 ms/frame)
+        problems.append("e2e not measured")
     # The local floor has no network by definition, so rtt 0 is expected there.
     # Rows whose chain never crosses the WAN (edge-only, WAN-free) are equally
     # legitimately rtt-free: the gate is there to prove the link was exercised.
@@ -297,13 +336,25 @@ def validity(row, min_z_fps=MIN_Z_FPS):
         # flow-controlled to 1/(round trip), so its client fps IS its tick rate:
         # judge it against that (with 10% slack), never against 57.
         ticks = row.get("ticks_per_s")
-        if ticks:
+        target = row.get("target_fps")
+        # A local 30 Hz cell ticks at 60 and draws 30 on purpose: the chain rule
+        # ("the client's fps IS its tick rate") would fail it against 53 fps.
+        declares_slower = (target is not None and ticks is not None
+                           and float(target) < 0.95 * float(ticks))
+        if ticks and not declares_slower:
             floor = 0.9 * float(ticks)
             if float(z_fps) < floor:
                 problems.append(f"z_fps {float(z_fps):.1f} < {floor:.1f}"
                                 f" (chain {float(ticks):.1f} tick/s)")
-        elif float(z_fps) < float(min_z_fps):
-            problems.append(f"z_fps {float(z_fps):.0f} < {float(min_z_fps):.0f}")
+        else:
+            # A cell is judged against the rate it asked for. At 60 Hz that stays
+            # the historical 57 fps floor; a 30 Hz cell presenting 29.8 fps is
+            # exactly right, and marking it invalid made the only 1080p30
+            # measurements the testbed has (2026-12-07) unquotable.
+            goal = float(row.get("target_fps") or 60.0)
+            floor = float(min_z_fps) if goal >= 60.0 else round(0.9 * goal, 1)
+            if float(z_fps) < floor:
+                problems.append(f"z_fps {float(z_fps):.0f} < {floor:.0f}")
     return problems
 
 def load_applied(report):
@@ -324,7 +375,9 @@ def load_applied(report):
         got = (((report.get("summary") or {}).get("z_render")) or {}).get("p50") or 0
     else:
         stats = (env.get("task_stats") or {}).get("render") or {}
-        entry = stats.get("X") or stats.get("Y") or {}
+        # A local floor renders on Z (tools/local_bench), so Z is a legitimate
+        # answer to "did the renderer actually do the work".
+        entry = stats.get("X") or stats.get("Y") or stats.get("Z") or {}
         got = (entry or {}).get("p50") or 0
     # One pass costs ~0.28 ms at 720p on these boxes, so a run that really draws
     # k times should spend most of k x 0.28 ms. A quarter of that is a generous

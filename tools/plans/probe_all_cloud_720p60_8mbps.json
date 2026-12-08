@@ -1,0 +1,28 @@
+{
+  "name": "Probe - All Cloud - 720p60, medium, 8 Mbps, 100 ms injected",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "all_cloud",
+  "input_pattern": "strafe",
+  "x_video": {
+    "size": "1280x720",
+    "fps": 60,
+    "bitrate": 8000000
+  },
+  "y_video": {
+    "size": "1280x720",
+    "fps": 60,
+    "bitrate": 8000000
+  },
+  "events": [
+    {
+      "at_s": 0,
+      "kind": "delay",
+      "delay_ms": 100
+    }
+  ]
+}

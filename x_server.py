@@ -1,4 +1,4 @@
-﻿"""CLOUD X (the cloud tier). Runs the full game, renders high quality, streams to Y."""
+"""CLOUD X (the cloud tier). Runs the full game, renders high quality, streams to Y."""
 import asyncio, collections, csv, io, json, os, struct, time
 from websockets.asyncio.server import serve
 from common import config as C
@@ -12,12 +12,40 @@ from common.placement import (
     validate as validate_placement,
 )
 from common.resources import ResourceSampler   # WS5 G: per-tier CPU/RSS
+from common.machine import MachineSampler     # WS6: what else shared the machine
+from common.build import commit as build_commit   # WS6: which commit this process is
 from common.pipeline import Chain, ChannelStats
 from common.win import hires_timer
 from common.testplan import stream_every as _stream_every
 from common.xstats import FrameStats
 hires_timer()
 X_RESOURCES = ResourceSampler()          # WS5 G: X's own CPU/RSS, 1 Hz
+X_MACHINE = MachineSampler()              # WS6: the box itself, sampled with it
+# WS6: every send, tagged with what it was and split into the two halves that
+# look identical from outside - waiting for the shared lock, and writing to the
+# socket. The 2026-12-07 probe showed a frame's write is instant while the wait
+# is 242 ms, so the question is now *who holds the lock*, and answering it needs
+# frames and per-tick state replies measured apart.
+SEND_WAIT = collections.deque(maxlen=2400)
+OUT_Q_MAX = [0]        # deepest the encoded-frame queue got in this run
+
+
+def _send_summary():
+    """``{kind: {n, lock_p50, write_p50, write_max}}`` for frames and JSON."""
+    out = {}
+    for kind in ("frame", "json"):
+        rows = [w for w in SEND_WAIT if w[0] == kind]
+        if not rows:
+            continue
+        locks = sorted(r[1] for r in rows)
+        writes = sorted(r[2] for r in rows)
+        n = len(rows)
+        out[kind] = {"n": n,
+                     "lock_p50": round(locks[n // 2], 1),
+                     "write_p50": round(writes[n // 2], 1),
+                     "write_max": round(writes[-1], 1)}
+    return out
+X_BUILD = build_commit()                  # WS6: advertised in every stats message
 quiet_handshake_errors()
 from game.simulation import Game
 try:
@@ -125,8 +153,13 @@ async def handler(ws):
     lock = asyncio.Lock()
 
     async def send(data):                 # one writer at a time (frames + control share the socket)
+        t_send = time.perf_counter()
         async with lock:
+            t_lock = time.perf_counter()          # WS6: the lock wait, separately
             await ws.send(data)
+        SEND_WAIT.append(("frame" if isinstance(data, (bytes, bytearray)) else "json",
+                          (t_lock - t_send) * 1000,
+                          (time.perf_counter() - t_lock) * 1000))
 
     await send(json.dumps({"t": "need_snap"}))
 
@@ -155,6 +188,16 @@ async def handler(ws):
     rd = asyncio.create_task(reader())
     sd = asyncio.create_task(sender())
 
+    def encoder_name():
+        """The codec this tier is actually running, so the report names it.
+
+        A hardware run must be self-identifying: the same cell measured with
+        libx264 and with h264_nvenc differs only by this string (W11).
+        """
+        if x_encoder is not None:
+            return x_encoder.name
+        return "jpeg" if C.X_CODEC == "jpeg" else None
+
     async def stats_pump():
         """Push a 1 Hz encoder summary while Y has the subscription on."""
         while True:
@@ -164,6 +207,7 @@ async def handler(ws):
                 # frames - an idle X (All Edge) must show its own idle cost, not
                 # the previous run's stale value. Encoder fields only when there
                 # is something to say.
+                X_MACHINE.sample()          # WS6: machine-wide, same 1 Hz cadence
                 payload = {"t": "x_stats", **X_RESOURCES.sample()}
                 if stats.mature():
                     payload.update(stats.snapshot())
@@ -171,12 +215,26 @@ async def handler(ws):
                     payload["fps"] = 0.0
                 if chain is not None:
                     payload["chain"] = chain_stats.snapshot()   # WS3.5
+                payload["machine"] = X_MACHINE.summary()   # WS6
+                payload["build"] = X_BUILD                  # WS6: stale-check
+                if SEND_WAIT:
+                    payload["send_wait_ms"] = _send_summary()
+                # A deep queue means emit_frame is producing faster than sender()
+                # can hand frames to the socket: that would put the stall upstream
+                # of the lock rather than in it.
+                OUT_Q_MAX[0] = max(OUT_Q_MAX[0], len(out["queue"]))
+                payload["out_queue"] = {"now": len(out["queue"]),
+                                        "max": OUT_Q_MAX[0]}
+                payload["encoder"] = encoder_name()         # which codec
                 await send(json.dumps(payload))
             elif chain is not None:
                 # A chain whose E lives on Y never streams from here, so the
                 # encoder stats are idle; the crossing counters still matter.
+                X_MACHINE.sample()          # WS6
                 await send(json.dumps({"t": "x_stats",
                                        "chain": chain_stats.snapshot(),
+                                       "machine": X_MACHINE.summary(),
+                                       "encoder": encoder_name(),
                                        **X_RESOURCES.sample()}))
 
     async def run_chain(stage, keys, seq, snapshot):
@@ -358,6 +416,9 @@ async def handler(ws):
                 # WS5 G: Y re-bases every tier at test start, so the CPU
                 # averages and peaks describe the run, not the process lifetime.
                 X_RESOURCES.reset()
+                X_MACHINE.reset()          # WS6: per-run machine load
+                SEND_WAIT.clear()          # WS6: per-run send-wait record
+                OUT_Q_MAX[0] = 0           # WS6: per-run frame-queue depth
                 continue
             if t == "render":
                 # WS5 H: the plan's render load. Y and Z already honour it; X

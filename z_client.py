@@ -12,14 +12,16 @@ from ui.leaderboard import LeaderboardScreen
 from ui.menu import Menu
 from ui.overlay import GameOverMenu, PauseMenu
 try:
-    from common.video import H264Decoder
+    from common.video import H264Decoder, needs_resync
 except ImportError:                      # PyAV not installed: JPEG only
     H264Decoder = None
 from common.win import (dpi_aware, ensure_visible, hires_timer, keep_on_top,
                         window_report)
 from common.display import window_target   # WS5: window policy (auto/fit/fixed)
 from common.resources import ResourceSampler   # WS5 G: CPU/RSS per tier
-from common.inputs import pattern_keys   # deterministic test input (WS4.3)
+from common.machine import MachineSampler     # WS6: what else shared the machine
+from common.build import commit as build_commit   # WS6: which commit this process is
+from common.inputs import pattern_keys, prune_sent   # WS4.3 input; WS6 history
 hires_timer()
 
 KEYMAP = (("w", pygame.K_w), ("a", pygame.K_a), ("s", pygame.K_s), ("d", pygame.K_d), (" ", pygame.K_SPACE))
@@ -151,13 +153,16 @@ async def main():
                     "workload": "heavy", "pause_requested": False,
                     "return_to_menu": False, "test_mode": test_mode,
                     "test_state": "ready", "pattern": "strafe",
-                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0, "render": 0.0}
+                    "test_t0": 0.0, "fps": 0.0, "decode": 0.0, "render": 0.0,
+                    "censored": 0}
     z_game = None                            # WS5 client_render: local renderer
     seq, nframes, running = 0, 0, True
     pending_space, last_frame = False, None
     resources = ResourceSampler()
+    machine_sampler = MachineSampler()           # WS6: the box itself
     res_at = [0.0, {"cpu": 0.0, "rss": None}]   # [last sample time, last values]
     st["cpus"] = resources.sample().get("cpus")  # WS5 G: sent once per session
+    st["build"] = build_commit()                 # WS6: a stale pull is visible here
     st["decoder_changed"] = True                 # so the first message carries it
 
     def resource_sample():
@@ -166,9 +171,28 @@ async def main():
         if now - res_at[0] >= 0.25:
             view = resources.sample()
             res_at[0] = now
+            machine_sampler.sample()                 # WS6: tick it, or summary()
+                                                     # reports samples=0 and no busy %
             res_at[1] = {"cpu": view.get("cpu_avg") or 0.0,
-                         "rss": view.get("rss_mb")}
+                         "rss": view.get("rss_mb"),
+                         "machine": machine_sampler.summary()}
         return res_at[1]
+
+    _hwnd = [None]
+
+    def is_foreground():
+        """True when Z has keyboard focus - present is ~1.4 ms then, ~0.3 without.
+
+        Cheap: one GetForegroundWindow call, at ~1 Hz.
+        """
+        try:
+            import ctypes
+            if _hwnd[0] is None:
+                _hwnd[0] = pygame.display.get_wm_info().get("window") or 0
+            return bool(_hwnd[0]) and bool(
+                ctypes.windll.user32.GetForegroundWindow() == _hwnd[0])
+        except Exception:
+            return None
 
     def pump_events():
         """Returns False once the window was closed."""
@@ -243,8 +267,14 @@ async def main():
                     keys += " "
                 pending_space = False
             seq += 1
-            sent[seq] = time.monotonic()
-            sent.pop(seq - C.Z_INPUT_HZ * 10, None)   # keep ~10 s of history
+            now_sent = time.monotonic()
+            sent[seq] = now_sent
+            # Keep the history by TIME, not by sequence count. Counting entries is only
+            # equivalent while inputs keep flowing at Z_INPUT_HZ: a stalled stream stops
+            # the sequence but not the clock, and the old rule then kept frames whose
+            # inputs were minutes old - measuring a latency that was already meaningless.
+            if seq % 64 == 0:
+                prune_sent(sent, now_sent, C.Z_INPUT_HISTORY_S)
             res = resource_sample()
             msg = {"keys": keys, "n": seq, "e2e": st["e2e"],
                    "e2e_raw": round(st.get("e2e_raw", 0.0), 1),
@@ -254,15 +284,24 @@ async def main():
                    "render": round(st.get("render", 0.0), 1),
                    "present": round(st.get("present", 0.0), 1),
                    "copy": round(st.get("copy", 0.0), 1),
+                   # frames whose input had already left the history: their
+                   # latency was NOT measured (see the elif in paint())
+                   "censored": int(st.get("censored", 0)),
                    "cpu": round(res["cpu"], 3),
                    "rss": res["rss"],
                    "display": {"mode": display["mode"],
                                "size": list(display["size"] or display["fixed"])}}
+            if seq % 60 == 0:                    # WS6: at ~1 Hz, with the machine
+                msg["focus"] = is_foreground()  # block: focus explains present
+            if seq % 60 == 0:                    # WS6: machine load at ~1 Hz - it
+                msg["machine"] = res.get("machine")   # would otherwise inflate
+                                                     # the state-channel byte count
             if st.pop("want_idr", False):        # the decoder lost its reference
                 msg["want_idr"] = True
             if st.pop("decoder_changed", False):  # report the codec once, not 120x/s
                 msg["decoder"] = st.get("decoder")
                 msg["cpus"] = st.get("cpus")      # WS5 G: logical CPUs, once
+                msg["build"] = st.get("build")    # WS6: the commit Z runs, once
             if seq % ping_every == 0:            # ~10 probes/s, independent of input rate
                 msg["pts"] = time.monotonic()
             await ws.send(json.dumps(msg))
@@ -331,6 +370,14 @@ async def main():
                 log.writerow([round(time.time(), 3), src, codec, tick, first,
                               round(ms, 1), round(cost_ms, 1),
                               round(st["rzy"], 1)])
+            elif first and s >= st.get("run_seq0", 0):
+                # The frame arrived after its input left the history. Counting it is the
+                # difference between "latency was never measured" and a number that reads
+                # like a fast frame: a censored row is a floor, not a measurement.
+                # Frames from the PREVIOUS run carry older sequence numbers and are not
+                # censored latency - counting them inflated every run after the first
+                # (1, 2, 3 ... 8 across a session).
+                st["censored"] = st.get("censored", 0) + 1
             nframes += 1
             fps_count += 1
             now = time.monotonic()
@@ -390,6 +437,7 @@ async def main():
                 elif kind == "reset_resources":
                     # WS5 G: averages must cover the run, not the process life
                     resources.reset()
+                    machine_sampler.reset()   # WS6
                     res_at[0] = 0.0
                 elif kind == "render":
                     # WS5 render load: N x the raster work per frame, same pixels.
@@ -463,6 +511,8 @@ async def main():
                         st["pattern"] = m.get("pattern", st["pattern"])
                         st["test_state"] = "running"
                         st["test_t0"] = time.monotonic()
+                        st["censored"] = 0          # WS6: per-run counter
+                        st["run_seq0"] = seq + 1    # older seqs belong to the last run
                         # WS5 G: these costs belong to THIS run. decode/copy/
                         # render/present are written only when a frame (or a
                         # state message) arrives, so without this a run that
@@ -562,6 +612,19 @@ async def main():
                 if not frames:
                     continue
                 pil = frames[-1]
+                if needs_resync(st.get("frame_size"), pil):
+                    # WS6: the stream changed resolution under a live decoder. Without this the
+                    # client kept its old context and presented nothing while X believed it was
+                    # streaming - measured at 0 fps on every resolution change.
+                    st["frame_size"] = (pil.width, pil.height)
+                    decoder = H264Decoder(C.Z_DECODER)
+                    dec_src, need_key = src, True
+                    st["want_idr"] = True
+                    st["decoder"], st["decoder_changed"] = decoder.name, True
+                    print("[%s] stream resized to %dx%d: decoder reset, keyframe requested"
+                          % (time.strftime("%X"), pil.width, pil.height))
+                else:
+                    st["frame_size"] = (pil.width, pil.height)
                 # WS5 G: the copy out of PIL is its own cost (6.2 MB at 1080p)
                 # and was previously hidden inside the inferred "present" time.
                 t_copy = time.perf_counter()

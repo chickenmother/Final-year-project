@@ -1,7 +1,7 @@
 # Measured datasets
 
 `logs/` is git-ignored, so the tables the report quotes are archived here. **Only one dataset is
-current**: `recheck_20261205/`, the 98-run session that every number in
+current**: `session_20261206/`, the 131-run session that every number in
 [docs/tests_result.md](../tests_result.md) comes from. The other folders are *records*: they keep
 their published tables, their session manifest and their README, but their raw run folders live on
 the measurement machine under `logs/reports/archive/<dataset>/runs/` and are not in the repository.
@@ -10,7 +10,8 @@ the measurement machine under `logs/reports/archive/<dataset>/runs/` and are not
 
 | folder | what it is |
 |---|---|
-| **`recheck_20261205/`** | **the newest full matrix**: 5 placement patterns × 2 resolutions × 3 load levels × 2 latency conditions, 5 s warm-up + 60 s window, dashboard closed, client window visible. 98 runs, one build. Eight aggregate tables (`comparison_*.md/.csv/.png`) and one manifest per matrix. **Quote this one.** |
+| **`session_20261206/`** | **the newest full matrix**: 5 placement patterns × 2 video settings × 3 load levels × 2 latency conditions, plus the eleven grid combinations, both load sweeps and the spike cells. 5 s warm-up + 60 s window. 131 runs, one session. Eight aggregate tables (`comparison_*.md/.csv/.png`), one manifest per matrix and `sheets.md` with every run behind every median. **Quote this one.** |
+| `recheck_20261205/` | the previous full matrix (98 runs, 2026-12-05). Kept as the reproducibility comparison `docs/test_history.md` cites; superseded cell by cell, not repudiated. |
 
 ## Kept in the repository because they cannot be re-measured
 
@@ -19,10 +20,11 @@ the measurement machine under `logs/reports/archive/<dataset>/runs/` and are not
 | **`hardware_codec/`** | needs Y on `h264_nvenc` and Z on `h264_qsv` — a different build | 13 |
 | **`legacy_fallback/`** | calibrated fallback thresholds set by environment, 200 ms for 15 s | 2 |
 | **`local_floor/`** | one machine, no network (`tools/local_bench.py`) | 3 |
+| **`hardware_1080p/`** | the encoder A/B at 720p60 and 1080p60: Y rebuilt on `h264_nvenc` between the arms | 12 |
 
 ## Records of earlier measurements (runs kept locally)
 
-Each of these measured something real and is superseded by `recheck_20261205/`. The folder holds
+Each of these measured something real and is superseded by `session_20261206/`. The folder holds
 the published table and the manifest; the runs are at `logs/reports/archive/<dataset>/runs/` on the
 measurement machine. `docs/test_history.md` records what each one showed and why it was replaced.
 
@@ -55,7 +57,7 @@ measurement machine. `docs/test_history.md` records what each one showed and why
 powershell -ExecutionPolicy Bypass -File tools\rerun_all.ps1
 
 # archive a re-measured dataset from its aggregate tables + manifest
-.\tools\archive_dataset.ps1 -Dataset recheck_20261205 -Copy "campaign_v3=comparison_campaign"
+.\tools\archive_dataset.ps1 -Dataset session_20261206 -Copy "campaign_v3=comparison_campaign"
 
 # the documents' tables (fails if they drift from the runs)
 .\venv\Scripts\python.exe tools\results_sheet.py --check

@@ -1,0 +1,29 @@
+{
+  "name": "Grid - Offload D/E (A,B,C on X, D,E on Y) - 1080p60, none (real link)",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "custom",
+  "input_pattern": "strafe",
+  "render_overdraw": 32,
+  "x_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "placement_tasks": {
+    "A": "X",
+    "B": "X",
+    "C": "X",
+    "D": "Y",
+    "E": "Y",
+    "L": "X"
+  },
+  "events": []
+}

@@ -1,0 +1,88 @@
+{
+  "started": "2026-12-06T18:34:11",
+  "finished": "2026-12-06T18:37:37",
+  "commit": "d0e37d3",
+  "branch": "dev",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "ws://100.110.89.20:8001",
+  "video_freeze": {},
+  "link": {
+    "host": "100.110.89.20",
+    "port": 8001,
+    "ok": true,
+    "min_ms": 31.96,
+    "median_ms": 45.11,
+    "samples": 3
+  },
+  "repeat": 3,
+  "gap_s": 3.0,
+  "cells": [
+    {
+      "plan": "ws5_1080p30_all_edge",
+      "path": "tools\\plans\\ws5_1080p30_all_edge.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261206-183414",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_1080p30_all_edge",
+      "path": "tools\\plans\\ws5_1080p30_all_edge.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261206-183523",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "ws5_1080p30_all_edge",
+      "path": "tools\\plans\\ws5_1080p30_all_edge.json",
+      "repeat": 3,
+      "attempts": 1,
+      "report": "20261206-183631",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261206-183414",
+    "20261206-183523",
+    "20261206-183631"
+  ],
+  "ok": true,
+  "comparison": "logs\\reports\\campaign_v3_b_1080p30.md",
+  "video_observed": [
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 30,
+      "stream_every": 2
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 30,
+      "stream_every": 2
+    },
+    {
+      "tier": "y",
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 30,
+      "stream_every": 2
+    }
+  ],
+  "plans": [
+    "tools\\plans\\ws5_1080p30_all_edge.json"
+  ]
+}

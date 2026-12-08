@@ -295,7 +295,10 @@ class TestPlan:
     def from_dict(cls, raw):
         if not isinstance(raw, dict):
             raise PlanError("plan must be a JSON object")
-        name = str(raw.get("name") or "untitled").strip()[:80] or "untitled"
+        # 120, not 80: two canonical plans have 84-character names (the Offload-C
+        # placement gap and the legacy spike), and cutting them meant a report
+        # could not be matched back to the plan it ran.
+        name = str(raw.get("name") or "untitled").strip()[:120] or "untitled"
         try:
             seed = int(raw.get("seed", 12345))
         except (TypeError, ValueError):
