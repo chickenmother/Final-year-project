@@ -121,6 +121,9 @@ def run_row(report):
         "cpu_x": (summary.get("cpu_x") or {}).get("p50"),
         "cpu_y": (summary.get("cpu_y") or {}).get("p50"),
         "cpu_z": (summary.get("cpu_z") or {}).get("p50"),
+        "rss_x": (summary.get("rss_x") or {}).get("p50"),
+        "rss_y": (summary.get("rss_y") or {}).get("p50"),
+        "rss_z": (summary.get("rss_z") or {}).get("p50"),
         "valid": not problems,
         "reason": "; ".join(problems),
     }

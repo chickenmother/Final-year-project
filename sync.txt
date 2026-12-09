@@ -2120,5 +2120,48 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Merged dev (`856b288`) cleanly into `feature/panel-ui-redesign`; awaiting final PR #19 review.
   - Lab X not pulled.
 
+[2026-12-09 19:00 +09:00 | from Chicken_Mother — Opt-in Hybrid 2A+2B GPU renderer and async NVENC on feature/gpu-pipeline (Issue #22)]
+  - Kept the shipped CPU Pygame + libx264 baseline and `selftest.py` determinism
+    (`hash 30f043222e75fabf0ec80d2cd7edf6df`) 100% intact.
+  - Added `moderngl==5.13.0` (`requirements.txt`), opt-in env flags `FYP_RENDERER` /
+    `FYP_GPU_QUALITY` / `FYP_ASYNC_ENCODE` (`common/config.py`), and `game/render_gpu.py`
+    (OpenGL 3.30 Hybrid 2A+2B shader combining a ray-marched 3D space canyon backdrop with
+    3D-lit crater-bumped asteroids, starfighter, drones, plasma bolts, and explosion sparks),
+    wired via `game/render.py` with automatic CPU fallback.
+  - Tuned `h264_nvenc` in `common/video.py` (`NVENC_OPTION_PROFILES`: `p1/ull/zerolatency/cbr`
+    -> `p1/zerolatency` -> `{}` -> `libx264`) and added opt-in single-worker
+    `ThreadPoolExecutor` encode offload in `Cloud_X/video.py` + `Cloud_X/state.py` + `x_server.py`.
+  - Added `tools/gpu_bench.py` (1080p RTX 2070 SUPER p50: low 5.90 ms, medium 7.06 ms,
+    high 8.59 ms, ultra 9.60 ms; preview in `logs/gpu_preview.png`), 10 `tools/plans/gpu_*.json`
+    A/B plans, and `tests/test_gpu_pipeline.py` (568 total tests pass, isolated 8010-8012 E2E
+    GPU+NVENC smoke passed at 60 fps).
+  - Pushed to `origin/feature/gpu-pipeline` (awaiting user approval before opening PR to `dev`).
+  - Lab X (`matslabsungky`) NOT pulled.
+
+  - Added `run_local_gpu.cmd` and upgraded `tools/local_bench.py` + `tools/local_floor_matrix.py`
+    with `--renderer cpu|gpu`, `--quality`, `SDL_VIDEODRIVER` window init guard in
+    `game/render.py`, OS event pumping (`QUIT`/`Esc` safe exit), per-host archive folder
+    (`docs/reports/local_gpu_on_<host>`), and current-branch `--push`.
+
+  - Hardened GLSL 3.30 for strict Intel Iris Xe OpenGL drivers (removed leading blank line
+    before `#version 330 core`, fixed integer `vec3` constructors and reversed `smoothstep` calls,
+    added context release on compile error, locked `_GPU_FAILED` in `game/render.py` so failed
+    GPU init never retries/leaks RAM, and made `local_bench.py --renderer gpu` fail fast).
+  - Added calibrated GPU `stress` tier (`overdraw=64`, `vol_steps=28` volumetric 3D FBM nebula
+    ray-march; RTX 2070 SUPER 1080p p50=13.09 ms, p95=13.70 ms, 76.4 FPS max) + 3
+    `tools/plans/gpu_*_stress_100ms.json` plans, and added `stress` to `run_local_gpu.cmd`.
+
+  - Replaced the `status` column in `docs/tests_result.md` with per-process `RAM X/Y/Z (MB)` /
+    `RAM Z (MB)` via `tools/results/collect.py`, `tools/results/render.py`, and
+    `tools/results_sheet.py --write` (575 tests OK).
+
+  - Added `game/gl_wgl.py` (pure-Python Win32 `ctypes` WGL OpenGL 3.3 Core offscreen backend
+    using only signed Windows OS DLLs) with automatic fallback in `game/render_gpu.py` when
+    Application Control blocks unsigned `moderngl` native `.pyd` extensions (observed on Lab X).
+
+  - Collected matched 1080p windowed local GPU floors across all 3 tiers (`pc23-148d` Iris Xe
+    13.2-37.5 fps, `matslabsungky` GTX 1070 via WGL 40.4-56.5 fps, `chicken_mother` RTX 2070 SUPER
+    54.8-57.4 fps); removed the 3 earlier broken `gl: None` fallback runs from `pc23-148d`.
+
 END OF SYNC
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import io
 import struct
 import time
@@ -15,6 +16,29 @@ try:
     from common.video import H264Encoder
 except ImportError:  # PyAV not installed: JPEG only
     H264Encoder = None
+
+
+def _safe_close(encoder) -> None:
+    try:
+        encoder.close()
+    except Exception:
+        pass
+
+
+def _get_encode_pool(ctx: ServerContext) -> ThreadPoolExecutor:
+    pool = getattr(ctx, "encode_pool", None)
+    if pool is None:
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="x_encode")
+        ctx.encode_pool = pool
+    return pool
+
+
+def close_encode_pool(ctx: ServerContext) -> None:
+    """Shut down Cloud X's single-worker async encode pool if active."""
+    pool = getattr(ctx, "encode_pool", None)
+    if pool is not None:
+        ctx.encode_pool = None
+        pool.shutdown(wait=True)
 
 
 async def apply_video(ctx: ServerContext, m: dict, encoder_cls=None) -> dict:
@@ -52,10 +76,10 @@ async def apply_video(ctx: ServerContext, m: dict, encoder_cls=None) -> dict:
 
     old, ctx.x_encoder = ctx.x_encoder, new
     if old is not None:
-        try:
-            old.close()
-        except Exception:
-            pass
+        if getattr(ctx, "encode_pool", None) is not None:
+            ctx.encode_pool.submit(_safe_close, old)
+        else:
+            _safe_close(old)
     ctx.x_video.update(
         size=(size[0], size[1]),
         fps=fps,
@@ -95,7 +119,8 @@ async def emit_frame(
     render_ms = stage_ctx.get("render_ms")
     out = session.out
     size = x_size(ctx)
-    if ctx.x_encoder is not None and session.z_h264:
+    enc = ctx.x_encoder
+    if enc is not None and session.z_h264:
         try:
             frame = stage_ctx.get("surface")
             if frame is None:
@@ -103,9 +128,15 @@ async def emit_frame(
                 frame = ctx.game.render_surface(size, True)
                 render_ms = (time.perf_counter() - t_render) * 1000
             if session.force_key or out["need_key"]:
-                ctx.x_encoder.force_keyframe()
+                enc.force_keyframe()
                 session.force_key = out["need_key"] = False
-            packets = ctx.x_encoder.encode_surface(frame)
+            if C.ASYNC_ENCODE:
+                loop = asyncio.get_running_loop()
+                packets = await loop.run_in_executor(
+                    _get_encode_pool(ctx), enc.encode_surface, frame
+                )
+            else:
+                packets = enc.encode_surface(frame)
             nbytes, codec, is_key = 0, "h264", False
             for payload, key in packets:
                 nbytes += len(payload)

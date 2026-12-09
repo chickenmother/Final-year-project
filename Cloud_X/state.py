@@ -38,6 +38,7 @@ class ServerContext:
     resync: bool = False
     game_over_sent: bool = False
     x_encoder: Any = None
+    encode_pool: Any = None
     log_f: Any = None
     log_w: Any = None
     n_logged: int = 0

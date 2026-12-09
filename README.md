@@ -134,6 +134,7 @@ FYP/
 ├── requirements.txt             # pinned packages (identical on all 3 machines)
 ├── .gitignore                   # venv, caches, logs, secrets, IDE files
 ├── run_local.cmd                # single-PC demo: X, Y and Z on 127.0.0.1
+├── run_local_gpu.cmd            # live windowed local GPU bench on Z/X/Y (+ --push)
 ├── run_panel.cmd                # WS2.2 test control panel (Y_IP [plan.json])
 ├── compare.cmd                  # WS4.2 report comparison (any cwd; see WS4.2)
 ├── run_x.cmd / run_y.cmd / run_z.cmd
@@ -179,7 +180,9 @@ FYP/
 │   ├── simulation.py            # HP, bullets, bots, waves, snapshot/restore
 │   ├── hitreg.py                # spatial grid and damage helpers
 │   ├── effects.py               # pooled explosion particles
-│   ├── render.py                # world/HP/particle renderer
+│   ├── render.py                # world/HP/particle renderer (+ opt-in GPU dispatch)
+│   ├── render_gpu.py            # opt-in Hybrid 2A+2B OpenGL 3.3 GPU renderer (ModernGL + WGL)
+│   ├── gl_wgl.py                # pure-Python ctypes Win32 WGL OpenGL 3.3 backend fallback
 │   ├── settings.py              # game_config.json loader/validator
 │   └── workload.py              # light / medium / heavy profiles
 ├── ui/                          # Z pygame menus and overlays
@@ -191,6 +194,7 @@ FYP/
 │   └── dashboard.html           # live mode/RTT/lag/game state + latency slider
 ├── tools/
 │   ├── test_cli.py              # WS2.1 test driver
+│   ├── gpu_bench.py             # GPU shader latency benchmark & preview PNG generator
 │   ├── compare_reports.py       # WS4.2 cross-pattern comparison (md/csv)
 │   ├── report_peek.py           # print one report's summary + WS3.5 chain fields
 │   ├── check_plans.py           # load/validate every bundled plan (schema gate)
@@ -232,6 +236,7 @@ FYP/
 │   ├── test_game_core.py
 │   ├── test_testplan.py
 │   ├── test_report.py
+│   ├── test_gpu_pipeline.py     # GPU shader, NVENC fallback, and async encode tests
 │   ├── test_panel_model.py      # WS2.2 plan/progress/protocol logic
 │   ├── test_panel_smoke.py      # WS2.2 Tk build + close
 │   ├── test_xstats.py           # WS2.3 rolling encoder stats
@@ -1193,12 +1198,16 @@ Network and streaming tunables live in `common/config.py`:
 | `X_BITRATE` | `FYP_X_BITRATE` | `4000000` | target H.264 bitrate (4 Mbps) |
 | `X_GOP` | `FYP_X_GOP` | `120` | keyframe interval; scene-cut IDRs disabled |
 | `X_INTRA_REFRESH` | `FYP_X_INTRA_REFRESH` | off | no periodic IDR; **set the same value on Z** |
+| `RENDERER` | `FYP_RENDERER` | `cpu` | opt-in `gpu` selects the Hybrid 2A+2B ModernGL shader in `game/render_gpu.py` (with automatic CPU fallback) |
+| `GPU_QUALITY` | `FYP_GPU_QUALITY` | `medium` | baseline shader tier (`low`/`medium`/`high`/`ultra`); `render_overdraw` escalates dynamically |
+| `ASYNC_ENCODE` | `FYP_ASYNC_ENCODE` | `0` | opt-in (`1`) offloads Cloud X H.264 encoding onto a 1-worker thread pool |
 | `Y_SIZE` | `FYP_Y_SIZE` | `960x540` | Edge Y capture size |
 | `Y_QUALITY` | `FYP_Y_QUALITY` | `55` | Edge Y JPEG quality |
 | `Y_CODEC`, `Y_ENCODER` | `FYP_Y_CODEC`, `FYP_Y_ENCODER` | `h264`, `libx264` | fallback stream codec/encoder |
 | `Y_BITRATE` | `FYP_Y_BITRATE` | `2000000` | Edge H.264 bitrate |
 | `Y_GOP` | `FYP_Y_GOP` | `10` | Edge keyframe interval |
 | — | `FYP_VIDEO_SIZE`, `FYP_VIDEO_FPS` | unset | campaign freeze: overrides every plan's `x_video`/`y_video` (e.g. `1280x720`, `30`), so a whole matrix shares one video setting; recorded in `video_applied`/`video_applied_y` |
+| — | `SDL_VIDEODRIVER` | unset | set to `dummy` for headless CI runs (`run_local_gpu.cmd` clears it for live windows) |
 | `HIGH_MS` | `FYP_HIGH_MS` | `80` | RTT above which a sample is “bad” (X → Y) |
 | `LOW_MS` | `FYP_LOW_MS` | `50` | RTT below which recovery can begin (Y → X) |
 | `BAD_COUNT` | `FYP_BAD_COUNT` | `3` | consecutive bad samples before switching to Y |

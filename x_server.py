@@ -15,6 +15,7 @@ from Cloud_X import (
     SessionState,
     apply_video,
     build_stats_payload,
+    close_encode_pool,
     default_x_video,
     emit_frame,
     emit_pixels,
@@ -81,6 +82,7 @@ async def main():
                   f"(placement is set by Y's router)")
             await asyncio.Future()
     finally:
+        close_encode_pool(CTX)
         if CTX.x_encoder is not None:
             CTX.x_encoder.close()
         CTX.log_f.close()

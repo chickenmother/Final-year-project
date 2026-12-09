@@ -75,3 +75,11 @@ py -3.13 -m venv venv
   `$env:FYP_X_PORT="8011"` for X; `$env:FYP_X_PORT="8011"; $env:FYP_Y_PORT_Z="8010";
   $env:FYP_Y_PORT_DASH="8012"` for Y; `$env:FYP_Y_URI="ws://127.0.0.1:8010"; $env:FYP_TEST="1"`
   for Z; then point the CLI at `--y ws://127.0.0.1:8012`.
+- Opt-in Hybrid GPU renderer & async tuned NVENC (Path A, leaves CPU baseline unchanged):
+  `$env:FYP_RENDERER="gpu"` (`cpu` default), `$env:FYP_GPU_QUALITY="low|medium|high|ultra|stress"`
+  (`render_overdraw` 2/8/32/64 escalates automatically), `$env:FYP_ASYNC_ENCODE="1"` (offloads Cloud X
+  H.264 encoding onto a single worker thread), `$env:FYP_X_ENCODER="h264_nvenc"`.
+  Benchmark + save preview PNG: `.\venv\Scripts\python.exe tools\gpu_bench.py --encode --out logs\gpu_preview.png`.
+  Live windowed local GPU floor on Z or X (auto-archives & pushes with `--push`):
+  `.\run_local_gpu.cmd --push` (or single run:
+  `.\venv\Scripts\python.exe tools\local_bench.py --renderer gpu --quality high --size 1920x1080`).

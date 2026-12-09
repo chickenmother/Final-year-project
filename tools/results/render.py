@@ -41,7 +41,7 @@ def _grid_header():
     return [
         "| placement | video | workload | condition | n (runs) | e2e p50 (ms) "
         "| \u0394 vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) "
-        "| CPU X/Y/Z (cores) | status |",
+        "| CPU X/Y/Z (cores) | RAM X/Y/Z (MB) |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
@@ -73,7 +73,7 @@ def combination_lines(runs):
             if not entries:
                 lines.append(
                     f"| {placement} | {video} | {workload} | {cond} | 0 "
-                    "| — | — | — | — | — | — | not measured |"
+                    "| — | — | — | — | — | — | — |"
                 )
                 continue
             rows = [e["row"] for e in entries]
@@ -82,7 +82,10 @@ def combination_lines(runs):
                 dash(median([r[f"cpu_{t}"] for r in rows]), 2)
                 for t in ("x", "y", "z")
             )
-            status = "measured" if key in designed else "extra"
+            ram = " / ".join(
+                dash(median([r.get(f"rss_{t}") for r in rows]), 0)
+                for t in ("x", "y", "z")
+            )
             base = real.get((placement, video, workload))
             here = median([r["e2e"] for r in rows if r.get("e2e") is not None])
             if cond == "none (real link)" or base is None or here is None:
@@ -95,7 +98,7 @@ def combination_lines(runs):
                 f"| {dash(median([r['p90'] for r in rows]))} "
                 f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
                 f"| {dash(median([wire_mbps(e['report'], r) for e, r in zip(entries, rows)]), 0)} "
-                f"| {cpu} | {status} |"
+                f"| {cpu} | {ram} |"
             )
         lines.append("")
     return lines
@@ -119,7 +122,7 @@ def baseline_lines(runs=None):
         return []
     lines = [
         "| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) "
-        "| p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |",
+        "| p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | RAM Z (MB) |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for key in sorted(
@@ -134,7 +137,8 @@ def baseline_lines(runs=None):
             f"| {dash(median([r['p90'] for r in rows]))} "
             f"| {dash(median([r['z_fps'] for r in rows]))}{bad} "
             f"| {dash(median([r['render'] for r in rows]))} "
-            f"| {dash(median([r['cpu_z'] for r in rows]), 2)} | measured |"
+            f"| {dash(median([r['cpu_z'] for r in rows]), 2)} "
+            f"| {dash(median([r.get('rss_z') for r in rows]), 0)} |"
         )
     lines.append("")
     return lines

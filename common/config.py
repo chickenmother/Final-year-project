@@ -116,3 +116,8 @@ Z_INPUT_HISTORY_S = float(os.environ.get("FYP_Z_INPUT_HISTORY_S", "10"))
 
 # Z measures the Z<->Y hop by sending {"pts": <clock>} every N input messages; Y echoes it.
 Z_PING_EVERY = int(os.environ.get("FYP_Z_PING_EVERY", "6"))
+
+# Opt-in GPU rendering and async Cloud X encode (defaults keep shipped CPU baseline unchanged).
+RENDERER = os.environ.get("FYP_RENDERER", "cpu").strip().lower()
+GPU_QUALITY = os.environ.get("FYP_GPU_QUALITY", "medium").strip().lower()
+ASYNC_ENCODE = os.environ.get("FYP_ASYNC_ENCODE", "0") == "1"
