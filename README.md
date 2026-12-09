@@ -206,7 +206,8 @@ FYP/
 │   │   ├── link.py              # background YLink dashboard websocket client
 │   │   ├── system.py            # End Z launch/focus & folder open helpers
 │   │   ├── report_actions.py    # ReportActionsMixin (graph/CSV/report actions)
-│   │   └── app.py               # PanelApp coordinator & CLI entrypoint
+│   │   ├── app.py               # PanelApp coordinator & CLI entrypoint
+│   │   └── theme.py             # dark slate ttk palette, status pills, KPI & filter helpers
 │   ├── results_sheet.py         # generated table CLI & tools.results compatibility facade
 │   ├── results/                 # modular results-sheet generator package
 │   │   ├── registry.py          # frozen dataset lists, axis orders, cell-design loader

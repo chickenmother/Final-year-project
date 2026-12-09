@@ -2082,5 +2082,19 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed milestone commits to origin/refactor/common; awaiting user approval to open/squash-merge
     PR into dev and close Issue #16. Lab X not pulled.
 
+[2026-12-09 16:45 +09:00 | from Chicken_Mother — Tk Test Control Panel UI redesign on feature/panel-ui-redesign (Issue #18)]
+  - Merged common/ PR #17 (`9bcf037`) into dev, closed Issue #16, and archived the 6 completed
+    refactor plans into docs/archive/ (`8bb2ec7` on dev).
+  - Added tools/panel/theme.py with a dark slate `clam` ttk theme, high-contrast dark graph palette
+    mapping, semantic phase/link pills, bundled plan filter helper, and Hero KPI card summary helper.
+  - Replaced the crowded 36-row metrics grid in tools/panel/widgets_right.py with 4 Hero KPI cards
+    (`E2E LATENCY`, `FRAME RATE`, `LINK RTT`, `ACTIVE TIER`) above a 4-tab `ttk.Notebook`
+    (`Overview`, `Latency & Tasks`, `Video & Encode`, `System`), plus dark GraphCanvas, striped
+    ReportsPanel, and dark JSON dialog.
+  - Updated tools/panel/widgets_left.py (filterable bundled plan picker, dark striped events tree,
+    dark timeline box) and tools/panel/app.py (modernized topbar with link pill, footer, phase pills).
+  - Added unit & Tk UI tests in tests/test_panel_ui.py and documented theme.py in README.md.
+  - Lab X not pulled.
+
 END OF SYNC
 

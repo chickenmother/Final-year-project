@@ -61,13 +61,13 @@ _WIDE_KEYS = {"placement", "chain", "x_video", "y_video"}
 
 METRIC_TABS = (
     ("Overview", ("placement", "chain", "mode", "linked", "z", "z_display",
-                  "paused", "gates", "panels")),
+                  "paused")),
     ("Latency & Tasks", ("e2e", "e2e_raw", "rtt", "delay", "rtt_zy", "offload",
                          "task_sim", "task_hit", "task_render", "task_encode")),
     ("Video & Encode", ("x_video", "y_video", "x_fps", "y_fps", "z_fps",
-                        "x_encode", "x_encode_p95", "x_kf", "x_kb", "y_kb",
-                        "decoder", "load", "z_decode", "z_render", "z_present")),
-    ("System", ("cpu", "rss", "z_display", "decoder", "load", "gates", "panels")),
+                        "x_encode", "x_encode_p95", "x_kf", "x_kb", "y_kb")),
+    ("System", ("cpu", "rss", "z_display", "decoder", "load", "z_decode",
+                "z_render", "z_present", "gates", "panels")),
 )
 
 _KPI_CARDS = (
@@ -83,7 +83,7 @@ class RunPanel(ttk.LabelFrame):
 
     def __init__(self, parent, callbacks, progress_var=None, next_var=None):
         super().__init__(parent, text="Run Control", style="Card.TLabelframe",
-                         padding=(10, 8))
+                         padding=(8, 6))
         self.columnconfigure(0, weight=1)
         self.progress_var = progress_var or tk.StringVar(value="idle")
         self.next_var = next_var or tk.StringVar(value="-")
@@ -116,7 +116,7 @@ class RunPanel(ttk.LabelFrame):
 
         self.bar = ttk.Progressbar(
             self, maximum=1.0, style="Accent.Horizontal.TProgressbar")
-        self.bar.grid(row=1, column=0, sticky="ew", pady=(7, 7))
+        self.bar.grid(row=1, column=0, sticky="ew", pady=(5, 5))
 
         buttons = ttk.Frame(self, style="Surface.TFrame")
         buttons.grid(row=2, column=0, sticky="ew")
@@ -142,7 +142,7 @@ class MetricsPanel(ttk.LabelFrame):
 
     def __init__(self, parent):
         super().__init__(parent, text="Live Telemetry", style="Card.TLabelframe",
-                         padding=(10, 8))
+                         padding=(8, 6))
         self.columnconfigure(0, weight=1)
         self.metric_vars = {
             key: tk.StringVar(value="-")
@@ -152,7 +152,7 @@ class MetricsPanel(ttk.LabelFrame):
         self.tabs = {}
 
         kpi_row = ttk.Frame(self, style="Surface.TFrame")
-        kpi_row.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        kpi_row.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         for col, (title, val_key, sub_key, accent_fg) in enumerate(_KPI_CARDS):
             kpi_row.columnconfigure(col, weight=1, uniform="kpi")
             card = tk.Frame(
@@ -161,7 +161,7 @@ class MetricsPanel(ttk.LabelFrame):
                 highlightbackground=PALETTE["border"],
                 highlightthickness=1,
                 padx=8,
-                pady=6,
+                pady=4,
             )
             pad_r = 0 if col == len(_KPI_CARDS) - 1 else 6
             card.grid(row=0, column=col, sticky="nsew", padx=(0, pad_r))
@@ -198,7 +198,7 @@ class MetricsPanel(ttk.LabelFrame):
         self.notebook.grid(row=1, column=0, sticky="nsew")
         for tab_name, keys in METRIC_TABS:
             frame = ttk.Frame(self.notebook, style="Surface.TFrame",
-                              padding=(6, 6))
+                              padding=(6, 4))
             self._populate_tab(frame, tab_name, keys)
             self.notebook.add(frame, text=tab_name)
             self.tabs[tab_name] = frame
@@ -213,11 +213,11 @@ class MetricsPanel(ttk.LabelFrame):
         for key in wide:
             ttk.Label(frame, text=_METRIC_LABELS[key],
                       style="Muted.TLabel").grid(
-                row=row, column=0, sticky="nw", padx=(0, 8), pady=2)
+                row=row, column=0, sticky="nw", padx=(0, 8), pady=1)
             var = self.metric_vars.setdefault(key, tk.StringVar(value="-"))
             ttk.Label(frame, textvariable=var, style="Mono.TLabel",
                       wraplength=420, justify="left", anchor="w").grid(
-                row=row, column=1, columnspan=3, sticky="ew", pady=2)
+                row=row, column=1, columnspan=3, sticky="ew", pady=1)
             row += 1
 
         for idx, key in enumerate(paired):
@@ -226,12 +226,12 @@ class MetricsPanel(ttk.LabelFrame):
             ttk.Label(frame, text=_METRIC_LABELS[key],
                       style="Muted.TLabel").grid(
                 row=target_row, column=col * 2, sticky="w",
-                padx=(0, 6), pady=2)
+                padx=(0, 6), pady=1)
             var = self.metric_vars.setdefault(key, tk.StringVar(value="-"))
             ttk.Label(frame, textvariable=var, style="Mono.TLabel",
                       width=16, anchor="w").grid(
                 row=target_row, column=col * 2 + 1, sticky="w",
-                padx=(0, 12), pady=2)
+                padx=(0, 12), pady=1)
 
         if paired:
             row += (len(paired) + 1) // 2
@@ -240,7 +240,7 @@ class MetricsPanel(ttk.LabelFrame):
                 frame,
                 text="intra-refresh needs Z started with FYP_X_INTRA_REFRESH=1",
                 style="Muted.TLabel",
-            ).grid(row=row, column=0, columnspan=4, sticky="w", pady=(4, 0))
+            ).grid(row=row, column=0, columnspan=4, sticky="w", pady=(2, 0))
 
     def update_metrics(self, values):
         data = values or {}
@@ -256,15 +256,15 @@ class GraphCanvas(ttk.LabelFrame):
 
     def __init__(self, parent):
         super().__init__(parent, text="Live / Report Graph",
-                         style="Card.TLabelframe", padding=(10, 6))
+                         style="Card.TLabelframe", padding=(8, 6))
         self.live_samples = []
         self.graph_report = None
         self.graph_var = tk.StringVar(value="live (no run yet)")
         ttk.Label(self, textvariable=self.graph_var, style="Accent.TLabel",
-                  font=FONTS["mono_small"]).pack(anchor="w", pady=(0, 4))
+                  font=FONTS["mono_small"]).pack(anchor="w", pady=(0, 3))
         self.canvas = tk.Canvas(
             self,
-            height=180,
+            height=155,
             background=PALETTE["graph_bg"],
             highlightthickness=1,
             highlightbackground=PALETTE["border"],
