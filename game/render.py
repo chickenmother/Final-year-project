@@ -2,7 +2,6 @@
 import io
 import os
 
-os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame
@@ -10,8 +9,11 @@ from PIL import Image
 
 IMG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images")
 
-pygame.display.init()
-pygame.display.set_mode((1, 1))
+if not pygame.display.get_init():
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    pygame.display.init()
+if pygame.display.get_surface() is None:
+    pygame.display.set_mode((1, 1))
 
 
 def _load(name, fallback_size, fallback_color):

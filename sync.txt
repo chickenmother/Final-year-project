@@ -2138,5 +2138,10 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed to `origin/feature/gpu-pipeline` (awaiting user approval before opening PR to `dev`).
   - Lab X (`matslabsungky`) NOT pulled.
 
+  - Added `run_local_gpu.cmd` and upgraded `tools/local_bench.py` + `tools/local_floor_matrix.py`
+    with `--renderer cpu|gpu`, `--quality`, `SDL_VIDEODRIVER` window init guard in
+    `game/render.py`, OS event pumping (`QUIT`/`Esc` safe exit), per-host archive folder
+    (`docs/reports/local_gpu_on_<host>`), and current-branch `--push`.
+
 END OF SYNC
 

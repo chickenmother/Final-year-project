@@ -80,3 +80,6 @@ py -3.13 -m venv venv
   (`render_overdraw` 2/8/32 escalates automatically), `$env:FYP_ASYNC_ENCODE="1"` (offloads Cloud X
   H.264 encoding onto a single worker thread), `$env:FYP_X_ENCODER="h264_nvenc"`.
   Benchmark + save preview PNG: `.\venv\Scripts\python.exe tools\gpu_bench.py --encode --out logs\gpu_preview.png`.
+  Live windowed local GPU floor on Z or X (auto-archives & pushes with `--push`):
+  `.\run_local_gpu.cmd --push` (or single run:
+  `.\venv\Scripts\python.exe tools\local_bench.py --renderer gpu --quality high --size 1920x1080`).

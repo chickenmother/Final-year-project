@@ -134,6 +134,7 @@ FYP/
 ├── requirements.txt             # pinned packages (identical on all 3 machines)
 ├── .gitignore                   # venv, caches, logs, secrets, IDE files
 ├── run_local.cmd                # single-PC demo: X, Y and Z on 127.0.0.1
+├── run_local_gpu.cmd            # live windowed local GPU bench on Z/X/Y (+ --push)
 ├── run_panel.cmd                # WS2.2 test control panel (Y_IP [plan.json])
 ├── compare.cmd                  # WS4.2 report comparison (any cwd; see WS4.2)
 ├── run_x.cmd / run_y.cmd / run_z.cmd
@@ -1205,6 +1206,7 @@ Network and streaming tunables live in `common/config.py`:
 | `Y_BITRATE` | `FYP_Y_BITRATE` | `2000000` | Edge H.264 bitrate |
 | `Y_GOP` | `FYP_Y_GOP` | `10` | Edge keyframe interval |
 | — | `FYP_VIDEO_SIZE`, `FYP_VIDEO_FPS` | unset | campaign freeze: overrides every plan's `x_video`/`y_video` (e.g. `1280x720`, `30`), so a whole matrix shares one video setting; recorded in `video_applied`/`video_applied_y` |
+| — | `SDL_VIDEODRIVER` | unset | set to `dummy` for headless CI runs (`run_local_gpu.cmd` clears it for live windows) |
 | `HIGH_MS` | `FYP_HIGH_MS` | `80` | RTT above which a sample is “bad” (X → Y) |
 | `LOW_MS` | `FYP_LOW_MS` | `50` | RTT below which recovery can begin (Y → X) |
 | `BAD_COUNT` | `FYP_BAD_COUNT` | `3` | consecutive bad samples before switching to Y |

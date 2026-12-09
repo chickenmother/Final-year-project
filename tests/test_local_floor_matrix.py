@@ -101,5 +101,31 @@ class ArchiveTests(unittest.TestCase):
             self.assertFalse((root / "dataset" / "runs" / "skip-1").exists())
 
 
+class GpuMatrixHelpersTests(unittest.TestCase):
+    def test_build_gpu_configs_and_bench_args(self):
+        cfgs = matrix.build_gpu_configs(repeats=1, include_1080p=True, include_720p=False)
+        self.assertEqual(
+            cfgs,
+            [
+                ("1920x1080", "medium", 1, 1, "gpu", "low"),
+                ("1920x1080", "medium", 16, 1, "gpu", "high"),
+                ("1920x1080", "medium", 32, 1, "gpu", "ultra"),
+            ],
+        )
+        args = matrix.bench_args(cfgs[1], duration=20, warmup=3)
+        self.assertEqual(args[args.index("--overdraw") + 1], "16")
+        self.assertEqual(args[args.index("--renderer") + 1], "gpu")
+        self.assertEqual(args[args.index("--quality") + 1], "high")
+
+        cfgs_720 = matrix.build_gpu_configs(repeats=1, include_1080p=False)
+        self.assertTrue(all(c[0] == "1280x720" for c in cfgs_720))
+
+    def test_default_archive_path_and_current_branch(self):
+        self.assertEqual(matrix.default_archive_path("cpu"), matrix.DEFAULT_ARCHIVE)
+        gpu_dir = matrix.default_archive_path("gpu", "PC23-148D")
+        self.assertEqual(gpu_dir.name, "local_gpu_on_pc23-148d")
+        self.assertTrue(bool(matrix.current_git_branch()))
+
+
 if __name__ == "__main__":
     unittest.main()
