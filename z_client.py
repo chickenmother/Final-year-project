@@ -23,6 +23,7 @@ from Client_Z import (
     default_client_state,
     default_display_state,
     fetch_leaderboard,
+    paint_ready_screen,
     run_interactive_mode,
     run_test_mode,
 )
@@ -81,6 +82,7 @@ async def main():
     ctx.st["cpus"] = ctx.resources.sample().get("cpus")
     ctx.st["build"] = build_commit()
     ctx.st["decoder_changed"] = True
+    paint_ready_screen(ctx)
 
     try:
         if test_mode:

@@ -51,6 +51,8 @@ def default_display_state(initial_size=(C.WIN_W, C.WIN_H)) -> dict[str, Any]:
         "size": tuple(initial_size),
         "fixed": (C.WIN_W, C.WIN_H),
         "verify": 0,
+        "needs_repair": False,
+        "last_health_check": 0.0,
     }
 
 

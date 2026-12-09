@@ -21,7 +21,12 @@ from Client_Z.decoder import (
     decode_jpeg_frame,
     present_client_state,
 )
-from Client_Z.display import apply_display, paint_frame, pump_events
+from Client_Z.display import (
+    apply_display,
+    paint_frame,
+    paint_ready_screen,
+    pump_events,
+)
 from Client_Z.state import (
     KEYMAP,
     ClientContext,
@@ -144,6 +149,15 @@ async def input_loop(ctx: ClientContext, ws) -> None:
         if st["test_mode"] and (
             st["game_over"] or st["test_state"] in ("ready", "finished")
         ):
+            if ctx.display.get("needs_repair") and ctx.screen is not None:
+                ensure_visible(
+                    ctx.screen,
+                    centre=True,
+                    insist=bool(ctx.stay_on_top),
+                    expect=(ctx.display.get("size") or ctx.screen.get_size()),
+                )
+                paint_ready_screen(ctx)
+                ctx.display["needs_repair"] = False
             nxt = time.monotonic()
             await asyncio.sleep(1 / max(1, C.Z_INPUT_HZ))
             continue
@@ -216,6 +230,8 @@ async def _handle_test_control(
     st = ctx.st
     cmd = m.get("cmd")
     if cmd == "start":
+        ctx.display["verify"] = 5
+        ctx.display["needs_repair"] = True
         if ctx.stay_on_top and ctx.screen is not None:
             ensure_visible(
                 ctx.screen,

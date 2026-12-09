@@ -2087,13 +2087,37 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     refactor plans into docs/archive/ (`8bb2ec7` on dev).
   - Added tools/panel/theme.py with a dark slate `clam` ttk theme, high-contrast dark graph palette
     mapping, semantic phase/link pills, bundled plan filter helper, and Hero KPI card summary helper.
-  - Replaced the crowded 36-row metrics grid in tools/panel/widgets_right.py with 4 Hero KPI cards
-    (`E2E LATENCY`, `FRAME RATE`, `LINK RTT`, `ACTIVE TIER`) above a 4-tab `ttk.Notebook`
-    (`Overview`, `Latency & Tasks`, `Video & Encode`, `System`), plus dark GraphCanvas, striped
-    ReportsPanel, and dark JSON dialog.
+  - Replaced the crowded 36-row metrics grid in tools/panel/widgets_right.py with Hero KPI cards
+    above a 4-tab `ttk.Notebook` (`Overview`, `Latency & Tasks`, `Video & Encode`, `System`), plus
+    dark GraphCanvas, striped ReportsPanel, and dark JSON dialog.
   - Updated tools/panel/widgets_left.py (filterable bundled plan picker, dark striped events tree,
     dark timeline box) and tools/panel/app.py (modernized topbar with link pill, footer, phase pills).
   - Added unit & Tk UI tests in tests/test_panel_ui.py and documented theme.py in README.md.
+  - Lab X not pulled.
+
+[2026-12-09 17:28 +09:00 | from Chicken_Mother — Client Z window visibility fix merged to dev (Issue #20, PR #21)]
+  - Investigated and fixed the Client Z titlebar-only / blank window bug (observed under TeamViewer
+    and DWM/SDL2 state changes):
+      * common/win.py: added `compute_window_size()` (uses `AdjustWindowRectEx` via
+        `outer_size_for_client()` and ignores `rect - client` delta when client < 64x64),
+        `desktop_size()`, `window_needs_repair()`, and hardened `ensure_visible()`.
+      * Client_Z/display.py & z_client.py: added `paint_ready_screen()` so startup/idle windows
+        present a valid surface to DWM; switched `apply_display()` to `desktop_size()`, periodic
+        2 s / event-triggered collapsed-surface recovery (`WINDOWEXPOSED`/`WINDOWRESTORED`/etc.).
+      * Client_Z/session.py & Client_Z/state.py: track `needs_repair` / `last_health_check`, reset
+        `verify=5` + `needs_repair=True` on test `start`, and repair idle collapsed windows in
+        `input_loop()`.
+  - Added regression tests in tests/test_display.py and tests/test_client_z_core.py. Merged into
+    dev via PR #21 (`856b288`), Issue #20 closed. Lab X not pulled.
+
+[2026-12-09 17:56 +09:00 | from Chicken_Mother — Panel KPI RES/HZ + live Apply fix on feature/panel-ui-redesign (PR #19)]
+  - Expanded Hero Key Pick-Up Strip to 6 KPI cards (`PLACEMENT`, `E2E LATENCY`, `Z FPS`,
+    `DELAY / RTT`, `CPU X / Y / Z`, `RES & HZ`) via `stream_res_hz()` and `placement_name()` in
+    tools/panel/state_model.py, plus `queued:` / `next_test` placement display in Run Control.
+  - Fixed `on_apply()` in tools/panel/app.py so bundled/custom `X` and `Y` resolution/fps
+    dropdowns are read via `video_blocks()`, `render_overdraw`/`client_overdraw` are preserved,
+    and active settings (`set_plan`, `placement`, `x_video`, `y_video`) push live to connected Y.
+  - Merged dev (`856b288`) cleanly into `feature/panel-ui-redesign`; awaiting final PR #19 review.
   - Lab X not pulled.
 
 END OF SYNC

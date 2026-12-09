@@ -12,6 +12,7 @@ from Client_Z.display import (
     format_overlay_text,
     idle_loop,
     paint_frame,
+    paint_ready_screen,
     pump_events,
 )
 from Client_Z.session import (
@@ -56,6 +57,7 @@ __all__ = [
     "is_foreground",
     "is_tick_jump",
     "paint_frame",
+    "paint_ready_screen",
     "present_client_state",
     "pump_events",
     "receiver_loop",
