@@ -84,7 +84,7 @@ float hash31(vec3 p) {{
     return fract((p.x + p.y) * p.z);
 }}
 
-float noise2(vec2 p) {{
+float vnoise2(vec2 p) {{
     vec2 i = floor(p);
     vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -95,7 +95,7 @@ float noise2(vec2 p) {{
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }}
 
-float noise3(vec3 p) {{
+float vnoise3(vec3 p) {{
     vec3 i = floor(p);
     vec3 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -116,8 +116,8 @@ float noise3(vec3 p) {{
 
 float fbm3(vec3 p) {{
     float v = 0.0;
-    v += 0.65 * noise3(p);
-    v += 0.35 * noise3(p * 2.07 + vec3(7.3, 13.1, 5.7));
+    v += 0.65 * vnoise3(p);
+    v += 0.35 * vnoise3(p * 2.07 + vec3(7.3, 13.1, 5.7));
     return v;
 }}
 
@@ -143,7 +143,7 @@ float fbm2(vec2 p, int octaves) {{
     mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
     for (int i = 0; i < 6; i++) {{
         if (i >= octaves) break;
-        v += a * noise2(p);
+        v += a * vnoise2(p);
         p = rot * p * 2.03 + vec2(11.3, 7.1);
         a *= 0.5;
     }}
@@ -355,8 +355,8 @@ void main() {{
             float ang = u_time * 0.35 + float(i) * 1.7;
             mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
             vec3 sp = vec3(rot * n.xy, n.z) * 3.6 + vec3(float(i) * 2.3);
-            float bump = noise3(sp) * 0.5 + noise3(sp * 2.4) * 0.25;
-            n = normalize(n + vec3(bump - 0.38, (noise3(sp + 5.1) - 0.5) * 0.5, 0.15) * 0.55);
+            float bump = vnoise3(sp) * 0.5 + vnoise3(sp * 2.4) * 0.25;
+            n = normalize(n + vec3(bump - 0.38, (vnoise3(sp + 5.1) - 0.5) * 0.5, 0.15) * 0.55);
 
             float ndl = max(dot(n, lightDir), 0.0);
             float rim = pow(max(1.0 - max(dot(n, viewDir), 0.0), 0.0001), 2.5);

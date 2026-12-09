@@ -63,6 +63,12 @@ class GpuShaderParamsTests(unittest.TestCase):
         # Explicit higher quality is never downgraded by overdraw=1
         self.assertEqual(render_gpu.gpu_shader_params("ultra", 1)["tier"], "ultra")
 
+    def test_glsl_avoids_reserved_builtin_overloads_and_leading_blanks(self) -> None:
+        self.assertTrue(render_gpu._VERT_SRC.startswith("#version 330 core\n"))
+        self.assertTrue(render_gpu._FRAG_SRC.startswith("#version 330 core\n"))
+        for builtin in ("noise1", "noise2", "noise3", "noise4"):
+            self.assertNotIn(f" {builtin}(", render_gpu._FRAG_SRC)
+
 
 class PackSceneUniformsTests(unittest.TestCase):
     def test_combat_scene_uniforms_and_lengths(self) -> None:
