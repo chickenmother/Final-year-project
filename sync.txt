@@ -2065,5 +2065,22 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed milestone commits to origin/refactor/tools; awaiting user approval to open/squash-merge
     PR into dev and close Issue #14. Lab X not pulled.
 
+[2026-12-09 14:28 +09:00 | from Chicken_Mother — common/ modular refactor on refactor/common (Issue #16)]
+  - Merged tools/ PR #15 (`4a26db5`) into dev and closed Issue #14 (`535/535` tests OK).
+  - Converted the three largest common/ modules into subpackages with full backwards-compatible
+    `__init__.py` re-exports:
+      * common/compare.py (617 lines) -> common/compare/ (`validity.py`, `metrics.py`, `render.py`).
+      * common/testplan.py (554 lines) -> common/testplan/ (`video.py`, `stats.py`, `model.py`).
+      * common/pipeline.py (470 lines) -> common/pipeline/ (`chain.py`, `stats.py`, `wire.py`).
+  - Added 6 new facade parity & edge-case tests in tests/test_common_modules.py; added plan in
+    docs/plans/refactor-common.md; updated README.md Directory Structure.
+  - Validation: 541/541 unit tests pass, tests.test_docs_structure OK (5/5), selftest.py OK
+    (hash 30f043222e75fabf0ec80d2cd7edf6df), results_sheet.py --check OK (81/81), coverage.py OK,
+    check_plans.py OK (147 plans, 68 grid plans), git diff --check OK, and isolated 8010-8012 E2E
+    smoke test via tools/test_cli.py (delay/pause smoke) completed cleanly (e2e p50=21.5 ms,
+    z_fps p50=56.5, x_fps p50=60.0, report 20261209-142731).
+  - Pushed milestone commits to origin/refactor/common; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #16. Lab X not pulled.
+
 END OF SYNC
 
