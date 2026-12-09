@@ -240,9 +240,19 @@ def run(args):
             os.environ["FYP_GPU_QUALITY"] = str(args.quality)
         try:
             gl_renderer = render_gpu.renderer_info().get("renderer")
+            if not gl_renderer:
+                raise RuntimeError("empty GL_RENDERER returned")
             print(f"local floor: GPU {gpu_tier} ({gl_renderer})")
         except Exception as exc:
-            print(f"local floor: GPU probe failed ({exc!r})")
+            print(f"ERROR: GPU renderer failed to initialize: {exc!r}", file=sys.stderr)
+            render_mod.set_renderer("cpu")
+            if prev_quality is None:
+                os.environ.pop("FYP_GPU_QUALITY", None)
+            else:
+                os.environ["FYP_GPU_QUALITY"] = prev_quality
+            render_gpu.reset_renderer()
+            pygame.quit()
+            return 1
 
     game = Game(args.workload, seed=args.seed, config=config)
     resources = ResourceSampler()
@@ -347,7 +357,7 @@ def main(argv=None):
                              "60 Hz simulation (default 1)")
     parser.add_argument("--renderer", choices=("cpu", "gpu"), default=None,
                         help="renderer backend (default: FYP_RENDERER or cpu)")
-    parser.add_argument("--quality", choices=("low", "medium", "high", "ultra"), default=None,
+    parser.add_argument("--quality", choices=("low", "medium", "high", "ultra", "stress"), default=None,
                         help="GPU shader quality tier when --renderer gpu (default: FYP_GPU_QUALITY)")
     parser.add_argument("--headless", action="store_true",
                         help="SDL dummy driver (CI); quote windowed runs, not these")

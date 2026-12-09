@@ -24,16 +24,16 @@ MAX_BOTS = 16
 MAX_BULLETS = 32
 MAX_PARTICLES = 32
 
-_QUALITY_ORDER = ("low", "medium", "high", "ultra")
+_QUALITY_ORDER = ("low", "medium", "high", "ultra", "stress")
 _QUALITY_PRESETS = {
-    "low": {"tier": "low", "steps": 12, "octaves": 1, "shadows": 0, "max_lights": 8},
-    "medium": {"tier": "medium", "steps": 24, "octaves": 3, "shadows": 0, "max_lights": 12},
-    "high": {"tier": "high", "steps": 48, "octaves": 4, "shadows": 1, "max_lights": 20},
-    "ultra": {"tier": "ultra", "steps": 80, "octaves": 5, "shadows": 1, "max_lights": 24},
+    "low": {"tier": "low", "steps": 12, "octaves": 1, "shadows": 0, "max_lights": 8, "vol_steps": 0},
+    "medium": {"tier": "medium", "steps": 24, "octaves": 3, "shadows": 0, "max_lights": 12, "vol_steps": 3},
+    "high": {"tier": "high", "steps": 36, "octaves": 4, "shadows": 1, "max_lights": 20, "vol_steps": 6},
+    "ultra": {"tier": "ultra", "steps": 60, "octaves": 5, "shadows": 1, "max_lights": 24, "vol_steps": 14},
+    "stress": {"tier": "stress", "steps": 80, "octaves": 5, "shadows": 1, "max_lights": 28, "vol_steps": 28},
 }
 
-_VERT_SRC = """
-#version 330 core
+_VERT_SRC = """#version 330 core
 in vec2 in_pos;
 out vec2 v_uv;
 void main() {
@@ -43,8 +43,7 @@ void main() {
 }
 """
 
-_FRAG_SRC = f"""
-#version 330 core
+_FRAG_SRC = f"""#version 330 core
 #define MAX_ROCKS {MAX_ROCKS}
 #define MAX_BOTS {MAX_BOTS}
 #define MAX_BULLETS {MAX_BULLETS}
@@ -59,6 +58,7 @@ uniform int u_steps;
 uniform int u_octaves;
 uniform int u_shadows;
 uniform int u_max_lights;
+uniform int u_vol_steps;
 uniform float u_game_over;
 
 // vec4(cx_norm, cy_norm, radius_y_norm, hp_or_flag)
@@ -100,18 +100,41 @@ float noise3(vec3 p) {{
     vec3 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     float n000 = hash31(i);
-    float n100 = hash31(i + vec3(1, 0, 0));
-    float n010 = hash31(i + vec3(0, 1, 0));
-    float n110 = hash31(i + vec3(1, 1, 0));
-    float n001 = hash31(i + vec3(0, 0, 1));
-    float n101 = hash31(i + vec3(1, 0, 1));
-    float n011 = hash31(i + vec3(0, 1, 1));
-    float n111 = hash31(i + vec3(1, 1, 1));
+    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
     float nx00 = mix(n000, n100, f.x);
     float nx10 = mix(n010, n110, f.x);
     float nx01 = mix(n001, n101, f.x);
     float nx11 = mix(n011, n111, f.x);
     return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+}}
+
+float fbm3(vec3 p) {{
+    float v = 0.0;
+    v += 0.65 * noise3(p);
+    v += 0.35 * noise3(p * 2.07 + vec3(7.3, 13.1, 5.7));
+    return v;
+}}
+
+vec3 volumetricNebula(vec3 ro, vec3 rd, int volSteps) {{
+    vec3 acc = vec3(0.0);
+    if (volSteps <= 0) return acc;
+    float stepSz = 0.24;
+    for (int i = 0; i < 64; i++) {{
+        if (i >= volSteps) break;
+        float dist = 0.4 + float(i) * stepSz;
+        vec3 p = ro + rd * dist + vec3(0.0, 0.0, u_time * 0.18);
+        float d = fbm3(p * 0.85);
+        float dens = smoothstep(0.44, 0.88, d) * (1.0 / max(1.0, float(volSteps) * 0.32));
+        vec3 tint = mix(vec3(0.06, 0.26, 0.45), vec3(0.32, 0.14, 0.46), clamp(d, 0.0, 1.0));
+        acc += tint * dens * 0.36;
+    }}
+    return acc;
 }}
 
 float fbm2(vec2 p, int octaves) {{
@@ -171,9 +194,9 @@ vec3 renderBackdrop(vec2 pAspect, float aspect) {{
     // Deep-space sky + volumetric nebula clouds + distant ringed planetoid
     vec3 sky = mix(vec3(0.025, 0.04, 0.095), vec3(0.06, 0.11, 0.24), clamp(1.0 - abs(rd.y) * 1.4, 0.0, 1.0));
     float neb = fbm2(rd.xy * 3.4 + vec2(u_time * 0.03, -u_time * 0.02), max(1, u_octaves));
-    sky += vec3(0.05, 0.19, 0.32) * pow(neb, 1.8) * 0.9;
+    sky += vec3(0.05, 0.19, 0.32) * pow(max(neb, 0.0001), 1.8) * 0.9;
     sky += vec3(0.28, 0.10, 0.36) * smoothstep(0.55, 0.95, neb) * 0.35;
-    sky += vec3(0.45, 0.72, 1.0) * pow(sunAmt, 16.0) * 0.35;
+    sky += vec3(0.45, 0.72, 1.0) * pow(max(sunAmt, 0.0001), 16.0) * 0.35;
 
     // Parallax star layers
     for (int layer = 0; layer < 2; layer++) {{
@@ -185,7 +208,7 @@ vec3 renderBackdrop(vec2 pAspect, float aspect) {{
         if (rnd > 0.972) {{
             float d = length(sf - vec2(rnd - 0.985, fract(rnd * 31.7) - 0.5) * 0.5);
             float twinkle = 0.65 + 0.35 * sin(u_time * 4.0 + rnd * 90.0);
-            sky += vec3(0.75, 0.88, 1.0) * smoothstep(0.14, 0.0, d) * twinkle;
+            sky += vec3(0.75, 0.88, 1.0) * (1.0 - smoothstep(0.0, 0.14, d)) * twinkle;
         }}
     }}
 
@@ -200,7 +223,7 @@ vec3 renderBackdrop(vec2 pAspect, float aspect) {{
         float ndl = max(dot(pn, sunDir), 0.0);
         float band = 0.5 + 0.5 * sin(pn.y * 18.0 + fbm2(pn.xy * 6.0, max(1, u_octaves - 1)) * 3.0);
         vec3 pCol = mix(vec3(0.11, 0.24, 0.42), vec3(0.32, 0.58, 0.82), band);
-        pCol = pCol * (0.14 + 0.95 * ndl) + vec3(0.20, 0.55, 0.95) * pow(1.0 - max(pn.z, 0.0), 3.0) * 0.65;
+        pCol = pCol * (0.14 + 0.95 * ndl) + vec3(0.20, 0.55, 0.95) * pow(max(1.0 - max(pn.z, 0.0), 0.0001), 3.0) * 0.65;
         sky = pCol;
     }}
 
@@ -229,8 +252,8 @@ vec3 renderBackdrop(vec2 pAspect, float aspect) {{
         float sh = u_shadows > 0 ? softShadow(hitPos + n * 0.04, sunDir, u_octaves) : 1.0;
         vec3 viewDir = -rd;
         vec3 halfV = normalize(sunDir + viewDir);
-        float spec = pow(max(dot(n, halfV), 0.0), 28.0);
-        float gridGlow = smoothstep(0.92, 0.99, sin(hitPos.z * 3.1)) * smoothstep(0.8, 0.0, abs(hitPos.x) - 0.6);
+        float spec = pow(max(dot(n, halfV), 0.0001), 28.0);
+        float gridGlow = smoothstep(0.92, 0.99, sin(hitPos.z * 3.1)) * (1.0 - smoothstep(0.0, 0.8, abs(hitPos.x) - 0.6));
         vec3 rockAlbedo = mix(vec3(0.08, 0.10, 0.15), vec3(0.17, 0.22, 0.30), fbm2(hitPos.xz * 1.4, max(1, u_octaves - 1)));
         vec3 lit = rockAlbedo * (0.20 + 0.95 * ndl * sh)
                  + vec3(0.25, 0.45, 0.75) * spec * 0.35
@@ -238,6 +261,7 @@ vec3 renderBackdrop(vec2 pAspect, float aspect) {{
         float fog = exp(-0.075 * t);
         col = mix(sky, lit, fog);
     }}
+    col += volumetricNebula(ro, rd, u_vol_steps);
     return col;
 }}
 
@@ -335,15 +359,15 @@ void main() {{
             n = normalize(n + vec3(bump - 0.38, (noise3(sp + 5.1) - 0.5) * 0.5, 0.15) * 0.55);
 
             float ndl = max(dot(n, lightDir), 0.0);
-            float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.5);
-            float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0), 18.0);
+            float rim = pow(max(1.0 - max(dot(n, viewDir), 0.0), 0.0001), 2.5);
+            float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0001), 18.0);
             vec3 rockBase = mix(vec3(0.24, 0.21, 0.20), vec3(0.46, 0.41, 0.38), bump);
             vec3 dyn = dynamicPointLights(v_uv, vec3(v_uv, z), n, aspect);
             vec3 rockCol = rockBase * (0.20 + 0.95 * ndl)
                          + vec3(0.55, 0.62, 0.72) * spec * 0.22
                          + vec3(0.18, 0.48, 0.85) * rim * 0.45
                          + dyn;
-            float aa = smoothstep(r, r * 0.93, sqrt(dist2));
+            float aa = 1.0 - smoothstep(r * 0.93, r, sqrt(dist2));
             col = mix(col, rockCol, aa);
         }}
     }}
@@ -362,7 +386,7 @@ void main() {{
             if (shape < 0.004) {{
                 vec3 n = normalize(vec3(d.x / r, d.y / r, 0.85));
                 float ndl = max(dot(n, lightDir), 0.0);
-                float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0), 32.0);
+                float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0001), 32.0);
                 float eye = 1.0 - smoothstep(r * 0.16, r * 0.30, length(d));
                 vec3 hullCol = mix(vec3(0.52, 0.11, 0.14), vec3(0.92, 0.28, 0.22), 0.35 + 0.65 * ndl);
                 hullCol += vec3(1.0, 0.82, 0.55) * spec * 0.6;
@@ -396,7 +420,7 @@ void main() {{
             if (ship < 0.004) {{
                 vec3 n = normalize(vec3(d.x / r * 1.2, d.y / r * 0.7, 0.95));
                 float ndl = max(dot(n, lightDir), 0.0);
-                float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0), 42.0);
+                float spec = pow(max(dot(n, normalize(lightDir + viewDir)), 0.0001), 42.0);
                 float cockpit = 1.0 - smoothstep(r * 0.18, r * 0.32, length(d * vec2(1.4, 0.85) - vec2(0.0, r * 0.18)));
                 vec3 hull = mix(vec3(0.14, 0.42, 0.46), vec3(0.38, 0.86, 0.74), 0.3 + 0.7 * ndl)
                           + vec3(0.85, 0.98, 1.0) * spec * 0.75;
@@ -446,7 +470,7 @@ void main() {{
         col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15)), 0.1, 0.1), 0.45);
     }}
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
-    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 1.12));
+    col = pow(max(clamp(col, 0.0, 1.0), vec3(0.0001)), vec3(1.0 / 1.12));
     fragColor = vec4(col, 1.0);
 }}
 """
@@ -472,7 +496,9 @@ def gpu_shader_params(quality: str | None = None, overdraw: int = 1) -> dict[str
     except (TypeError, ValueError):
         od = 1
 
-    if od >= 32:
+    if od >= 48:
+        od_tier = "stress"
+    elif od >= 32:
         od_tier = "ultra"
     elif od >= 8:
         od_tier = "high"
@@ -485,7 +511,7 @@ def gpu_shader_params(quality: str | None = None, overdraw: int = 1) -> dict[str
     tier = _QUALITY_ORDER[rank]
     params = dict(_QUALITY_PRESETS[tier])
     if od > 32:
-        params["steps"] = min(128, params["steps"] + (od - 32) * 2)
+        params["steps"] = min(128, params["steps"] + (od - 32) // 2)
     return params
 
 
@@ -577,23 +603,40 @@ class _GpuRenderer:
     def __init__(self):
         import moderngl
 
-        try:
-            self.ctx = moderngl.create_standalone_context(require=330)
-        except Exception:
-            self.ctx = moderngl.create_standalone_context()
-        self.prog = self.ctx.program(vertex_shader=_VERT_SRC, fragment_shader=_FRAG_SRC)
-        quad = struct.pack(
-            "12f",
-            -1.0, -1.0,
-             1.0, -1.0,
-            -1.0,  1.0,
-            -1.0,  1.0,
-             1.0, -1.0,
-             1.0,  1.0,
-        )
-        self.vbo = self.ctx.buffer(quad)
-        self.vao = self.ctx.simple_vertex_array(self.prog, self.vbo, "in_pos")
+        self.ctx = None
+        for factory in (
+            lambda: moderngl.create_standalone_context(require=330),
+            lambda: moderngl.create_standalone_context(),
+            lambda: moderngl.create_context(),
+        ):
+            try:
+                self.ctx = factory()
+                break
+            except Exception:
+                continue
+        if self.ctx is None:
+            raise RuntimeError("No OpenGL 3.3 context available for ModernGL")
+
+        self.prog = None
+        self.vbo = None
+        self.vao = None
         self.fbos: dict[tuple[int, int], Any] = {}
+        try:
+            self.prog = self.ctx.program(vertex_shader=_VERT_SRC, fragment_shader=_FRAG_SRC)
+            quad = struct.pack(
+                "12f",
+                -1.0, -1.0,
+                 1.0, -1.0,
+                -1.0,  1.0,
+                -1.0,  1.0,
+                 1.0, -1.0,
+                 1.0,  1.0,
+            )
+            self.vbo = self.ctx.buffer(quad)
+            self.vao = self.ctx.simple_vertex_array(self.prog, self.vbo, "in_pos")
+        except Exception:
+            self.close()
+            raise
 
     def _get_fbo(self, w: int, h: int):
         key = (w, h)
@@ -604,7 +647,7 @@ class _GpuRenderer:
             self.fbos[key] = fbo
         return fbo
 
-    def render_rgba(self, game, size: tuple[int, int], overdraw: int = 1, quality: str | None = None) -> bytes:
+    def render_rgbx(self, game, size: tuple[int, int], overdraw: int = 1, quality: str | None = None) -> bytes:
         w = max(1, int(size[0]))
         h = max(1, int(size[1]))
         fbo = self._get_fbo(w, h)
@@ -618,6 +661,7 @@ class _GpuRenderer:
         p["u_octaves"].value = params["octaves"]
         p["u_shadows"].value = params["shadows"]
         p["u_max_lights"].value = params["max_lights"]
+        p["u_vol_steps"].value = params["vol_steps"]
         p["u_game_over"].value = u["game_over"]
         p["u_player"].value = u["player"]
         p["u_rock_count"].value = u["rock_count"]
@@ -687,8 +731,8 @@ def render_gpu_surface(game, size, overdraw: int = 1, quality: str | None = None
 
     w = max(1, int(size[0]))
     h = max(1, int(size[1]))
-    raw = _get_renderer().render_rgba(game, (w, h), overdraw=overdraw, quality=quality)
-    return pygame.image.frombytes(raw, (w, h), "RGBA")
+    raw = _get_renderer().render_rgbx(game, (w, h), overdraw=overdraw, quality=quality)
+    return pygame.image.frombytes(raw, (w, h), "RGBX")
 
 
 def reset_renderer() -> None:

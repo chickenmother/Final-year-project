@@ -23,19 +23,23 @@ class GpuShaderParamsTests(unittest.TestCase):
     def test_named_quality_tiers(self) -> None:
         self.assertEqual(
             render_gpu.gpu_shader_params("low", overdraw=1),
-            {"tier": "low", "steps": 12, "octaves": 1, "shadows": 0, "max_lights": 8},
+            {"tier": "low", "steps": 12, "octaves": 1, "shadows": 0, "max_lights": 8, "vol_steps": 0},
         )
         self.assertEqual(
             render_gpu.gpu_shader_params("medium", overdraw=1),
-            {"tier": "medium", "steps": 24, "octaves": 3, "shadows": 0, "max_lights": 12},
+            {"tier": "medium", "steps": 24, "octaves": 3, "shadows": 0, "max_lights": 12, "vol_steps": 3},
         )
         self.assertEqual(
             render_gpu.gpu_shader_params("high", overdraw=1),
-            {"tier": "high", "steps": 48, "octaves": 4, "shadows": 1, "max_lights": 20},
+            {"tier": "high", "steps": 36, "octaves": 4, "shadows": 1, "max_lights": 20, "vol_steps": 6},
         )
         self.assertEqual(
             render_gpu.gpu_shader_params("ultra", overdraw=1),
-            {"tier": "ultra", "steps": 80, "octaves": 5, "shadows": 1, "max_lights": 24},
+            {"tier": "ultra", "steps": 60, "octaves": 5, "shadows": 1, "max_lights": 24, "vol_steps": 14},
+        )
+        self.assertEqual(
+            render_gpu.gpu_shader_params("stress", overdraw=1),
+            {"tier": "stress", "steps": 80, "octaves": 5, "shadows": 1, "max_lights": 28, "vol_steps": 28},
         )
 
     def test_invalid_or_env_default_quality_and_overdraw_escalation(self) -> None:
@@ -45,9 +49,12 @@ class GpuShaderParamsTests(unittest.TestCase):
             self.assertEqual(render_gpu.gpu_shader_params(None, 8)["tier"], "high")
             self.assertEqual(render_gpu.gpu_shader_params(None, 16)["tier"], "high")
             self.assertEqual(render_gpu.gpu_shader_params(None, 32)["tier"], "ultra")
+            over48 = render_gpu.gpu_shader_params(None, 48)
+            self.assertEqual(over48["tier"], "stress")
             over64 = render_gpu.gpu_shader_params(None, 64)
-            self.assertEqual(over64["tier"], "ultra")
+            self.assertEqual(over64["tier"], "stress")
             self.assertGreater(over64["steps"], 80)
+            self.assertGreater(over64["vol_steps"], 20)
             self.assertLessEqual(over64["steps"], 128)
 
         # Invalid/negative inputs clamp gracefully without raising
@@ -120,15 +127,21 @@ class RendererDispatchFallbackTests(unittest.TestCase):
         self.assertIs(out, sentinel)
         gpu_fn.assert_called_once()
 
-        # Exception in GPU renderer warns once and falls back seamlessly to CPU Pygame
+        # Exception in GPU renderer locks _GPU_FAILED and only calls GPU once per failure
         render.set_renderer("gpu")
-        with mock.patch.object(render_gpu, "render_gpu_surface", side_effect=RuntimeError("no gl")):
+        with mock.patch.object(render_gpu, "render_gpu_surface", side_effect=RuntimeError("no gl")) as fail_fn:
             with mock.patch("builtins.print") as p:
                 out1 = render.render_surface(game, (320, 180))
                 out2 = render.render_surface(game, (320, 180))
+        self.assertEqual(fail_fn.call_count, 1)
         self.assertEqual(p.call_count, 1)
         self.assertEqual(out1.get_size(), (320, 180))
         self.assertEqual(out2.get_size(), (320, 180))
+        # Explicit set_renderer("gpu") resets the failure lock
+        render.set_renderer("gpu")
+        with mock.patch.object(render_gpu, "render_gpu_surface", return_value=sentinel) as retry_fn:
+            self.assertIs(render.render_surface(game, (320, 180)), sentinel)
+        retry_fn.assert_called_once()
 
 
 class NvencFallbackProfileTests(unittest.TestCase):

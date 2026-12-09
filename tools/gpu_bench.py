@@ -77,6 +77,7 @@ def bench_quality(
         "steps": params["steps"],
         "octaves": params["octaves"],
         "shadows": params["shadows"],
+        "vol_steps": params["vol_steps"],
         "p50_ms": p50,
         "p95_ms": p95,
         "fps": fps,
@@ -119,8 +120,8 @@ def main(argv=None) -> int:
     parser.add_argument("--warmup", type=int, default=15, help="Warmup frames per tier (default 15)")
     parser.add_argument(
         "--qualities",
-        default="low,medium,high,ultra",
-        help="Comma-separated quality tiers (default low,medium,high,ultra)",
+        default="low,medium,high,ultra,stress",
+        help="Comma-separated quality tiers (default low,medium,high,ultra,stress)",
     )
     parser.add_argument("--encode", action="store_true", help="Also benchmark h264_nvenc vs libx264")
     parser.add_argument(
@@ -140,8 +141,8 @@ def main(argv=None) -> int:
     print(f"GL Renderer : {info['renderer']}")
     print(f"GL Version  : {info['version']}")
     print(f"Resolution  : {size[0]}x{size[1]} | Warmup={args.warmup} | Frames={args.frames}\n")
-    print(f"{'Quality':<8} {'Steps':>5} {'Oct':>4} {'Shd':>4} {'p50 (ms)':>10} {'p95 (ms)':>10} {'Max FPS':>9}")
-    print("-" * 58)
+    print(f"{'Quality':<8} {'Steps':>5} {'Oct':>4} {'Shd':>4} {'Vol':>4} {'p50 (ms)':>10} {'p95 (ms)':>10} {'Max FPS':>9}")
+    print("-" * 63)
 
     game = _build_combat_game(120)
     preview_surf = None
@@ -151,7 +152,7 @@ def main(argv=None) -> int:
             preview_surf = surf
             print(
                 f"{row['quality']:<8} {row['steps']:>5} {row['octaves']:>4} {row['shadows']:>4} "
-                f"{row['p50_ms']:>10.2f} {row['p95_ms']:>10.2f} {row['fps']:>9.1f}"
+                f"{row['vol_steps']:>4} {row['p50_ms']:>10.2f} {row['p95_ms']:>10.2f} {row['fps']:>9.1f}"
             )
 
         if args.encode and preview_surf is not None:

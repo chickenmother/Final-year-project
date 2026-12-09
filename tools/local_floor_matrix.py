@@ -33,8 +33,8 @@ DEFAULT_ARCHIVE = ROOT / "docs" / "reports" / "local_floor_on_z"
 # scene 32 times at the same positions (only raster cost scales).
 LOADS = (("medium", 1), ("heavy", 1), ("medium", 32))
 # GPU A/B shader quality mapping aligned with tools/plans/gpu_*.json overdraw tiers.
-GPU_OVERDRAW = {"low": 1, "medium": 1, "high": 16, "ultra": 32}
-GPU_DEFAULT_QUALITIES = ("low", "high", "ultra")
+GPU_OVERDRAW = {"low": 1, "medium": 1, "high": 16, "ultra": 32, "stress": 64}
+GPU_DEFAULT_QUALITIES = ("low", "high", "ultra", "stress")
 # A local run has no stream rate, so its 30 Hz cell halves the DRAW rate and
 # leaves the simulation at 60 Hz - the closest local analogue of a 30 Hz stream.
 DRAW_RATES = (1, 2)
@@ -174,7 +174,7 @@ def main(argv=None):
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--warmup", type=float, default=3.0)
     parser.add_argument("--renderer", choices=("cpu", "gpu"), default="cpu")
-    parser.add_argument("--qualities", default="low,high,ultra",
+    parser.add_argument("--qualities", default="low,high,ultra,stress",
                         help="comma-separated GPU qualities when --renderer gpu")
     parser.add_argument("--include-720p", action="store_true",
                         help="also run 1280x720 alongside 1920x1080 when --renderer gpu")
@@ -231,10 +231,15 @@ def main(argv=None):
         done = subprocess.run(command, cwd=str(ROOT), capture_output=True, text=True)
         output = (done.stdout or "") + (done.stderr or "")
         summary = parse_summary(output)
+        for line in output.splitlines():
+            if line.startswith("local floor: GPU "):
+                print("   ", line)
         if done.returncode != 0 or not summary:
-            tail = (output.strip().splitlines() or ["no output"])[-1]
-            failures.append((label, done.returncode, tail))
-            print("    FAILED: " + tail)
+            lines = [ln for ln in output.strip().splitlines() if ln.strip()]
+            tail_lines = lines[-3:] if lines else ["no output"]
+            failures.append((label, done.returncode, tail_lines[-1]))
+            for ln in tail_lines:
+                print("    FAILED:", ln)
             continue
         rows.append((label, summary))
         print(f"    draw/s={summary['draw']} ticks/s={summary['ticks']} "

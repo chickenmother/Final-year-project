@@ -110,6 +110,7 @@ class GpuMatrixHelpersTests(unittest.TestCase):
                 ("1920x1080", "medium", 1, 1, "gpu", "low"),
                 ("1920x1080", "medium", 16, 1, "gpu", "high"),
                 ("1920x1080", "medium", 32, 1, "gpu", "ultra"),
+                ("1920x1080", "medium", 64, 1, "gpu", "stress"),
             ],
         )
         args = matrix.bench_args(cfgs[1], duration=20, warmup=3)

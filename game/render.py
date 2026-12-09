@@ -53,6 +53,7 @@ _RENDERER = os.environ.get("FYP_RENDERER", "cpu").strip().lower()
 if _RENDERER not in ("cpu", "gpu"):
     _RENDERER = "cpu"
 _GPU_FALLBACK_WARNED = False
+_GPU_FAILED = False
 
 
 def renderer_mode():
@@ -62,10 +63,11 @@ def renderer_mode():
 
 def set_renderer(mode):
     """Switch renderer backend between ``"cpu"`` and ``"gpu"``. Returns applied mode."""
-    global _RENDERER, _GPU_FALLBACK_WARNED
+    global _RENDERER, _GPU_FALLBACK_WARNED, _GPU_FAILED
     norm = str(mode or "cpu").strip().lower()
     _RENDERER = "gpu" if norm == "gpu" else "cpu"
     _GPU_FALLBACK_WARNED = False
+    _GPU_FAILED = False
     return _RENDERER
 
 
@@ -131,13 +133,14 @@ def _hp_bar(surf, rect, hp, max_hp, color=(80, 220, 120), scale=1.0):
 
 
 def render_surface(game, size, smooth=True):
-    if _RENDERER == "gpu":
-        global _GPU_FALLBACK_WARNED
+    global _GPU_FALLBACK_WARNED, _GPU_FAILED
+    if _RENDERER == "gpu" and not _GPU_FAILED:
         try:
             from . import render_gpu
 
             return render_gpu.render_gpu_surface(game, size, overdraw=_OVERDRAW)
         except Exception as exc:
+            _GPU_FAILED = True
             if not _GPU_FALLBACK_WARNED:
                 print(f"[render] GPU renderer failed ({exc!r}); falling back to CPU Pygame")
                 _GPU_FALLBACK_WARNED = True

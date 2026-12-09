@@ -104,6 +104,18 @@ class LocalBenchHelpersTests(unittest.TestCase):
         self.assertEqual(env["gpu_quality"], "low")
         self.assertTrue(env.get("gl_renderer"))
 
+    def test_gpu_run_fails_fast_when_gl_unavailable(self):
+        args = SimpleNamespace(
+            workload="light", duration=0.3, warmup=0.1, pattern="strafe",
+            seed=12345, size="640x360", overdraw=1, present_every=1,
+            renderer="gpu", quality="low", headless=True,
+        )
+        with mock.patch.object(render_gpu, "renderer_info", side_effect=RuntimeError("glsl fail")):
+            with mock.patch("tools.local_bench.report_mod.write") as writer:
+                rc = bench_run(args)
+        self.assertEqual(rc, 1)
+        writer.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

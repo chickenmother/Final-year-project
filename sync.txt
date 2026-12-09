@@ -2143,5 +2143,13 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     `game/render.py`, OS event pumping (`QUIT`/`Esc` safe exit), per-host archive folder
     (`docs/reports/local_gpu_on_<host>`), and current-branch `--push`.
 
+  - Hardened GLSL 3.30 for strict Intel Iris Xe OpenGL drivers (removed leading blank line
+    before `#version 330 core`, fixed integer `vec3` constructors and reversed `smoothstep` calls,
+    added context release on compile error, locked `_GPU_FAILED` in `game/render.py` so failed
+    GPU init never retries/leaks RAM, and made `local_bench.py --renderer gpu` fail fast).
+  - Added calibrated GPU `stress` tier (`overdraw=64`, `vol_steps=28` volumetric 3D FBM nebula
+    ray-march; RTX 2070 SUPER 1080p p50=13.09 ms, p95=13.70 ms, 76.4 FPS max) + 3
+    `tools/plans/gpu_*_stress_100ms.json` plans, and added `stress` to `run_local_gpu.cmd`.
+
 END OF SYNC
 
