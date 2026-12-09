@@ -163,7 +163,7 @@ float softShadow(vec3 ro, vec3 rd, int octaves) {{
 vec3 renderBackdrop(vec2 pAspect, float aspect) {{
     vec2 par = (u_player.xy - 0.5) * vec2(0.45 * aspect, 0.35);
     vec3 ro = vec3(par.x, 0.32 - par.y * 0.25, u_time * 1.35);
-    vec3 rd = normalize(vec3(pAspect.x + par.x * 0.08, -pAspect.y - 0.14, 1.25));
+    vec3 rd = normalize(vec3(pAspect.x + par.x * 0.08, pAspect.y - 0.10, 1.25));
 
     vec3 sunDir = normalize(vec3(0.45, 0.55, 0.70));
     float sunAmt = max(dot(rd, sunDir), 0.0);
@@ -191,7 +191,7 @@ vec3 renderBackdrop(vec2 pAspect, float aspect) {{
 
     // Distant horizon gas planet + ring in upper-right quadrant
     vec2 planetPos = vec2(0.48 * aspect, 0.24) - par * 0.06;
-    vec2 dp = vec2(pAspect.x - planetPos.x, -pAspect.y - planetPos.y);
+    vec2 dp = vec2(pAspect.x - planetPos.x, pAspect.y - planetPos.y);
     float pRad = 0.19;
     float pDist = length(dp);
     if (pDist < pRad) {{
@@ -430,7 +430,7 @@ void main() {{
     for (int i = 0; i < MAX_PARTICLES; i++) {{
         if (i >= u_particle_count) break;
         vec4 pt = u_particles[i];
-        vec2 d = vec2((v_uv.x - pt.x) * aspect, pt.y - pt.y);
+        vec2 d = vec2((v_uv.x - pt.x) * aspect, pt.y - v_uv.y);
         float r = max(0.003, pt.z);
         float dist = length(d);
         if (dist < r * 4.5) {{
