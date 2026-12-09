@@ -53,6 +53,7 @@ EXTRA_METRIC_SPECS = (
     ("placement_name", "placement name"),
     ("placement", "placement"),
     ("chain", "chain (WS3.5)"),
+    ("stream_res", "stream res"),
     ("x_video", "video X"),
     ("y_video", "video Y"),
 )
@@ -61,8 +62,8 @@ _METRIC_LABELS = dict(METRIC_SPECS + EXTRA_METRIC_SPECS)
 _WIDE_KEYS = {"placement", "chain"}
 
 METRIC_TABS = (
-    ("Overview", ("placement_name", "placement", "chain", "mode", "linked",
-                  "z", "z_display", "paused")),
+    ("Overview", ("placement_name", "placement", "chain", "stream_res", "mode",
+                  "linked", "z", "paused")),
     ("Latency & Tasks", ("e2e", "e2e_raw", "rtt", "delay", "rtt_zy", "offload",
                          "task_sim", "task_hit", "task_render", "task_encode")),
     ("Video & Encode", ("x_video", "y_video", "x_fps", "y_fps", "z_fps",

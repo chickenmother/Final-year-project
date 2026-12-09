@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from common.placement import (  # noqa: F401
     PATTERN_NAMES,
+    PATTERNS,
     STAGE_LABELS,
     STAGES,
     describe as describe_placement,
