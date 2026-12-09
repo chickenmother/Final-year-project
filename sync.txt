@@ -2120,5 +2120,23 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Merged dev (`856b288`) cleanly into `feature/panel-ui-redesign`; awaiting final PR #19 review.
   - Lab X not pulled.
 
+[2026-12-09 19:00 +09:00 | from Chicken_Mother — Opt-in Hybrid 2A+2B GPU renderer and async NVENC on feature/gpu-pipeline (Issue #22)]
+  - Kept the shipped CPU Pygame + libx264 baseline and `selftest.py` determinism
+    (`hash 30f043222e75fabf0ec80d2cd7edf6df`) 100% intact.
+  - Added `moderngl==5.13.0` (`requirements.txt`), opt-in env flags `FYP_RENDERER` /
+    `FYP_GPU_QUALITY` / `FYP_ASYNC_ENCODE` (`common/config.py`), and `game/render_gpu.py`
+    (OpenGL 3.30 Hybrid 2A+2B shader combining a ray-marched 3D space canyon backdrop with
+    3D-lit crater-bumped asteroids, starfighter, drones, plasma bolts, and explosion sparks),
+    wired via `game/render.py` with automatic CPU fallback.
+  - Tuned `h264_nvenc` in `common/video.py` (`NVENC_OPTION_PROFILES`: `p1/ull/zerolatency/cbr`
+    -> `p1/zerolatency` -> `{}` -> `libx264`) and added opt-in single-worker
+    `ThreadPoolExecutor` encode offload in `Cloud_X/video.py` + `Cloud_X/state.py` + `x_server.py`.
+  - Added `tools/gpu_bench.py` (1080p RTX 2070 SUPER p50: low 5.90 ms, medium 7.06 ms,
+    high 8.59 ms, ultra 9.60 ms; preview in `logs/gpu_preview.png`), 10 `tools/plans/gpu_*.json`
+    A/B plans, and `tests/test_gpu_pipeline.py` (568 total tests pass, isolated 8010-8012 E2E
+    GPU+NVENC smoke passed at 60 fps).
+  - Pushed to `origin/feature/gpu-pipeline` (awaiting user approval before opening PR to `dev`).
+  - Lab X (`matslabsungky`) NOT pulled.
+
 END OF SYNC
 
