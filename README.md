@@ -194,8 +194,25 @@ FYP/
 │   ├── compare_reports.py       # WS4.2 cross-pattern comparison (md/csv)
 │   ├── report_peek.py           # print one report's summary + WS3.5 chain fields
 │   ├── check_plans.py           # load/validate every bundled plan (schema gate)
-│   ├── test_panel.py            # WS2.2 Tk control panel (Tk + websocket shell)
-│   ├── panel_model.py           # WS2.2 headless panel logic (unit-tested)
+│   ├── test_panel.py            # WS2.2 Tk control panel thin launcher + facade
+│   ├── panel_model.py           # WS2.2 headless panel compatibility facade
+│   ├── panel/                   # modular Tk panel UI, model, protocol & report actions
+│   │   ├── plan_model.py        # plan/event/chain validation & editing helpers
+│   │   ├── state_model.py       # live telemetry formatting & UI state helpers
+│   │   ├── protocol.py          # dashboard command payloads & message classifier
+│   │   ├── reports.py           # graph geometry/PNG, report CSV & End-Z launcher helpers
+│   │   ├── widgets_left.py      # plan form, tasks, events, timeline widgets
+│   │   ├── widgets_right.py     # run controls, metrics, graph, reports widgets
+│   │   ├── link.py              # background YLink dashboard websocket client
+│   │   ├── system.py            # End Z launch/focus & folder open helpers
+│   │   ├── report_actions.py    # ReportActionsMixin (graph/CSV/report actions)
+│   │   └── app.py               # PanelApp coordinator & CLI entrypoint
+│   ├── results_sheet.py         # generated table CLI & tools.results compatibility facade
+│   ├── results/                 # modular results-sheet generator package
+│   │   ├── registry.py          # frozen dataset lists, axis orders, cell-design loader
+│   │   ├── collect.py           # report classification, pooling, wire/e2e math
+│   │   └── render.py            # Markdown table renderers & region splicing
+│   ├── coverage.py              # 81-cell design coverage verifier
 │   ├── autoplay_z.ps1           # immortal config + unattended Z launcher
 │   └── plans/
 │       ├── ws1_1_a0.json        # WS1.1 baseline (preset A0)

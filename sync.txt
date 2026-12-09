@@ -2045,5 +2045,25 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed milestone commits to origin/refactor/cloud-x; awaiting user approval to open/squash-merge
     PR into dev and close Issue #12. Lab X not pulled.
 
+[2026-12-09 13:57 +09:00 | from Chicken_Mother — tools/ modular refactor on refactor/tools (Issue #14)]
+  - Merged Cloud_X PR #13 (`2e172a6`) into dev and closed Issue #12 (`523/523` tests OK).
+  - Split the three largest tools/ modules cleanly without changing any CLI flags, facades, or
+    frozen dataset registries:
+      * tools/results_sheet.py (718 lines) -> tools/results/ (registry.py, collect.py, render.py)
+        + thin CLI & facade preserving cmp/report_mod/LATEST/EXTRA/KEPT exports.
+      * tools/panel/state_model.py (578 lines) -> extracted tools/panel/protocol.py (dashboard
+        payloads + parse_message) and tools/panel/reports.py (graph/CSV/End-Z helpers), keeping
+        re-exports on state_model.py and tools/panel_model.py.
+      * tools/test_panel.py (733 lines) -> extracted ReportActionsMixin (tools/panel/report_actions.py)
+        and PanelApp/_raise_window/main (tools/panel/app.py), leaving a 25-line facade/launcher.
+  - Added 12 new unit & facade parity tests across tests/test_results_modules.py (5) and
+    tests/test_panel_modules.py (+7 net new tests across Stage 2 & Stage 3); added plan in
+    docs/plans/refactor-tools.md; updated README.md Directory Structure.
+  - Validation: 535/535 unit tests pass, tests.test_docs_structure OK (5/5), selftest.py OK
+    (hash 30f043222e75fabf0ec80d2cd7edf6df), results_sheet.py --check OK (81/81), coverage.py OK,
+    check_plans.py OK (147 plans, 68 grid plans), git diff --check OK.
+  - Pushed milestone commits to origin/refactor/tools; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #14. Lab X not pulled.
+
 END OF SYNC
 
