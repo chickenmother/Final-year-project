@@ -47,6 +47,24 @@ _OVERDRAW = max(1, min(64, int(os.environ.get("FYP_RENDER_OVERDRAW", "1") or 1))
 # also blurs the frame it produces, so it is worth asking what a native-size
 # renderer costs. Off by default: the shipped behaviour is unchanged.
 _NATIVE = os.environ.get("FYP_RENDER_NATIVE") == "1"
+_RENDERER = os.environ.get("FYP_RENDERER", "cpu").strip().lower()
+if _RENDERER not in ("cpu", "gpu"):
+    _RENDERER = "cpu"
+_GPU_FALLBACK_WARNED = False
+
+
+def renderer_mode():
+    """Active renderer backend (``"cpu"`` or ``"gpu"``)."""
+    return _RENDERER
+
+
+def set_renderer(mode):
+    """Switch renderer backend between ``"cpu"`` and ``"gpu"``. Returns applied mode."""
+    global _RENDERER, _GPU_FALLBACK_WARNED
+    norm = str(mode or "cpu").strip().lower()
+    _RENDERER = "gpu" if norm == "gpu" else "cpu"
+    _GPU_FALLBACK_WARNED = False
+    return _RENDERER
 
 
 def set_overdraw(n):
@@ -111,6 +129,17 @@ def _hp_bar(surf, rect, hp, max_hp, color=(80, 220, 120), scale=1.0):
 
 
 def render_surface(game, size, smooth=True):
+    if _RENDERER == "gpu":
+        global _GPU_FALLBACK_WARNED
+        try:
+            from . import render_gpu
+
+            return render_gpu.render_gpu_surface(game, size, overdraw=_OVERDRAW)
+        except Exception as exc:
+            if not _GPU_FALLBACK_WARNED:
+                print(f"[render] GPU renderer failed ({exc!r}); falling back to CPU Pygame")
+                _GPU_FALLBACK_WARNED = True
+
     world_w, world_h = game.workload.width, game.workload.height
     # Native mode draws into the delivery-sized frame with every coordinate scaled:
     # same scene, same entity counts, no resize afterwards.
