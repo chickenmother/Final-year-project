@@ -128,6 +128,30 @@ def placement_name(state):
     return placement_label(pattern, tasks)
 
 
+def stream_res_hz(state):
+    """Format active resolution and frame rate (e.g. ``1920x1080 @ 60 Hz``)."""
+    state = state or {}
+    pattern = str(state.get("placement_pattern") or "").strip().lower()
+    mode = str(state.get("mode") or "").strip().upper()
+    x_video = state.get("x_video") or {}
+    y_video = state.get("y_video") or {}
+    z_display = state.get("z_display") or {}
+    if pattern == "all_edge" or mode == "Y":
+        candidates = (y_video, x_video, z_display)
+    elif pattern == "client_render" or mode == "Z":
+        candidates = (y_video, z_display, x_video)
+    else:
+        candidates = (x_video, y_video, z_display)
+    for block in candidates:
+        size = block.get("size") or []
+        fps = block.get("fps")
+        if len(size) == 2 and size[0] and size[1]:
+            if fps:
+                return f"{int(size[0])}x{int(size[1])} @ {int(fps)} Hz"
+            return f"{int(size[0])}x{int(size[1])}"
+    return "-"
+
+
 def metrics(state):
     """Formatted live metrics (Y state + X/Z stats) for the panel labels."""
     state = state or {}
@@ -153,6 +177,7 @@ def metrics(state):
         "x_kb": fmt(x_stats.get("frame_kb"), 1),
         "x_video": video_label(state.get("x_video")),
         "y_video": video_label(state.get("y_video")),
+        "stream_res": stream_res_hz(state),
         "placement_name": placement_name(state),
         "placement": describe_placement(state.get("placement")),
         "chain": chain_line(state),

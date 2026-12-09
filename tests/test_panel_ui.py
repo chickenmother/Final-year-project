@@ -84,6 +84,7 @@ class ThemeHelperTests(unittest.TestCase):
             "rtt_zy": "2",
             "cpu": "83 / 9 / 62 %",
             "rss": "120 / 90 / 80 MB",
+            "stream_res": "1920x1080 @ 60 Hz",
             "mode": "cloud",
             "linked": "yes",
             "z": "attached",
@@ -98,8 +99,8 @@ class ThemeHelperTests(unittest.TestCase):
         self.assertEqual(full["delay_sub"], "RTT 31 \u00b7 Z\u2194Y 2 ms")
         self.assertEqual(full["cpu_value"], "83 / 9 / 62 %")
         self.assertEqual(full["cpu_sub"], "RSS 120 / 90 / 80 MB")
-        self.assertEqual(full["tier_value"], "cloud")
-        self.assertEqual(full["tier_sub"], "X:yes \u00b7 Z:attached")
+        self.assertEqual(full["res_value"], "1920x1080 @ 60 Hz")
+        self.assertEqual(full["res_sub"], "tier cloud \u00b7 X:yes \u00b7 Z:attached")
 
         empty = theme.kpi_summary({})
         self.assertEqual(empty["placement_value"], "-")
@@ -107,7 +108,7 @@ class ThemeHelperTests(unittest.TestCase):
         self.assertEqual(empty["fps_value"], "-")
         self.assertEqual(empty["delay_value"], "-")
         self.assertEqual(empty["cpu_value"], "-")
-        self.assertEqual(empty["tier_value"], "-")
+        self.assertEqual(empty["res_value"], "-")
 
 
 @unittest.skipUnless(TK_AVAILABLE, "tkinter is not available")
@@ -146,6 +147,7 @@ class PanelUiTests(unittest.TestCase):
                 "z_fps": "60.0", "x_fps": "60.0", "y_fps": "59.9",
                 "rtt": "32", "rtt_zy": "2",
                 "cpu": "1 / 90 / 60 %", "rss": "60 / 95 / 80 MB",
+                "stream_res": "1280x720 @ 60 Hz",
                 "mode": "edge", "linked": "yes", "z": "attached",
             })
             self.assertEqual(app.metrics_panel.kpi_vars["placement_value"].get(), "All Edge")
@@ -153,7 +155,7 @@ class PanelUiTests(unittest.TestCase):
             self.assertEqual(app.metrics_panel.kpi_vars["fps_value"].get(), "60.0 fps")
             self.assertEqual(app.metrics_panel.kpi_vars["delay_value"].get(), "0 ms")
             self.assertEqual(app.metrics_panel.kpi_vars["cpu_value"].get(), "1 / 90 / 60 %")
-            self.assertEqual(app.metrics_panel.kpi_vars["tier_value"].get(), "edge")
+            self.assertEqual(app.metrics_panel.kpi_vars["res_value"].get(), "1280x720 @ 60 Hz")
             self.assertEqual(app.metric_vars["mode"].get(), "edge")
             self.assertEqual(app.metric_vars["placement_name"].get(), "All Edge")
 
@@ -184,6 +186,23 @@ class PanelUiTests(unittest.TestCase):
             app.on_placement_preset()
             app.on_apply()
             self.assertEqual(app.next_var.get(), "queued: Offload A/B")
+
+            app.video_vars["x_size"].set("1920x1080")
+            app.plan.render_overdraw = 32
+            sent_payloads = []
+            app.link = type("FakeLink", (), {
+                "send": lambda _self, payload: sent_payloads.append(payload) or True,
+                "close": lambda _self: None,
+            })()
+            applied = app.on_apply()
+            self.assertEqual(applied.x_video["size"], [1920, 1080])
+            self.assertEqual(applied.render_overdraw, 32)
+            cmds = [p.get("cmd") for p in sent_payloads]
+            self.assertIn("set_plan", cmds)
+            self.assertIn("placement", cmds)
+            self.assertIn("video", cmds)
+            x_vid = [p for p in sent_payloads if p.get("cmd") == "video" and p.get("target") == "x"]
+            self.assertEqual(x_vid[0]["size"], [1920, 1080])
 
             app.run_panel.set_phase("running")
             self.assertEqual(app.run_panel.phase_pill.cget("text"), "RUNNING")

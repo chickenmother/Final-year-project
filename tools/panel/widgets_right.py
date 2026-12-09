@@ -77,7 +77,7 @@ _KPI_CARDS = (
     ("Z FPS", "fps_value", "fps_sub", PALETTE["success"]),
     ("DELAY / RTT", "delay_value", "delay_sub", PALETTE["warning"]),
     ("CPU X / Y / Z", "cpu_value", "cpu_sub", "#c084fc"),
-    ("ACTIVE TIER", "tier_value", "tier_sub", PALETTE["text"]),
+    ("RES & HZ", "res_value", "res_sub", "#38bdf8"),
 )
 
 

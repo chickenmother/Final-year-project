@@ -107,6 +107,7 @@ from tools.panel.state_model import (  # noqa: F401
     placement_name,
     progress,
     rss_cell,
+    stream_res_hz,
     task_line,
     video_choices,
     video_command,

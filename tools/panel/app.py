@@ -310,24 +310,63 @@ class PanelApp(ReportActionsMixin):
         messagebox.showerror("Plan error", str(exc), parent=self.root)
         return None
 
-    def on_apply(self):
-        """Validate the form and make it the active plan (``None`` on error)."""
+    def _build_plan_from_form(self):
+        """Validate the form + tier dropdowns into a new active plan."""
+        x_video, y_video = self.plan_panel.video_blocks()
         try:
             plan = pm.build_plan(
                 self._form_fields(),
                 self.plan.to_dict()["events"],
                 self._tasks_from_form(),
-                self.plan.x_video,
-                self.plan.y_video,
+                x_video,
+                y_video,
+                render_overdraw=self.plan.render_overdraw,
+                client_overdraw=self.plan.client_overdraw,
             )
         except PlanError as exc:
             return self._plan_error(exc)
         self.plan = plan
         self._load_plan_into_form(plan)
         self._refresh_plan_views()
-        self.status_var.set(
-            f"plan applied: {plan.name} [{pm.chain_summary(self._tasks_from_form())}]"
-        )
+        return plan
+
+    def _push_plan_live(self, plan):
+        """Send active plan placement, preset, and X/Y video settings to connected Y."""
+        if self.link is None or pm.phase(self.state) in pm.BUSY_STATES:
+            return False
+        sent_any = self.link.send(pm.preview_payload(plan))
+        target = self._tasks_from_form() if plan.placement == "custom" else plan.placement
+        try:
+            sent_any = self.link.send(pm.placement_payload(target)) or sent_any
+        except PlanError:
+            pass
+        preset_cmd = pm.x_video_payload(plan.video_preset)
+        if preset_cmd is not None:
+            sent_any = self.link.send(preset_cmd) or sent_any
+        for tier, block in (("x", plan.x_video), ("y", plan.y_video)):
+            if not block:
+                continue
+            size = block.get("size")
+            size_text = f"{size[0]}x{size[1]}" if size and len(size) == 2 else None
+            try:
+                cmd = pm.video_command(tier, size_text, block.get("fps"))
+                sent_any = self.link.send(cmd) or sent_any
+            except PlanError:
+                pass
+        return sent_any
+
+    def on_apply(self):
+        """Validate the form, make it active, and push live settings when connected."""
+        plan = self._build_plan_from_form()
+        if plan is None:
+            return None
+        summary = pm.chain_summary(self._tasks_from_form())
+        if self._push_plan_live(plan):
+            self.status_var.set(f"applied live to Y: {plan.name} [{summary}]")
+        else:
+            self.status_var.set(
+                f"plan applied locally (offline): {plan.name} [{summary}]"
+            )
         return plan
 
     def on_pick_plan(self, _event=None):
@@ -357,7 +396,7 @@ class PanelApp(ReportActionsMixin):
         self.status_var.set(f"loaded {Path(path).name}")
 
     def on_save(self):
-        plan = self.on_apply()
+        plan = self._build_plan_from_form()
         if plan is None:
             return None
         path = filedialog.asksaveasfilename(
@@ -380,7 +419,7 @@ class PanelApp(ReportActionsMixin):
         return plan
 
     def on_preview(self):
-        plan = self.on_apply()
+        plan = self._build_plan_from_form()
         if plan is not None:
             self._send(pm.preview_payload(plan), "preview plan")
 
@@ -428,7 +467,7 @@ class PanelApp(ReportActionsMixin):
         self.timeline_panel.refresh(self.plan)
 
     def on_add_event(self):
-        plan = self.on_apply()
+        plan = self._build_plan_from_form()
         if plan is None:
             return
         try:
@@ -494,7 +533,7 @@ class PanelApp(ReportActionsMixin):
         return True
 
     def on_start(self):
-        plan = self.on_apply()
+        plan = self._build_plan_from_form()
         if plan is not None:
             self._send(pm.start_payload(plan), f"start {plan.name}")
 

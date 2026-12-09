@@ -186,6 +186,23 @@ class PlanFormPanel(ttk.LabelFrame):
     def form_fields(self):
         return {key: var.get() for key, var in self.form_vars.items()}
 
+    def video_blocks(self):
+        """Return ``(x_video, y_video)`` dicts built from the tier dropdowns."""
+        blocks = []
+        for tier in ("x", "y"):
+            size = self.video_vars[f"{tier}_size"].get().strip()
+            fps_raw = self.video_vars[f"{tier}_fps"].get().strip()
+            block = {}
+            if size:
+                block["size"] = size
+            if fps_raw:
+                try:
+                    block["fps"] = int(fps_raw)
+                except ValueError:
+                    block["fps"] = fps_raw
+            blocks.append(block)
+        return blocks[0], blocks[1]
+
     def refresh_picker(self, plan_dir=None):
         self._all_plans = [path.name for path in pm.plan_files(plan_dir or self.plan_dir)]
         self.apply_plan_filter()

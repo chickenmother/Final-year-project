@@ -148,6 +148,7 @@ def kpi_summary(metrics_dict):
     rtt_zy = _metric_val(data, "rtt_zy")
     cpu = _metric_val(data, "cpu")
     rss = _metric_val(data, "rss")
+    stream_res = _metric_val(data, "stream_res")
     mode = _metric_val(data, "mode")
     linked = _metric_val(data, "linked")
     z_state = _metric_val(data, "z")
@@ -162,6 +163,8 @@ def kpi_summary(metrics_dict):
         "delay_sub": f"RTT {rtt} \u00b7 Z\u2194Y {rtt_zy} ms",
         "cpu_value": cpu,
         "cpu_sub": f"RSS {rss}",
+        "res_value": stream_res,
+        "res_sub": f"tier {mode} \u00b7 X:{linked} \u00b7 Z:{z_state}",
         "tier_value": mode,
         "tier_sub": f"X:{linked} \u00b7 Z:{z_state}",
         "rtt_value": f"{rtt} ms" if rtt != "-" else "-",
