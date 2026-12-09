@@ -66,7 +66,7 @@ control, the second prices a double crossing. Neither is claimed anywhere in thi
 | `†` after a placement | marker | the cell includes runs from a matched supplementary session listed in `docs/test_history.md` (`condition_cross_20261207/`, `resolution_switch/`, `tier2_1080p60_capacity/`, `probe_1080p_capacity/`, `tier0_1080p30_baseline/`, `tier3_real_link/`, `tier4_spikes/`) rather than only `session_20261206/`. Same protocol, so the rows are comparable; the marker preserves session provenance |
 | `machine` load | % / MB / names | whole-machine CPU busy (%), RAM, and the three busiest processes over the run — **every run in this document carries it**, so a row's cost can be checked against what else was using that machine. The tiers themselves appear in `top` as `python.exe` |
 | `wire` | kbit/s | on the leg the pattern pays for - X->Y for All Cloud and Offload A/B (`frame_kb.x`), Y->Z for All Edge, state down for client render, state up for Offload D/E; derived from the achieved frame size x the rate, **not** the configured bitrate; a chain's state rate is its tick rate, so its figure is small |
-| `status` | marker | `measured` = a designed cell that ran; **`not measured`** = a designed cell with no runs yet (printed `0` and `—`, so the table shows the shape of the plan rather than only what happened to run); `extra` = measured but not a designed cell (kept so no data is lost) |
+| `RAM X/Y/Z` | MB (process RSS) | median resident working set of each tier's Python process (`rss_x` / `rss_y` / `rss_z`; `RAM Z` in the local floor). Separate from whole-machine RAM in `machine` load |
 | naming | note | `Offload D/E` was called **"Offload C"** before 2026-12-08. The label changed because that pattern moves **D** and **E** (render + present) to Y — it never moved C. Archived session reports and their plan names keep the old wording, so both names appear in the repository |
 | `Δ vs real link` | ms | this row's e2e minus the same cell measured without the injection (the `none (real link)` block): `+100` means the injected 100 ms arrived intact, close to 0 means the path was already over capacity and the queue swamped it. An em dash means the no-injection twin has not been measured yet |
 
@@ -80,19 +80,19 @@ rate and leaves the simulation at 60 Hz, which is the closest local analogue of 
 cells further down.
 
 <!-- generated: begin baseline -->
-| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) | p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | status |
+| measured on | resolution / rate | workload | n (runs) | e2e p50 (ms) | p90 (ms) | fps (1/s) | render p50 (ms) | CPU Z (cores) | RAM Z (MB) |
 |---|---|---|---|---|---|---|---|---|---|
-| CHICKEN_MOTHER | 1280x720 @ 60 Hz | medium | 2 | 0.9 | 1.2 | 59.0 | — | — | measured |
-| MATSLABSUNGKY | 1280x720 @ 60 Hz | medium | 1 | 0.8 | 1.0 | 58.7 | — | — | measured |
-| PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.9 | 2.0 | 58.5 | 1.2 | 0.14 | measured |
-| PC23-148D | 1280x720 @ 60 Hz | heavy | 3 | 3.9 | 4.7 | 58.6 | 2.3 | 0.24 | measured |
-| PC23-148D | 1280x720 @ 60 Hz | stress (raster ×32) | 3 | 10.0 | 11.0 | 58.6 | 9.6 | 0.62 | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | medium | 3 | 7.6 | 9.1 | 29.3 | 6.5 | 0.24 | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | heavy | 3 | 7.8 | 9.9 | 29.3 | 6.1 | 0.28 | measured |
-| PC23-148D | 1920x1080 @ 30 Hz | stress (raster ×32) | 3 | 13.7 | 16.3 | 29.1 | 12.8 | 0.44 | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | medium | 3 | 4.9 | 6.7 | 58.6 | 4.0 | 0.33 | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | heavy | 3 | 5.5 | 6.9 | 58.6 | 4.2 | 0.38 | measured |
-| PC23-148D | 1920x1080 @ 60 Hz | stress (raster ×32) | 3 | 13.6 | 14.2 | 58.1 | 12.7 | 0.83 | measured |
+| CHICKEN_MOTHER | 1280x720 @ 60 Hz | medium | 2 | 0.9 | 1.2 | 59.0 | — | — | — |
+| MATSLABSUNGKY | 1280x720 @ 60 Hz | medium | 1 | 0.8 | 1.0 | 58.7 | — | — | — |
+| PC23-148D | 1280x720 @ 60 Hz | medium | 3 | 1.9 | 2.0 | 58.5 | 1.2 | 0.14 | 58 |
+| PC23-148D | 1280x720 @ 60 Hz | heavy | 3 | 3.9 | 4.7 | 58.6 | 2.3 | 0.24 | 58 |
+| PC23-148D | 1280x720 @ 60 Hz | stress (raster ×32) | 3 | 10.0 | 11.0 | 58.6 | 9.6 | 0.62 | 58 |
+| PC23-148D | 1920x1080 @ 30 Hz | medium | 3 | 7.6 | 9.1 | 29.3 | 6.5 | 0.24 | 70 |
+| PC23-148D | 1920x1080 @ 30 Hz | heavy | 3 | 7.8 | 9.9 | 29.3 | 6.1 | 0.28 | 70 |
+| PC23-148D | 1920x1080 @ 30 Hz | stress (raster ×32) | 3 | 13.7 | 16.3 | 29.1 | 12.8 | 0.44 | 70 |
+| PC23-148D | 1920x1080 @ 60 Hz | medium | 3 | 4.9 | 6.7 | 58.6 | 4.0 | 0.33 | 70 |
+| PC23-148D | 1920x1080 @ 60 Hz | heavy | 3 | 5.5 | 6.9 | 58.6 | 4.2 | 0.38 | 70 |
+| PC23-148D | 1920x1080 @ 60 Hz | stress (raster ×32) | 3 | 13.6 | 14.2 | 58.1 | 12.7 | 0.83 | 70 |
 
 <!-- generated: end baseline -->
 
@@ -129,107 +129,107 @@ resolution/rate (720p60, 1080p30, 1080p60), then load (medium, heavy, stress).
 <!-- generated: begin combinations -->
 **Condition: none (real link)**
 
-| placement | video | workload | condition | n (runs) | e2e p50 (ms) | Δ vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | status |
+| placement | video | workload | condition | n (runs) | e2e p50 (ms) | Δ vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | RAM X/Y/Z (MB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| All Cloud † | 1280x720 @ 60 Hz | medium | none (real link) | 4 | 48.0 | — | 60.0 | 60.0 | 3367 | 0.92 / 0.10 / 0.64 | measured |
-| All Cloud † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 80.4 | — | 123.8 | 60.2 | 3649 | 0.98 / 0.12 / 0.73 | measured |
-| All Cloud † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 111.0 | — | 167.5 | 60.1 | 3426 | 1.46 / 0.09 / 0.71 | measured |
-| All Cloud † | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 98.0 | — | 151.1 | 29.9 | 3269 | 1.11 / 0.09 / 0.74 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | medium | none (real link) | 1 | 6810.2 | — | 9951.9 | 3.8 ✗ | 199 | 1.82 / 0.07 / 0.23 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 8076.5 | — | 10233.7 | 3.7 ✗ | 215 | 1.75 / 0.11 / 0.22 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 10178.3 | — | 10178.3 | 2.7 ✗ | 175 | 1.56 / 0.07 / 0.19 | measured |
-| Offload A/B † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 47.0 | — | 67.2 | 60.0 | 3484 | 0.90 / 0.12 / 0.66 | measured |
-| Offload A/B † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 60.4 | — | 79.3 | 60.0 | 3686 | 1.01 / 0.16 / 0.74 | measured |
-| Offload A/B † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 99.8 | — | 151.5 | 60.0 | 3425 | 1.39 / 0.10 / 0.71 | measured |
-| Offload A/B † | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 80.2 | — | 97.4 | 30.0 | 3490 | 1.14 / 0.09 / 0.76 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | medium | none (real link) | 3 | 7369.1 | — | 10255.0 | 3.8 ✗ | 233 | 1.75 / 0.09 / 0.21 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 9295.5 | — | 10348.7 | 19.9 ✗ | 1134 | 1.75 / 0.14 / 0.56 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 9995.1 | — | 9995.1 | 2.7 ✗ | 212 | 1.57 / 0.09 / 0.20 | measured |
-| Offload D/E | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 59.8 | — | 86.5 | 18.4 | 9 | 0.02 / 0.29 / 0.33 | measured |
-| Offload D/E † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 62.5 | — | 72.8 | 17.3 | 9 | 0.03 / 0.34 / 0.33 | measured |
-| Offload D/E † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 5 | 77.3 | — | 132.7 | 14.8 | 8 | 0.02 / 0.45 / 0.33 | measured |
-| Offload D/E † | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 76.3 | — | 134.6 | 8.3 ✗ | 9 | 0.02 / 0.35 / 0.31 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | medium | none (real link) | 3 | 78.1 | — | 140.8 | 15.5 | 8 | 0.02 / 0.57 / 0.44 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 80.0 | — | 98.3 | 16.0 | 8 | 0.03 / 0.58 / 0.50 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 93.0 | — | 140.5 | 13.5 | 8 | 0.02 / 0.67 / 0.47 | measured |
-| All Edge † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 19.6 | — | 24.9 | 60.0 | 2012 | 0.01 / 1.00 / 0.65 | measured |
-| All Edge † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 22.3 | — | 28.6 | 60.0 | 2015 | 0.01 / 0.96 / 0.73 | measured |
-| All Edge † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 70.7 | — | 77.6 | 49.8 ✗ | 1754 | 0.01 / 1.41 / 0.61 | measured |
-| All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 33.3 | — | 41.9 | 30.0 | 2015 | 0.01 / 1.11 / 0.69 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | medium | none (real link) | 3 | 997.5 | — | 2070.6 | 58.0 | 1904 | 0.01 / 1.96 / 1.39 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 2862.5 | — | 5103.5 | 50.2 ✗ | 1586 | 0.01 / 1.94 / 1.39 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 105.0 | — | 114.1 | 33.9 ✗ | 1236 | 0.01 / 1.62 / 0.83 | measured |
-| client render † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 9.2 | — | 12.9 | 60.0 | 4300 | 0.01 / 0.09 / 0.19 | measured |
-| client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 11.9 | — | 14.3 | 60.0 | 10471 | 0.01 / 0.12 / 0.28 | extra |
-| client render | 1920x1080 @ 60 Hz | medium | none (real link) | 5 | 10.7 | — | 13.4 | 60.0 | 4300 | 0.01 / 0.07 / 0.46 | extra |
-| client render † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 11.0 | — | 17.9 | 60.0 | 10472 | 0.01 / 0.11 / 0.52 | extra |
-| client render † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 567.3 | — | 835.1 | 59.5 | 4299 | 0.01 / 0.06 / 0.99 | extra |
+| All Cloud † | 1280x720 @ 60 Hz | medium | none (real link) | 4 | 48.0 | — | 60.0 | 60.0 | 3367 | 0.92 / 0.10 / 0.64 | 87 / 84 / 96 |
+| All Cloud † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 80.4 | — | 123.8 | 60.2 | 3649 | 0.98 / 0.12 / 0.73 | 91 / 98 / 95 |
+| All Cloud † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 111.0 | — | 167.5 | 60.1 | 3426 | 1.46 / 0.09 / 0.71 | 92 / 99 / 95 |
+| All Cloud † | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 98.0 | — | 151.1 | 29.9 | 3269 | 1.11 / 0.09 / 0.74 | 107 / 104 / 114 |
+| All Cloud † | 1920x1080 @ 60 Hz | medium | none (real link) | 1 | 6810.2 | — | 9951.9 | 3.8 ✗ | 199 | 1.82 / 0.07 / 0.23 | 99 / 71 / 144 |
+| All Cloud † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 8076.5 | — | 10233.7 | 3.7 ✗ | 215 | 1.75 / 0.11 / 0.22 | 104 / 100 / 114 |
+| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 10178.3 | — | 10178.3 | 2.7 ✗ | 175 | 1.56 / 0.07 / 0.19 | 106 / 105 / 116 |
+| Offload A/B † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 47.0 | — | 67.2 | 60.0 | 3484 | 0.90 / 0.12 / 0.66 | 87 / 84 / 96 |
+| Offload A/B † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 60.4 | — | 79.3 | 60.0 | 3686 | 1.01 / 0.16 / 0.74 | 95 / 101 / 96 |
+| Offload A/B † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 99.8 | — | 151.5 | 60.0 | 3425 | 1.39 / 0.10 / 0.71 | 91 / 99 / 95 |
+| Offload A/B † | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 80.2 | — | 97.4 | 30.0 | 3490 | 1.14 / 0.09 / 0.76 | 107 / 104 / 115 |
+| Offload A/B † | 1920x1080 @ 60 Hz | medium | none (real link) | 3 | 7369.1 | — | 10255.0 | 3.8 ✗ | 233 | 1.75 / 0.09 / 0.21 | 105 / 100 / 115 |
+| Offload A/B † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 9295.5 | — | 10348.7 | 19.9 ✗ | 1134 | 1.75 / 0.14 / 0.56 | 107 / 114 / 116 |
+| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 9995.1 | — | 9995.1 | 2.7 ✗ | 212 | 1.57 / 0.09 / 0.20 | 108 / 109 / 116 |
+| Offload D/E | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 59.8 | — | 86.5 | 18.4 | 9 | 0.02 / 0.29 / 0.33 | 80 / 98 / 103 |
+| Offload D/E † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 62.5 | — | 72.8 | 17.3 | 9 | 0.03 / 0.34 / 0.33 | 83 / 107 / 95 |
+| Offload D/E † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 5 | 77.3 | — | 132.7 | 14.8 | 8 | 0.02 / 0.45 / 0.33 | 84 / 106 / 95 |
+| Offload D/E † | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 76.3 | — | 134.6 | 8.3 ✗ | 9 | 0.02 / 0.35 / 0.31 | 83 / 119 / 114 |
+| Offload D/E † | 1920x1080 @ 60 Hz | medium | none (real link) | 3 | 78.1 | — | 140.8 | 15.5 | 8 | 0.02 / 0.57 / 0.44 | 84 / 121 / 114 |
+| Offload D/E † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 80.0 | — | 98.3 | 16.0 | 8 | 0.03 / 0.58 / 0.50 | 83 / 122 / 114 |
+| Offload D/E † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 93.0 | — | 140.5 | 13.5 | 8 | 0.02 / 0.67 / 0.47 | 83 / 120 / 114 |
+| All Edge † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 19.6 | — | 24.9 | 60.0 | 2012 | 0.01 / 1.00 / 0.65 | 88 / 93 / 96 |
+| All Edge † | 1280x720 @ 60 Hz | heavy | none (real link) | 3 | 22.3 | — | 28.6 | 60.0 | 2015 | 0.01 / 0.96 / 0.73 | 83 / 98 / 95 |
+| All Edge † | 1280x720 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 70.7 | — | 77.6 | 49.8 ✗ | 1754 | 0.01 / 1.41 / 0.61 | 83 / 98 / 95 |
+| All Edge | 1920x1080 @ 30 Hz | medium | none (real link) | 3 | 33.3 | — | 41.9 | 30.0 | 2015 | 0.01 / 1.11 / 0.69 | 80 / 120 / 123 |
+| All Edge † | 1920x1080 @ 60 Hz | medium | none (real link) | 3 | 997.5 | — | 2070.6 | 58.0 | 1904 | 0.01 / 1.96 / 1.39 | 84 / 120 / 114 |
+| All Edge † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 2862.5 | — | 5103.5 | 50.2 ✗ | 1586 | 0.01 / 1.94 / 1.39 | 84 / 124 / 117 |
+| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 105.0 | — | 114.1 | 33.9 ✗ | 1236 | 0.01 / 1.62 / 0.83 | 83 / 121 / 113 |
+| client render † | 1280x720 @ 60 Hz | medium | none (real link) | 3 | 9.2 | — | 12.9 | 60.0 | 4300 | 0.01 / 0.09 / 0.19 | 88 / 85 / 94 |
+| client render | 1280x720 @ 60 Hz | heavy | none (real link) | 5 | 11.9 | — | 14.3 | 60.0 | 10471 | 0.01 / 0.12 / 0.28 | 88 / 86 / 100 |
+| client render | 1920x1080 @ 60 Hz | medium | none (real link) | 5 | 10.7 | — | 13.4 | 60.0 | 4300 | 0.01 / 0.07 / 0.46 | 88 / 87 / 112 |
+| client render † | 1920x1080 @ 60 Hz | heavy | none (real link) | 3 | 11.0 | — | 17.9 | 60.0 | 10472 | 0.01 / 0.11 / 0.52 | 82 / 98 / 126 |
+| client render † | 1920x1080 @ 60 Hz | stress (raster ×32) | none (real link) | 3 | 567.3 | — | 835.1 | 59.5 | 4299 | 0.01 / 0.06 / 0.99 | 83 / 97 / 125 |
 
 **Condition: 100 ms injected**
 
-| placement | video | workload | condition | n (runs) | e2e p50 (ms) | Δ vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | status |
+| placement | video | workload | condition | n (runs) | e2e p50 (ms) | Δ vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | RAM X/Y/Z (MB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| All Cloud | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 158.2 | +110.2 | 321.6 | 59.9 | 3386 | 0.87 / 0.07 / 0.68 | measured |
-| All Cloud | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 158.6 | +78.2 | 286.8 | 59.9 | 3631 | 0.98 / 0.10 / 0.68 | measured |
-| All Cloud | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 162.1 | +51.1 | 182.8 | 60.0 | 3413 | 1.39 / 0.06 / 0.72 | measured |
-| All Cloud † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 4 | 197.2 | +99.2 | 246.2 | 29.9 | 3262 | 1.11 / 0.08 / 0.75 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 6 | 6908.1 | +97.9 | 9944.2 | 4.0 ✗ | 223 | 1.77 / 0.07 / 0.23 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | ≥8620.0 | +543.5 | 10360.3 | 3.6 ✗ | 227 | 1.72 / 0.10 / 0.22 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 10148.7 | -29.6 | 10148.7 | 2.7 ✗ | 142 | 1.54 / 0.06 / 0.17 | measured |
-| Offload A/B | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 159.1 | +112.1 | 380.0 | 59.9 | 3441 | 0.91 / 0.09 / 0.69 | measured |
-| Offload A/B | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 160.9 | +100.5 | 232.1 | 60.0 | 3490 | 0.99 / 0.13 / 0.69 | measured |
-| Offload A/B | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 166.1 | +66.3 | 227.2 | 60.0 | 3441 | 1.38 / 0.08 / 0.70 | measured |
-| Offload A/B † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 3 | 177.3 | +97.1 | 196.9 | 29.9 | 3356 | 1.16 / 0.10 / 0.71 | measured |
-| Offload A/B | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | — | — | — | 4.5 ✗ | 273 | 1.80 / 0.06 / 0.15 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | — | — | — | 3.6 ✗ | 230 | 1.72 / 0.12 / 0.13 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 9886.5 | -108.6 | 9886.5 | 2.7 ✗ | 2 | 1.52 / 0.17 / 0.24 | measured |
-| Offload D/E | 1280x720 @ 60 Hz | medium | 100 ms injected | 3 | 159.2 | +99.4 | 171.4 | 6.7 | 3 | 0.01 / 0.16 / 0.24 | measured |
-| Offload D/E | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 165.7 | +103.2 | 188.6 | 6.6 | 3 | 0.02 / 0.17 / 0.22 | measured |
-| Offload D/E | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 171.7 | +94.4 | 196.5 | 6.5 | 3 | 0.01 / 0.22 / 0.22 | measured |
-| Offload D/E † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 3 | 178.0 | +101.7 | 202.0 | 3.2 ✗ | 3 | 0.01 / 0.18 / 0.21 | measured |
-| Offload D/E | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | 174.1 | +96.0 | 191.2 | 6.5 ✗ | 3 | 0.01 / 0.14 / 0.19 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | 179.9 | +99.9 | 202.1 | 6.3 ✗ | 3 | 0.02 / 0.15 / 0.19 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 180.9 | +87.9 | 210.4 | 5.4 ✗ | 2 | 0.01 / 0.07 / 0.13 | measured |
-| All Edge † | 1280x720 @ 60 Hz | medium | 100 ms injected | 9 | 20.4 | +0.8 | 25.7 | 60.0 | 2015 | 0.01 / 0.88 / 0.71 | measured |
-| All Edge | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 20.9 | -1.4 | 29.7 | 60.0 | 2015 | 0.01 / 1.03 / 0.71 | measured |
-| All Edge | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 4 | 62.9 | -7.9 | 69.7 | 59.5 | 2000 | 0.01 / 1.56 / 0.69 | measured |
-| All Edge † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 3 | 36.2 | +2.9 | 43.8 | 30.0 | 1991 | 0.01 / 1.08 / 0.70 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 2 | 401.2 | -596.3 | 494.4 | 60.0 | 1940 | 0.01 / 1.98 / 1.42 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | 381.4 | -2481.1 | 453.6 | 59.7 | 1956 | 0.01 / 1.97 / 1.42 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 94.3 | -10.8 | 111.9 | 37.9 ✗ | 1273 | 0.01 / 1.69 / 0.90 | measured |
-| client render | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 11.0 | +1.8 | 13.2 | 60.0 | 4300 | 0.01 / 0.06 / 0.23 | extra |
-| client render | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 6 | 15.5 | — | 18.8 | 60.0 | 4300 | 0.01 / 0.06 / 0.73 | extra |
+| All Cloud | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 158.2 | +110.2 | 321.6 | 59.9 | 3386 | 0.87 / 0.07 / 0.68 | 87 / 86 / 101 |
+| All Cloud | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 158.6 | +78.2 | 286.8 | 59.9 | 3631 | 0.98 / 0.10 / 0.68 | 89 / 90 / 102 |
+| All Cloud | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 162.1 | +51.1 | 182.8 | 60.0 | 3413 | 1.39 / 0.06 / 0.72 | 90 / 88 / 104 |
+| All Cloud † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 4 | 197.2 | +99.2 | 246.2 | 29.9 | 3262 | 1.11 / 0.08 / 0.75 | 102 / 84 / 113 |
+| All Cloud † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 6 | 6908.1 | +97.9 | 9944.2 | 4.0 ✗ | 223 | 1.77 / 0.07 / 0.23 | 100 / 80 / 134 |
+| All Cloud † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | ≥8620.0 | +543.5 | 10360.3 | 3.6 ✗ | 227 | 1.72 / 0.10 / 0.22 | 104 / 96 / 119 |
+| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 10148.7 | -29.6 | 10148.7 | 2.7 ✗ | 142 | 1.54 / 0.06 / 0.17 | 103 / 98 / 120 |
+| Offload A/B | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 159.1 | +112.1 | 380.0 | 59.9 | 3441 | 0.91 / 0.09 / 0.69 | 87 / 87 / 101 |
+| Offload A/B | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 160.9 | +100.5 | 232.1 | 60.0 | 3490 | 0.99 / 0.13 / 0.69 | 90 / 89 / 103 |
+| Offload A/B | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 2 | 166.1 | +66.3 | 227.2 | 60.0 | 3441 | 1.38 / 0.08 / 0.70 | 90 / 89 / 104 |
+| Offload A/B † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 3 | 177.3 | +97.1 | 196.9 | 29.9 | 3356 | 1.16 / 0.10 / 0.71 | 102 / 97 / 114 |
+| Offload A/B | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | — | — | — | 4.5 ✗ | 273 | 1.80 / 0.06 / 0.15 | 105 / 93 / 123 |
+| Offload A/B † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | — | — | — | 3.6 ✗ | 230 | 1.72 / 0.12 / 0.13 | 104 / 119 / 116 |
+| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 9886.5 | -108.6 | 9886.5 | 2.7 ✗ | 2 | 1.52 / 0.17 / 0.24 | 107 / 122 / 120 |
+| Offload D/E | 1280x720 @ 60 Hz | medium | 100 ms injected | 3 | 159.2 | +99.4 | 171.4 | 6.7 | 3 | 0.01 / 0.16 / 0.24 | 79 / 98 / 102 |
+| Offload D/E | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 165.7 | +103.2 | 188.6 | 6.6 | 3 | 0.02 / 0.17 / 0.22 | 79 / 96 / 103 |
+| Offload D/E | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 171.7 | +94.4 | 196.5 | 6.5 | 3 | 0.01 / 0.22 / 0.22 | 79 / 98 / 102 |
+| Offload D/E † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 3 | 178.0 | +101.7 | 202.0 | 3.2 ✗ | 3 | 0.01 / 0.18 / 0.21 | 81 / 117 / 114 |
+| Offload D/E | 1920x1080 @ 60 Hz | medium | 100 ms injected | 3 | 174.1 | +96.0 | 191.2 | 6.5 ✗ | 3 | 0.01 / 0.14 / 0.19 | 81 / 111 / 119 |
+| Offload D/E † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | 179.9 | +99.9 | 202.1 | 6.3 ✗ | 3 | 0.02 / 0.15 / 0.19 | 82 / 117 / 120 |
+| Offload D/E † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 180.9 | +87.9 | 210.4 | 5.4 ✗ | 2 | 0.01 / 0.07 / 0.13 | 83 / 117 / 119 |
+| All Edge † | 1280x720 @ 60 Hz | medium | 100 ms injected | 9 | 20.4 | +0.8 | 25.7 | 60.0 | 2015 | 0.01 / 0.88 / 0.71 | 87 / 96 / 102 |
+| All Edge | 1280x720 @ 60 Hz | heavy | 100 ms injected | 3 | 20.9 | -1.4 | 29.7 | 60.0 | 2015 | 0.01 / 1.03 / 0.71 | 79 / 98 / 103 |
+| All Edge | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 4 | 62.9 | -7.9 | 69.7 | 59.5 | 2000 | 0.01 / 1.56 / 0.69 | 85 / 98 / 103 |
+| All Edge † | 1920x1080 @ 30 Hz | medium | 100 ms injected | 3 | 36.2 | +2.9 | 43.8 | 30.0 | 1991 | 0.01 / 1.08 / 0.70 | 81 / 118 / 113 |
+| All Edge † | 1920x1080 @ 60 Hz | medium | 100 ms injected | 2 | 401.2 | -596.3 | 494.4 | 60.0 | 1940 | 0.01 / 1.98 / 1.42 | 79 / 112 / 111 |
+| All Edge † | 1920x1080 @ 60 Hz | heavy | 100 ms injected | 3 | 381.4 | -2481.1 | 453.6 | 59.7 | 1956 | 0.01 / 1.97 / 1.42 | 82 / 117 / 120 |
+| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | 100 ms injected | 3 | 94.3 | -10.8 | 111.9 | 37.9 ✗ | 1273 | 0.01 / 1.69 / 0.90 | 83 / 117 / 120 |
+| client render | 1280x720 @ 60 Hz | medium | 100 ms injected | 5 | 11.0 | +1.8 | 13.2 | 60.0 | 4300 | 0.01 / 0.06 / 0.23 | 88 / 86 / 102 |
+| client render | 1280x720 @ 60 Hz | stress (raster ×32) | 100 ms injected | 6 | 15.5 | — | 18.8 | 60.0 | 4300 | 0.01 / 0.06 / 0.73 | 80 / 89 / 103 |
 
 **Condition: 300 ms spike on the X↔Y leg (5 s at t=25 s)**
 
-| placement | video | workload | condition | n (runs) | e2e p50 (ms) | Δ vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | status |
+| placement | video | workload | condition | n (runs) | e2e p50 (ms) | Δ vs real link (ms) | p90 (ms) | Z fps (1/s) | wire (kbit/s) | CPU X/Y/Z (cores) | RAM X/Y/Z (MB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| All Cloud | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 57.1 | +9.1 | 349.4 | 60.0 | 3397 | 0.88 / 0.07 / 0.73 | measured |
-| All Cloud † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 78.7 | -1.8 | 192.6 | 60.0 | 3649 | 0.94 / 0.12 / 0.71 | measured |
-| All Cloud † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 121.6 | +10.6 | 531.3 | 59.9 | 3408 | 1.33 / 0.07 / 0.71 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 7301.4 | +491.2 | 10143.1 | 3.9 ✗ | 259 | 1.77 / 0.07 / 0.24 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 8668.7 | +592.2 | 10406.7 | 3.8 ✗ | 268 | 1.77 / 0.10 / 0.23 | measured |
-| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 10016.4 | -161.9 | 10016.4 | 2.8 ✗ | 155 | 1.59 / 0.07 / 0.17 | measured |
-| Offload A/B | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 62.7 | +15.7 | 361.8 | 60.0 | 3391 | 0.90 / 0.07 / 0.69 | measured |
-| Offload A/B † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 59.8 | -0.6 | 170.9 | 60.0 | 3588 | 1.00 / 0.15 / 0.73 | measured |
-| Offload A/B † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 107.8 | +8.0 | 407.1 | 60.5 | 3437 | 1.35 / 0.10 / 0.74 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 7423.1 | +54.0 | 9954.0 | 3.8 ✗ | 237 | 1.79 / 0.09 / 0.26 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 9147.2 | -148.3 | 10034.4 | 18.6 ✗ | 1112 | 1.73 / 0.14 / 0.52 | measured |
-| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 10423.2 | +428.1 | 10423.2 | 2.7 ✗ | 210 | 1.57 / 0.08 / 0.19 | measured |
-| Offload D/E | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 61.4 | +1.6 | 139.9 | 19.8 | 9 | 0.02 / 0.29 / 0.33 | measured |
-| Offload D/E † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 61.6 | -0.9 | 119.8 | 17.3 | 8 | 0.03 / 0.32 / 0.33 | measured |
-| Offload D/E † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 79.9 | +2.6 | 154.3 | 14.7 | 7 | 0.02 / 0.43 / 0.29 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 81.0 | +2.9 | 155.3 | 15.6 | 8 | 0.02 / 0.51 / 0.46 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 78.4 | -1.6 | 167.4 | 16.2 | 8 | 0.03 / 0.57 / 0.45 | measured |
-| Offload D/E † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 96.6 | +3.6 | 170.1 | 13.2 | 7 | 0.01 / 0.65 / 0.41 | measured |
-| All Edge | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 17.0 | -2.6 | 24.4 | 60.0 | 2015 | 0.01 / 0.92 / 0.68 | measured |
-| All Edge † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 25.2 | +2.9 | 28.7 | 60.0 | 2015 | 0.01 / 1.03 / 0.72 | measured |
-| All Edge † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 69.8 | -1.0 | 75.8 | 50.8 ✗ | 1665 | 0.01 / 1.42 / 0.62 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 1498.2 | +500.7 | 2527.9 | 57.6 | 1887 | 0.01 / 2.00 / 1.36 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 94.1 | -2768.4 | 130.6 | 56.1 ✗ | 1976 | 0.01 / 2.01 / 1.35 | measured |
-| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 103.3 | -1.8 | 112.6 | 34.3 ✗ | 1055 | 0.01 / 1.66 / 0.83 | measured |
-| client render | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 9.1 | -0.1 | 13.0 | 60.0 | 4301 | 0.01 / 0.06 / 0.22 | extra |
-| legacy auto | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 23.8 | — | 62.9 | 60.0 | 3 | 0.45 / 0.50 / 0.71 | extra |
+| All Cloud | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 57.1 | +9.1 | 349.4 | 60.0 | 3397 | 0.88 / 0.07 / 0.73 | 90 / 98 / 104 |
+| All Cloud † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 78.7 | -1.8 | 192.6 | 60.0 | 3649 | 0.94 / 0.12 / 0.71 | 94 / 100 / 96 |
+| All Cloud † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 121.6 | +10.6 | 531.3 | 59.9 | 3408 | 1.33 / 0.07 / 0.71 | 93 / 90 / 96 |
+| All Cloud † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 7301.4 | +491.2 | 10143.1 | 3.9 ✗ | 259 | 1.77 / 0.07 / 0.24 | 106 / 101 / 113 |
+| All Cloud † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 8668.7 | +592.2 | 10406.7 | 3.8 ✗ | 268 | 1.77 / 0.10 / 0.23 | 106 / 93 / 114 |
+| All Cloud † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 10016.4 | -161.9 | 10016.4 | 2.8 ✗ | 155 | 1.59 / 0.07 / 0.17 | 106 / 102 / 114 |
+| Offload A/B | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 62.7 | +15.7 | 361.8 | 60.0 | 3391 | 0.90 / 0.07 / 0.69 | 89 / 88 / 103 |
+| Offload A/B † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 59.8 | -0.6 | 170.9 | 60.0 | 3588 | 1.00 / 0.15 / 0.73 | 95 / 100 / 95 |
+| Offload A/B † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 107.8 | +8.0 | 407.1 | 60.5 | 3437 | 1.35 / 0.10 / 0.74 | 94 / 90 / 95 |
+| Offload A/B † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 7423.1 | +54.0 | 9954.0 | 3.8 ✗ | 237 | 1.79 / 0.09 / 0.26 | 109 / 106 / 116 |
+| Offload A/B † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 9147.2 | -148.3 | 10034.4 | 18.6 ✗ | 1112 | 1.73 / 0.14 / 0.52 | 107 / 115 / 116 |
+| Offload A/B † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 10423.2 | +428.1 | 10423.2 | 2.7 ✗ | 210 | 1.57 / 0.08 / 0.19 | 109 / 107 / 116 |
+| Offload D/E | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 61.4 | +1.6 | 139.9 | 19.8 | 9 | 0.02 / 0.29 / 0.33 | 79 / 97 / 103 |
+| Offload D/E † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 61.6 | -0.9 | 119.8 | 17.3 | 8 | 0.03 / 0.32 / 0.33 | 83 / 107 / 95 |
+| Offload D/E † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 79.9 | +2.6 | 154.3 | 14.7 | 7 | 0.02 / 0.43 / 0.29 | 83 / 100 / 95 |
+| Offload D/E † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 81.0 | +2.9 | 155.3 | 15.6 | 8 | 0.02 / 0.51 / 0.46 | 84 / 125 / 114 |
+| Offload D/E † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 78.4 | -1.6 | 167.4 | 16.2 | 8 | 0.03 / 0.57 / 0.45 | 84 / 125 / 114 |
+| Offload D/E † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 96.6 | +3.6 | 170.1 | 13.2 | 7 | 0.01 / 0.65 / 0.41 | 84 / 125 / 114 |
+| All Edge | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 17.0 | -2.6 | 24.4 | 60.0 | 2015 | 0.01 / 0.92 / 0.68 | 90 / 98 / 103 |
+| All Edge † | 1280x720 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 25.2 | +2.9 | 28.7 | 60.0 | 2015 | 0.01 / 1.03 / 0.72 | 82 / 100 / 95 |
+| All Edge † | 1280x720 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 69.8 | -1.0 | 75.8 | 50.8 ✗ | 1665 | 0.01 / 1.42 / 0.62 | 83 / 100 / 95 |
+| All Edge † | 1920x1080 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 1498.2 | +500.7 | 2527.9 | 57.6 | 1887 | 0.01 / 2.00 / 1.36 | 84 / 121 / 113 |
+| All Edge † | 1920x1080 @ 60 Hz | heavy | 300 ms spike (5 s @ t=25 s) | 3 | 94.1 | -2768.4 | 130.6 | 56.1 ✗ | 1976 | 0.01 / 2.01 / 1.35 | 84 / 122 / 113 |
+| All Edge † | 1920x1080 @ 60 Hz | stress (raster ×32) | 300 ms spike (5 s @ t=25 s) | 3 | 103.3 | -1.8 | 112.6 | 34.3 ✗ | 1055 | 0.01 / 1.66 / 0.83 | 84 / 122 / 114 |
+| client render | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 9.1 | -0.1 | 13.0 | 60.0 | 4301 | 0.01 / 0.06 / 0.22 | 90 / 88 / 104 |
+| legacy auto | 1280x720 @ 60 Hz | medium | 300 ms spike (5 s @ t=25 s) | 3 | 23.8 | — | 62.9 | 60.0 | 3 | 0.45 / 0.50 / 0.71 | 90 / 98 / 104 |
 
 <!-- generated: end combinations -->
 

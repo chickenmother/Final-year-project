@@ -2151,5 +2151,9 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     ray-march; RTX 2070 SUPER 1080p p50=13.09 ms, p95=13.70 ms, 76.4 FPS max) + 3
     `tools/plans/gpu_*_stress_100ms.json` plans, and added `stress` to `run_local_gpu.cmd`.
 
+  - Replaced the `status` column in `docs/tests_result.md` with per-process `RAM X/Y/Z (MB)` /
+    `RAM Z (MB)` via `tools/results/collect.py`, `tools/results/render.py`, and
+    `tools/results_sheet.py --write` (575 tests OK).
+
 END OF SYNC
 
