@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 import threading
 import unittest
 from types import SimpleNamespace
@@ -266,6 +267,21 @@ class AsyncEncodeTests(unittest.TestCase):
         asyncio.run(run_both())
 
 
+class WglBackendFallbackTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        render_gpu.reset_renderer()
+
+    def test_auto_falls_back_to_wgl_when_moderngl_blocked(self) -> None:
+        fake_wgl = mock.Mock()
+        fake_wgl.info.return_value = {"backend": "wgl", "renderer": "Fake GPU", "vendor": "Fake", "version": "3.3"}
+        with mock.patch.dict(os.environ, {"FYP_GL_BACKEND": "auto"}):
+            with mock.patch.object(render_gpu, "_GpuRenderer", side_effect=NameError("name 'mgl' is not defined")):
+                with mock.patch("game.gl_wgl.WglRenderer", return_value=fake_wgl) as wgl_cls:
+                    backend = render_gpu._create_renderer()
+        self.assertIs(backend, fake_wgl)
+        wgl_cls.assert_called_once()
+
+
 @unittest.skipUnless(render_gpu.is_available(), "OpenGL 3.3 context unavailable")
 class RealGpuSmokeTests(unittest.TestCase):
     def tearDown(self) -> None:
@@ -301,6 +317,23 @@ class RealGpuSmokeTests(unittest.TestCase):
         surf_bot = render_gpu.render_gpu_surface(empty_game, (320, 180), quality="low")
         away_top_luma = sum(surf_bot.get_at((160, int(180 * 0.15)))[:3])
         self.assertGreater(top_luma, away_top_luma + 40)
+
+    @unittest.skipUnless(sys.platform == "win32", "WGL backend is Windows-only")
+    def test_wgl_backend_renders_and_orientates_cleanly(self) -> None:
+        render_gpu.reset_renderer()
+        try:
+            with mock.patch.dict(os.environ, {"FYP_GL_BACKEND": "wgl"}):
+                info = render_gpu.renderer_info()
+                self.assertEqual(info.get("backend"), "wgl")
+                game = Game("medium", seed=42)
+                for _ in range(15):
+                    game.step({"d", " "})
+                surf = render_gpu.render_gpu_surface(game, (640, 360), overdraw=1, quality="low")
+                self.assertEqual(surf.get_size(), (640, 360))
+                samples = {surf.get_at((x, y))[:3] for x in range(40, 600, 80) for y in range(40, 320, 60)}
+                self.assertGreater(len(samples), 8)
+        finally:
+            render_gpu.reset_renderer()
 
 
 if __name__ == "__main__":

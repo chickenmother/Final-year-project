@@ -2155,5 +2155,9 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     `RAM Z (MB)` via `tools/results/collect.py`, `tools/results/render.py`, and
     `tools/results_sheet.py --write` (575 tests OK).
 
+  - Added `game/gl_wgl.py` (pure-Python Win32 `ctypes` WGL OpenGL 3.3 Core offscreen backend
+    using only signed Windows OS DLLs) with automatic fallback in `game/render_gpu.py` when
+    Application Control blocks unsigned `moderngl` native `.pyd` extensions (observed on Lab X).
+
 END OF SYNC
 

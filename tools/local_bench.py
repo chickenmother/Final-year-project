@@ -234,15 +234,18 @@ def run(args):
 
     prev_quality = os.environ.get("FYP_GPU_QUALITY")
     gl_renderer = None
+    gl_backend = None
     render_mod.set_renderer(renderer)
     if renderer == "gpu":
         if getattr(args, "quality", None):
             os.environ["FYP_GPU_QUALITY"] = str(args.quality)
         try:
-            gl_renderer = render_gpu.renderer_info().get("renderer")
+            info = render_gpu.renderer_info()
+            gl_renderer = info.get("renderer")
+            gl_backend = info.get("backend")
             if not gl_renderer:
                 raise RuntimeError("empty GL_RENDERER returned")
-            print(f"local floor: GPU {gpu_tier} ({gl_renderer})")
+            print(f"local floor: GPU {gpu_tier} ({gl_renderer}, {gl_backend or 'gl'})")
         except Exception as exc:
             print(f"ERROR: GPU renderer failed to initialize: {exc!r}", file=sys.stderr)
             render_mod.set_renderer("cpu")
@@ -322,6 +325,8 @@ def run(args):
         environment["gpu_quality"] = gpu_tier
         if gl_renderer:
             environment["gl_renderer"] = gl_renderer
+        if gl_backend:
+            environment["gl_backend"] = gl_backend
     report = report_mod.build(plan, started, finished, samples, events,
                               environment=environment)
     paths = report_mod.write(ROOT / "logs" / "reports", report)

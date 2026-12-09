@@ -181,7 +181,8 @@ FYP/
 │   ├── hitreg.py                # spatial grid and damage helpers
 │   ├── effects.py               # pooled explosion particles
 │   ├── render.py                # world/HP/particle renderer (+ opt-in GPU dispatch)
-│   ├── render_gpu.py            # opt-in Hybrid 2A+2B OpenGL 3.3 ModernGL renderer
+│   ├── render_gpu.py            # opt-in Hybrid 2A+2B OpenGL 3.3 GPU renderer (ModernGL + WGL)
+│   ├── gl_wgl.py                # pure-Python ctypes Win32 WGL OpenGL 3.3 backend fallback
 │   ├── settings.py              # game_config.json loader/validator
 │   └── workload.py              # light / medium / heavy profiles
 ├── ui/                          # Z pygame menus and overlays

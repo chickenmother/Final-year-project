@@ -131,13 +131,15 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if not render_gpu.is_available():
-        print("ERROR: OpenGL 3.3 / ModernGL standalone context unavailable.", file=sys.stderr)
+    try:
+        info = render_gpu.renderer_info()
+    except Exception as exc:
+        print(f"ERROR: OpenGL 3.3 GPU renderer unavailable ({exc!r}).", file=sys.stderr)
         return 1
 
     size = _parse_size(args.size)
     qualities = [q.strip().lower() for q in args.qualities.split(",") if q.strip()]
-    info = render_gpu.renderer_info()
+    print(f"GL Backend  : {info.get('backend', 'unknown')}")
     print(f"GL Renderer : {info['renderer']}")
     print(f"GL Version  : {info['version']}")
     print(f"Resolution  : {size[0]}x{size[1]} | Warmup={args.warmup} | Frames={args.frames}\n")

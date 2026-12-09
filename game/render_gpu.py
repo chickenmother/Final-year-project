@@ -683,6 +683,7 @@ class _GpuRenderer:
             "vendor": str(self.ctx.info.get("GL_VENDOR", "")),
             "renderer": str(self.ctx.info.get("GL_RENDERER", "")),
             "version": str(self.ctx.info.get("GL_VERSION", "")),
+            "backend": "moderngl",
         }
 
     def close(self):
@@ -701,13 +702,42 @@ class _GpuRenderer:
                 pass
 
 
-_renderer: _GpuRenderer | None = None
+_renderer: Any = None
 
 
-def _get_renderer() -> _GpuRenderer:
+def _gl_backend_mode() -> str:
+    mode = str(os.environ.get("FYP_GL_BACKEND", "auto") or "auto").strip().lower()
+    return mode if mode in ("auto", "moderngl", "wgl") else "auto"
+
+
+def _create_renderer():
+    mode = _gl_backend_mode()
+    if mode == "moderngl":
+        return _GpuRenderer()
+    if mode == "wgl":
+        from .gl_wgl import WglRenderer
+
+        return WglRenderer(_VERT_SRC, _FRAG_SRC, gpu_shader_params, pack_scene_uniforms)
+
+    mgl_err: Exception | None = None
+    try:
+        return _GpuRenderer()
+    except Exception as exc:
+        mgl_err = exc
+    try:
+        from .gl_wgl import WglRenderer
+
+        return WglRenderer(_VERT_SRC, _FRAG_SRC, gpu_shader_params, pack_scene_uniforms)
+    except Exception as wgl_err:
+        raise RuntimeError(
+            f"No OpenGL 3.3 backend available (moderngl: {mgl_err!r}; wgl: {wgl_err!r})"
+        ) from wgl_err
+
+
+def _get_renderer():
     global _renderer
     if _renderer is None:
-        _renderer = _GpuRenderer()
+        _renderer = _create_renderer()
     return _renderer
 
 
