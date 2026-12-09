@@ -2159,5 +2159,9 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     using only signed Windows OS DLLs) with automatic fallback in `game/render_gpu.py` when
     Application Control blocks unsigned `moderngl` native `.pyd` extensions (observed on Lab X).
 
+  - Collected matched 1080p windowed local GPU floors across all 3 tiers (`pc23-148d` Iris Xe
+    13.2-37.5 fps, `matslabsungky` GTX 1070 via WGL 40.4-56.5 fps, `chicken_mother` RTX 2070 SUPER
+    54.8-57.4 fps); removed the 3 earlier broken `gl: None` fallback runs from `pc23-148d`.
+
 END OF SYNC
 
