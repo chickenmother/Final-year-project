@@ -6,20 +6,65 @@ import time
 import pygame
 
 from common.display import window_target
-from common.win import ensure_visible, window_report
+from common.win import (
+    desktop_size,
+    ensure_visible,
+    keep_on_top,
+    window_needs_repair,
+    window_report,
+)
 from Client_Z.state import ClientContext, PainterState, record_frame_latency
 
+_REPAIR_EVENTS = tuple(
+    ev
+    for ev in (
+        getattr(pygame, name, None)
+        for name in (
+            "WINDOWEXPOSED",
+            "WINDOWRESTORED",
+            "WINDOWSHOWN",
+            "WINDOWSIZECHANGED",
+            "VIDEOEXPOSE",
+        )
+    )
+    if ev is not None
+)
 
-def apply_display(ctx: ClientContext, stream_size) -> tuple[int, int]:
-    """Resize Z's window according to display policy and return target size."""
+
+def paint_ready_screen(
+    ctx: ClientContext, subtitle: str = "Waiting for Middle Y / test..."
+) -> None:
+    """Paint an initial idle frame so DWM / TeamViewer see an active client surface."""
+    screen = ctx.screen
+    if screen is None:
+        return
+    try:
+        screen.fill((15, 23, 42))
+        if ctx.font is not None:
+            title = ctx.font.render("Z - end node ready", True, (56, 189, 248))
+            sub = ctx.font.render(subtitle, True, (226, 232, 240))
+            sw, sh = screen.get_size()
+            screen.blit(title, ((sw - title.get_width()) // 2, sh // 2 - 28))
+            screen.blit(sub, ((sw - sub.get_width()) // 2, sh // 2 + 8))
+        pygame.display.flip()
+    except Exception:
+        pass
+
+
+def apply_display(
+    ctx: ClientContext, stream_size, now: float | None = None
+) -> tuple[int, int]:
+    """Resize Z's window according to display policy and recover collapsed surfaces."""
     display = ctx.display
     info = pygame.display.Info()
-    desktop = (info.current_w, info.current_h)
+    desktop = desktop_size() or (info.current_w, info.current_h)
     target = window_target(display["mode"], stream_size, display["fixed"], desktop)
+    oversized = target[0] >= desktop[0] - 8 or target[1] >= desktop[1] - 80
+    flags = pygame.NOFRAME if oversized else 0
     if target != display["size"]:
-        oversized = target[0] >= desktop[0] - 8 or target[1] >= desktop[1] - 80
-        flags = pygame.NOFRAME if oversized else 0
         ctx.screen = pygame.display.set_mode(target, flags)
+        if ctx.stay_on_top:
+            keep_on_top(True)
         display["size"] = target
         pygame.display.set_caption(
             f"Z - end node ({target[0]}x{target[1]}, {display['mode']}"
@@ -31,11 +76,40 @@ def apply_display(ctx: ClientContext, stream_size) -> tuple[int, int]:
             f"{int(stream_size[0])}x{int(stream_size[1])}"
             f"{', borderless' if oversized else ''})"
         )
-        ensure_visible(ctx.screen, centre=True, expect=target)
+        ensure_visible(
+            ctx.screen, centre=True, insist=bool(ctx.stay_on_top), expect=target
+        )
         display["verify"] = 5
-    elif display.get("verify"):
-        ensure_visible(ctx.screen, centre=display["verify"] == 5, expect=target)
-        display["verify"] -= 1
+        display["needs_repair"] = False
+        return target
+
+    if now is None:
+        now = time.monotonic()
+    last_check = float(display.get("last_health_check") or 0.0)
+    periodic = (now - last_check) >= 2.0
+    needs_repair = bool(display.get("needs_repair"))
+    verify_left = int(display.get("verify") or 0)
+    if needs_repair or verify_left or periodic:
+        display["last_health_check"] = now
+        surface_mismatch = ctx.screen is None or ctx.screen.get_size() != target
+        broken = needs_repair or surface_mismatch or window_needs_repair(expect=target)
+        if broken:
+            ensure_visible(
+                ctx.screen, centre=True, insist=bool(ctx.stay_on_top), expect=target
+            )
+            if surface_mismatch or window_needs_repair(expect=target):
+                ctx.screen = pygame.display.set_mode(target, flags)
+                if ctx.stay_on_top:
+                    keep_on_top(True)
+                ensure_visible(
+                    ctx.screen, centre=True, insist=bool(ctx.stay_on_top), expect=target
+                )
+            print(f"[{time.strftime('%X')}] [display] recovered window -> {window_report()}")
+            display["needs_repair"] = False
+        elif verify_left:
+            ensure_visible(ctx.screen, centre=verify_left == 5, expect=target)
+        if verify_left:
+            display["verify"] = verify_left - 1
     return target
 
 
@@ -59,7 +133,7 @@ def format_overlay_text(
     if st.get("test_mode"):
         if now is None:
             now = time.monotonic()
-        elapsed = now - st["test_t0"] if st.get("test_t0") else 0.0
+        elapsed = now - st["test_t0"] if st["test_t0"] else 0.0
         txt = f"TEST {st['test_state'].upper():<8} {elapsed:5.1f}s   " + txt
     return txt
 
@@ -119,6 +193,8 @@ def pump_events(ctx: ClientContext) -> bool:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             ctx.running = False
+        elif event.type in _REPAIR_EVENTS:
+            ctx.display["needs_repair"] = True
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             if not ctx.st["test_mode"]:
                 ctx.st["pause_requested"] = True

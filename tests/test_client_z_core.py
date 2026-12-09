@@ -21,8 +21,10 @@ from Client_Z.display import (
     format_overlay_text,
     idle_loop,
     paint_frame,
+    paint_ready_screen,
     pump_events,
 )
+from Client_Z.session import _handle_test_control
 from Client_Z.state import (
     KEYMAP,
     ClientContext,
@@ -264,6 +266,85 @@ class ClientZDisplayTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch("Client_Z.display.pump_events", side_effect=_stop_on_second_call):
             await idle_loop(ctx, "waiting")
         self.assertFalse(ctx.running)
+
+
+class ClientZWindowRecoveryTests(unittest.TestCase):
+    def test_apply_display_recovers_collapsed_window_at_same_size(self):
+        screen = pygame.display.set_mode((1280, 720))
+        ctx = ClientContext(
+            screen=screen,
+            stay_on_top=True,
+            display={
+                "mode": "auto",
+                "size": (1280, 720),
+                "fixed": (1280, 720),
+                "verify": 0,
+                "needs_repair": False,
+                "last_health_check": 0.0,
+            },
+        )
+        with mock.patch("Client_Z.display.desktop_size", return_value=(1920, 1080)), \
+                mock.patch("Client_Z.display.window_needs_repair", return_value=True), \
+                mock.patch("Client_Z.display.ensure_visible") as ev, \
+                mock.patch("Client_Z.display.keep_on_top") as kot:
+            target = apply_display(ctx, (1280, 720), now=5.0)
+        self.assertEqual(target, (1280, 720))
+        self.assertFalse(ctx.display["needs_repair"])
+        self.assertEqual(ev.call_count, 2)
+        kot.assert_called_with(True)
+
+    def test_apply_display_prefers_desktop_size_over_stale_sdl_info(self):
+        screen = pygame.display.set_mode((640, 360))
+        ctx = ClientContext(
+            screen=screen,
+            display={
+                "mode": "fit",
+                "size": (640, 360),
+                "fixed": (640, 360),
+                "verify": 0,
+                "needs_repair": False,
+                "last_health_check": 100.0,
+            },
+        )
+        stale_info = type("Info", (), {"current_w": 640, "current_h": 360})()
+        with mock.patch("pygame.display.Info", return_value=stale_info), \
+                mock.patch("Client_Z.display.desktop_size", return_value=(1920, 1080)), \
+                mock.patch("Client_Z.display.ensure_visible"):
+            target = apply_display(ctx, (1280, 720), now=100.1)
+        self.assertEqual(target, (1280, 720))
+
+    def test_pump_events_flags_expose_and_restore_for_repair(self):
+        screen = pygame.display.set_mode((320, 200))
+        ctx = ClientContext(screen=screen, st=default_client_state(test_mode=True))
+        self.assertFalse(ctx.display["needs_repair"])
+        ev_type = getattr(pygame, "WINDOWRESTORED", None) or getattr(pygame, "VIDEOEXPOSE", None)
+        if ev_type is not None:
+            with mock.patch("pygame.event.get", return_value=[pygame.event.Event(ev_type, {})]):
+                self.assertTrue(pump_events(ctx))
+            self.assertTrue(ctx.display["needs_repair"])
+
+    def test_paint_ready_screen_and_test_start_verify(self):
+        pygame.font.init()
+        screen = pygame.display.set_mode((320, 200))
+        font = pygame.font.SysFont("consolas", 16)
+        ctx = ClientContext(screen=screen, font=font, st=default_client_state(test_mode=True))
+        paint_ready_screen(ctx)
+        ctx.font = None
+        paint_ready_screen(ctx)
+        ctx.screen = None
+        paint_ready_screen(ctx)  # safe no-op
+
+        async def _send_noop(_msg):
+            return None
+
+        ws = type("WS", (), {"send": staticmethod(_send_noop)})()
+        import asyncio
+        from Client_Z.decoder import DecoderState
+        ctx.screen = screen
+        dec = DecoderState()
+        asyncio.run(_handle_test_control(ctx, dec, ws, {"t": "test", "cmd": "start"}))
+        self.assertEqual(ctx.display["verify"], 5)
+        self.assertTrue(ctx.display["needs_repair"])
 
 
 if __name__ == "__main__":
