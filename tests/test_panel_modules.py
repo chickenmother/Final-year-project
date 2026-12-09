@@ -5,6 +5,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -12,7 +13,8 @@ if str(ROOT) not in sys.path:
 
 from common.testplan import PlanError, TestPlan
 from tools import panel_model as facade
-from tools.panel import link, plan_model, protocol, reports, state_model, system
+from tools import test_panel
+from tools.panel import app, link, plan_model, protocol, report_actions, reports, state_model, system
 from tools.panel.widgets_right import EXTRA_METRIC_SPECS, METRIC_SPECS
 
 
@@ -47,6 +49,13 @@ class PanelFacadeParityTests(unittest.TestCase):
             len(declared), len(set(declared)), "duplicate metric keys in widget specs"
         )
         self.assertEqual(set(declared), expected)
+
+    def test_test_panel_facade_reexports_app_symbols(self):
+        self.assertIs(test_panel.PanelApp, app.PanelApp)
+        self.assertIs(test_panel._raise_window, app._raise_window)
+        self.assertIs(test_panel.main, app.main)
+        self.assertIs(test_panel.focus_window, system.focus_window)
+        self.assertIs(test_panel.pm, facade)
 
 
 class PanelProtocolTests(unittest.TestCase):
@@ -171,6 +180,97 @@ class PanelSystemAndLinkTests(unittest.TestCase):
             self.assertFalse(client.send({"cmd": "hello"}))
         finally:
             client._loop.close()
+
+
+class _DummyStatusVar:
+    def __init__(self):
+        self.value = ""
+
+    def set(self, value):
+        self.value = value
+
+
+class _DummyGraphPanel:
+    def __init__(self):
+        self.live_samples = []
+        self.graph_report = None
+        self.collected = []
+
+    def draw(self):
+        pass
+
+    def set_report(self, report):
+        self.graph_report = report
+
+    def collect_live_sample(self, state, current, previous):
+        self.collected.append((state, current, previous))
+
+    def current_report_payload(self):
+        return {"id": "run42", "samples": [{"t": 0.1, "e2e": 12.0}]}
+
+
+class _DummyReportHost(report_actions.ReportActionsMixin):
+    def __init__(self):
+        self.root = None
+        self.link = None
+        self.state = {"test": {"state": "running"}}
+        self.reports = [{"id": "r1", "folder": "logs/reports/r1"}]
+        self.report_cache = {}
+        self.pending_csv = None
+        self.pending_graph = None
+        self.status_var = _DummyStatusVar()
+        self.graph_panel = _DummyGraphPanel()
+        self.sent = []
+
+    def _send(self, payload, what):
+        self.sent.append((payload, what))
+
+
+class PanelReportActionsMixinTests(unittest.TestCase):
+    def test_meta_for_and_collect_live_sample(self):
+        host = _DummyReportHost()
+        self.assertEqual(host._meta_for("r1")["folder"], "logs/reports/r1")
+        self.assertEqual(host._meta_for("missing"), {"id": "missing"})
+        self.assertEqual(host._meta_for(""), {})
+        host._collect_live_sample("running", "warmup")
+        self.assertEqual(len(host.graph_panel.collected), 1)
+        host.live_samples = [{"t": 0.0}]
+        self.assertEqual(host.live_samples, [{"t": 0.0}])
+
+    def test_save_csv_and_on_save_graph_and_open_folder_paths(self):
+        host = _DummyReportHost()
+        rep = {"id": "rep1", "samples": [{"t": 0.1, "e2e": 15.0}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            out_csv = Path(tmp) / "out.csv"
+            with mock.patch.object(
+                report_actions.filedialog, "asksaveasfilename", return_value=""
+            ):
+                self.assertIsNone(host._save_csv(rep))
+                self.assertIsNone(host.on_save_graph())
+
+            with mock.patch.object(
+                report_actions.filedialog, "asksaveasfilename", return_value=str(out_csv)
+            ):
+                saved = host._save_csv(rep)
+            self.assertEqual(saved, str(out_csv))
+            self.assertIn("CSV saved", host.status_var.value)
+            self.assertIn("0.1,15.0", out_csv.read_text(encoding="utf-8"))
+
+            with mock.patch.object(
+                report_actions.filedialog,
+                "asksaveasfilename",
+                return_value=str(Path(tmp) / "g.png"),
+            ), mock.patch.object(
+                report_actions.pm, "save_graph", side_effect=OSError("disk full")
+            ):
+                self.assertIsNone(host.on_save_graph())
+                self.assertIn("graph export failed", host.status_var.value)
+
+        with mock.patch.object(
+            report_actions, "open_folder", return_value=(False, "missing dir")
+        ):
+            self.assertIsNone(host._open_folder({}))
+            self.assertEqual(host.status_var.value, "missing dir")
 
 
 if __name__ == "__main__":
