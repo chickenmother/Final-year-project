@@ -103,6 +103,8 @@ from tools.panel.state_model import (  # noqa: F401
     offload_line,
     panels_cell,
     phase,
+    placement_label,
+    placement_name,
     progress,
     rss_cell,
     task_line,

@@ -494,6 +494,8 @@ async def _dispatch_dash_command(ctx: GatewayContext, ws, cmd: str | None, m: di
         if ctx.test_runner is None:
             raise RuntimeError("test runner is not ready")
         ctx.test_runner.set_plan(m.get("plan") or {})
+    elif cmd == "set_next_test":
+        ctx.state["next_test"] = str(m.get("label") or "").strip()[:80]
     elif cmd == "list_reports":
         await ws.send(
             json.dumps({"t": "reports", "reports": ctx.state.get("reports", [])})

@@ -601,6 +601,43 @@ class EndZTests(unittest.TestCase):
         self.assertEqual(command[1:], ["-u", "z_client.py"])
 
 
+class PlacementNameAndNextTests(unittest.TestCase):
+    def test_placement_label_variants(self):
+        self.assertEqual(pm.placement_label("all_cloud"), "All Cloud")
+        self.assertEqual(pm.placement_label("offload_ab"), "Offload A/B")
+        self.assertEqual(pm.placement_label("all_edge"), "All Edge")
+        self.assertEqual(pm.placement_label("client_render"), "Client Render")
+        self.assertEqual(pm.placement_label("legacy"), "Legacy")
+        self.assertEqual(
+            pm.placement_label("custom", {"A": "X", "B": "X", "C": "X", "D": "Y", "E": "Y"}),
+            "Offload D/E",
+        )
+        self.assertEqual(
+            pm.placement_label("custom", {"A": "X", "B": "Y", "C": "X", "D": "Y", "E": "Y"}),
+            "Custom",
+        )
+
+    def test_placement_name_and_next_test_progress(self):
+        self.assertEqual(pm.placement_name({}), "-")
+        self.assertEqual(
+            pm.placement_name({"placement_pattern": "all_cloud", "placement": {"A": "X"}}),
+            "All Cloud",
+        )
+        self.assertEqual(pm.metrics({"placement_pattern": "all_edge"})["placement_name"], "All Edge")
+
+        only_event = pm.progress({"test": {"state": "running", "next_event": {"label": "delay 100ms @ 0s"}}})
+        self.assertEqual(only_event["next"], "delay 100ms @ 0s")
+
+        only_next = pm.progress({"next_test": "Offload A/B (#2)", "test": {"state": "running"}})
+        self.assertEqual(only_next["next"], "Offload A/B (#2)")
+
+        both = pm.progress({
+            "next_test": "All Edge (#1)",
+            "test": {"state": "running", "next_event": {"label": "delay 300ms @ 25s"}},
+        })
+        self.assertEqual(both["next"], "delay 300ms @ 25s \u00b7 next: All Edge (#1)")
+
+
 if __name__ == "__main__":
     unittest.main()
 

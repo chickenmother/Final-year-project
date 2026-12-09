@@ -50,6 +50,7 @@ METRIC_SPECS = (
 )
 
 EXTRA_METRIC_SPECS = (
+    ("placement_name", "placement name"),
     ("placement", "placement"),
     ("chain", "chain (WS3.5)"),
     ("x_video", "video X"),
@@ -57,11 +58,11 @@ EXTRA_METRIC_SPECS = (
 )
 
 _METRIC_LABELS = dict(METRIC_SPECS + EXTRA_METRIC_SPECS)
-_WIDE_KEYS = {"placement", "chain", "x_video", "y_video"}
+_WIDE_KEYS = {"placement", "chain"}
 
 METRIC_TABS = (
-    ("Overview", ("placement", "chain", "mode", "linked", "z", "z_display",
-                  "paused")),
+    ("Overview", ("placement_name", "placement", "chain", "mode", "linked",
+                  "z", "z_display", "paused")),
     ("Latency & Tasks", ("e2e", "e2e_raw", "rtt", "delay", "rtt_zy", "offload",
                          "task_sim", "task_hit", "task_render", "task_encode")),
     ("Video & Encode", ("x_video", "y_video", "x_fps", "y_fps", "z_fps",
@@ -71,10 +72,12 @@ METRIC_TABS = (
 )
 
 _KPI_CARDS = (
-    ("E2E LATENCY", "e2e_value", "e2e_sub", PALETTE["accent"]),
-    ("FRAME RATE", "fps_value", "fps_sub", PALETTE["success"]),
-    ("LINK RTT", "rtt_value", "rtt_sub", "#bae6fd"),
-    ("ACTIVE TIER", "tier_value", "tier_sub", PALETTE["warning"]),
+    ("PLACEMENT", "placement_value", "placement_sub", PALETTE["accent"]),
+    ("E2E LATENCY", "e2e_value", "e2e_sub", "#bae6fd"),
+    ("Z FPS", "fps_value", "fps_sub", PALETTE["success"]),
+    ("DELAY / RTT", "delay_value", "delay_sub", PALETTE["warning"]),
+    ("CPU X / Y / Z", "cpu_value", "cpu_sub", "#c084fc"),
+    ("ACTIVE TIER", "tier_value", "tier_sub", PALETTE["text"]),
 )
 
 
@@ -138,11 +141,11 @@ class RunPanel(ttk.LabelFrame):
 
 
 class MetricsPanel(ttk.LabelFrame):
-    """Hero KPI cards above a grouped 4-tab live telemetry notebook."""
+    """6 Key Pick-Up KPI cards (3x2) above a grouped 4-tab telemetry notebook."""
 
     def __init__(self, parent):
         super().__init__(parent, text="Live Telemetry", style="Card.TLabelframe",
-                         padding=(8, 6))
+                         padding=(8, 4))
         self.columnconfigure(0, weight=1)
         self.metric_vars = {
             key: tk.StringVar(value="-")
@@ -151,20 +154,25 @@ class MetricsPanel(ttk.LabelFrame):
         self.kpi_vars = {}
         self.tabs = {}
 
-        kpi_row = ttk.Frame(self, style="Surface.TFrame")
-        kpi_row.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        for col, (title, val_key, sub_key, accent_fg) in enumerate(_KPI_CARDS):
-            kpi_row.columnconfigure(col, weight=1, uniform="kpi")
+        kpi_grid = ttk.Frame(self, style="Surface.TFrame")
+        kpi_grid.grid(row=0, column=0, sticky="ew", pady=(0, 3))
+        cols = 3
+        for col in range(cols):
+            kpi_grid.columnconfigure(col, weight=1, uniform="kpi")
+        for idx, (title, val_key, sub_key, accent_fg) in enumerate(_KPI_CARDS):
+            r_idx, c_idx = divmod(idx, cols)
             card = tk.Frame(
-                kpi_row,
+                kpi_grid,
                 bg=PALETTE["surface_alt"],
                 highlightbackground=PALETTE["border"],
                 highlightthickness=1,
-                padx=8,
-                pady=4,
+                padx=7,
+                pady=3,
             )
-            pad_r = 0 if col == len(_KPI_CARDS) - 1 else 6
-            card.grid(row=0, column=col, sticky="nsew", padx=(0, pad_r))
+            pad_r = 0 if c_idx == cols - 1 else 5
+            pad_b = 4 if r_idx == 0 else 0
+            card.grid(row=r_idx, column=c_idx, sticky="nsew",
+                      padx=(0, pad_r), pady=(0, pad_b))
             tk.Label(
                 card,
                 text=title,
@@ -184,7 +192,7 @@ class MetricsPanel(ttk.LabelFrame):
                 fg=accent_fg,
                 font=FONTS["kpi_value"],
                 anchor="w",
-            ).pack(anchor="w", pady=(1, 0))
+            ).pack(anchor="w")
             tk.Label(
                 card,
                 textvariable=sub_var,
@@ -229,9 +237,9 @@ class MetricsPanel(ttk.LabelFrame):
                 padx=(0, 6), pady=1)
             var = self.metric_vars.setdefault(key, tk.StringVar(value="-"))
             ttk.Label(frame, textvariable=var, style="Mono.TLabel",
-                      width=16, anchor="w").grid(
-                row=target_row, column=col * 2 + 1, sticky="w",
-                padx=(0, 12), pady=1)
+                      anchor="w").grid(
+                row=target_row, column=col * 2 + 1, sticky="ew",
+                padx=(0, 10), pady=1)
 
         if paired:
             row += (len(paired) + 1) // 2
@@ -264,7 +272,7 @@ class GraphCanvas(ttk.LabelFrame):
                   font=FONTS["mono_small"]).pack(anchor="w", pady=(0, 3))
         self.canvas = tk.Canvas(
             self,
-            height=155,
+            height=150,
             background=PALETTE["graph_bg"],
             highlightthickness=1,
             highlightbackground=PALETTE["border"],
@@ -357,7 +365,7 @@ class ReportsPanel(ttk.LabelFrame):
 
     def __init__(self, parent, callbacks):
         super().__init__(parent, text="Reports & Client Z",
-                         style="Card.TLabelframe", padding=(10, 6))
+                         style="Card.TLabelframe", padding=(8, 4))
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         self.controls = {}

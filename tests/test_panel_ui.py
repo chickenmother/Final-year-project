@@ -72,6 +72,8 @@ class ThemeHelperTests(unittest.TestCase):
 
     def test_kpi_summary_populated_and_empty(self):
         full = theme.kpi_summary({
+            "placement_name": "All Cloud",
+            "placement": "A/B/C/D/E/L on X, U on Z",
             "e2e": "21.5",
             "e2e_raw": "18.0",
             "delay": "100",
@@ -80,23 +82,31 @@ class ThemeHelperTests(unittest.TestCase):
             "y_fps": "60.0",
             "rtt": "31",
             "rtt_zy": "2",
+            "cpu": "83 / 9 / 62 %",
+            "rss": "120 / 90 / 80 MB",
             "mode": "cloud",
             "linked": "yes",
             "z": "attached",
         })
+        self.assertEqual(full["placement_value"], "All Cloud")
+        self.assertIn("A/B/C/D/E/L on X", full["placement_sub"])
         self.assertEqual(full["e2e_value"], "21.5 ms")
-        self.assertEqual(full["e2e_sub"], "raw 18.0 ms \u00b7 delay 100 ms")
+        self.assertEqual(full["e2e_sub"], "raw 18.0 ms \u00b7 tier cloud")
         self.assertEqual(full["fps_value"], "59.8 fps")
         self.assertEqual(full["fps_sub"], "X 60.0 \u00b7 Y 60.0")
-        self.assertEqual(full["rtt_value"], "31 ms")
-        self.assertEqual(full["rtt_sub"], "Z\u2194Y 2 ms")
+        self.assertEqual(full["delay_value"], "100 ms")
+        self.assertEqual(full["delay_sub"], "RTT 31 \u00b7 Z\u2194Y 2 ms")
+        self.assertEqual(full["cpu_value"], "83 / 9 / 62 %")
+        self.assertEqual(full["cpu_sub"], "RSS 120 / 90 / 80 MB")
         self.assertEqual(full["tier_value"], "cloud")
         self.assertEqual(full["tier_sub"], "X:yes \u00b7 Z:attached")
 
         empty = theme.kpi_summary({})
+        self.assertEqual(empty["placement_value"], "-")
         self.assertEqual(empty["e2e_value"], "-")
         self.assertEqual(empty["fps_value"], "-")
-        self.assertEqual(empty["rtt_value"], "-")
+        self.assertEqual(empty["delay_value"], "-")
+        self.assertEqual(empty["cpu_value"], "-")
         self.assertEqual(empty["tier_value"], "-")
 
 
@@ -130,17 +140,25 @@ class PanelUiTests(unittest.TestCase):
             )
 
             app.metrics_panel.update_metrics({
+                "placement_name": "All Edge",
+                "placement": "A/B/C/D/E on Y, L on X, U on Z",
                 "e2e": "19", "e2e_raw": "17", "delay": "0",
                 "z_fps": "60.0", "x_fps": "60.0", "y_fps": "59.9",
-                "rtt": "32", "rtt_zy": "2", "mode": "edge",
-                "linked": "yes", "z": "attached",
+                "rtt": "32", "rtt_zy": "2",
+                "cpu": "1 / 90 / 60 %", "rss": "60 / 95 / 80 MB",
+                "mode": "edge", "linked": "yes", "z": "attached",
             })
+            self.assertEqual(app.metrics_panel.kpi_vars["placement_value"].get(), "All Edge")
             self.assertEqual(app.metrics_panel.kpi_vars["e2e_value"].get(), "19 ms")
             self.assertEqual(app.metrics_panel.kpi_vars["fps_value"].get(), "60.0 fps")
+            self.assertEqual(app.metrics_panel.kpi_vars["delay_value"].get(), "0 ms")
+            self.assertEqual(app.metrics_panel.kpi_vars["cpu_value"].get(), "1 / 90 / 60 %")
             self.assertEqual(app.metrics_panel.kpi_vars["tier_value"].get(), "edge")
             self.assertEqual(app.metric_vars["mode"].get(), "edge")
+            self.assertEqual(app.metric_vars["placement_name"].get(), "All Edge")
 
             app.metrics_panel.update_metrics({})
+            self.assertEqual(app.metrics_panel.kpi_vars["placement_value"].get(), "-")
             self.assertEqual(app.metrics_panel.kpi_vars["e2e_value"].get(), "-")
         finally:
             app.on_close()
@@ -162,6 +180,11 @@ class PanelUiTests(unittest.TestCase):
             root.update()
             self.assertEqual(len(app.plan_panel.plan_picker["values"]), total)
 
+            app.form_vars["placement"].set("offload_ab")
+            app.on_placement_preset()
+            app.on_apply()
+            self.assertEqual(app.next_var.get(), "queued: Offload A/B")
+
             app.run_panel.set_phase("running")
             self.assertEqual(app.run_panel.phase_pill.cget("text"), "RUNNING")
             app._set_link_badge(True, "ok")
@@ -180,7 +203,7 @@ class PanelUiTests(unittest.TestCase):
             self.assertGreaterEqual(app.graph_panel.canvas.winfo_height(), 150)
             self.assertGreaterEqual(app.reports_panel.winfo_height(), 120)
             self.assertLessEqual(
-                app.metrics_panel.winfo_height(), 360,
+                app.metrics_panel.winfo_height(), 370,
                 f"MetricsPanel unexpectedly tall: {app.metrics_panel.winfo_height()} px",
             )
 

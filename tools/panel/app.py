@@ -255,6 +255,20 @@ class PanelApp(ReportActionsMixin):
         self.plan_panel.load_plan(plan)
         self.tasks_panel.set_tasks(pm.tasks_for(plan))
         self._refresh_task_states()
+        self._refresh_queued_next(plan)
+
+    def _refresh_queued_next(self, plan=None):
+        """Show queued placement name in Next when idle/finished and nothing is queued on Y."""
+        phase_now = pm.phase(self.state)
+        if phase_now not in ("idle", "finished"):
+            return
+        if str(self.state.get("next_test") or "").strip():
+            return
+        active = plan or self.plan
+        if active is None:
+            return
+        label = pm.placement_label(active.placement, active.placement_tasks)
+        self.next_var.set(f"queued: {label}")
 
     def _load_video_vars(self, plan):
         self.plan_panel.load_video_vars(plan)
@@ -554,7 +568,10 @@ class PanelApp(ReportActionsMixin):
         view = pm.progress(self.state)
         self.progress_var.set(view["label"])
         self.bar.configure(value=view["progress"])
-        self.next_var.set(view["next"])
+        next_label = view["next"]
+        if next_label == "-" and view["state"] in ("idle", "finished") and self.plan is not None:
+            next_label = f"queued: {pm.placement_label(self.plan.placement, self.plan.placement_tasks)}"
+        self.next_var.set(next_label)
         self.run_panel.set_phase(view["state"])
         if view["report_id"]:
             self.report_var.set(f"report {view['report_id']}")

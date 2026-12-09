@@ -43,7 +43,7 @@ FONTS = {
     "mono": ("Consolas", 9),
     "mono_bold": ("Consolas", 9, "bold"),
     "mono_small": ("Consolas", 8),
-    "kpi_value": ("Consolas", 13, "bold"),
+    "kpi_value": ("Consolas", 11, "bold"),
     "kpi_label": ("Segoe UI", 8, "bold"),
     "badge": ("Segoe UI", 8, "bold"),
 }
@@ -126,9 +126,18 @@ def _metric_val(metrics_dict, key):
     return text or "-"
 
 
+def _compact_text(text, limit=30):
+    val = str(text or "-").strip() or "-"
+    if len(val) <= limit:
+        return val
+    return val[: max(1, limit - 1)] + "\u2026"
+
+
 def kpi_summary(metrics_dict):
-    """Derive 4 Hero KPI card value/subtitle strings from ``pm.metrics(state)``."""
+    """Derive 6 Hero KPI card value/subtitle strings from ``pm.metrics(state)``."""
     data = metrics_dict or {}
+    placement_name = _metric_val(data, "placement_name")
+    placement_desc = _compact_text(_metric_val(data, "placement"), 30)
     e2e = _metric_val(data, "e2e")
     e2e_raw = _metric_val(data, "e2e_raw")
     delay = _metric_val(data, "delay")
@@ -137,18 +146,26 @@ def kpi_summary(metrics_dict):
     y_fps = _metric_val(data, "y_fps")
     rtt = _metric_val(data, "rtt")
     rtt_zy = _metric_val(data, "rtt_zy")
+    cpu = _metric_val(data, "cpu")
+    rss = _metric_val(data, "rss")
     mode = _metric_val(data, "mode")
     linked = _metric_val(data, "linked")
     z_state = _metric_val(data, "z")
     return {
+        "placement_value": placement_name,
+        "placement_sub": placement_desc,
         "e2e_value": f"{e2e} ms" if e2e != "-" else "-",
-        "e2e_sub": f"raw {e2e_raw} ms · delay {delay} ms",
+        "e2e_sub": f"raw {e2e_raw} ms \u00b7 tier {mode}",
         "fps_value": f"{z_fps} fps" if z_fps != "-" else "-",
-        "fps_sub": f"X {x_fps} · Y {y_fps}",
-        "rtt_value": f"{rtt} ms" if rtt != "-" else "-",
-        "rtt_sub": f"Z↔Y {rtt_zy} ms",
+        "fps_sub": f"X {x_fps} \u00b7 Y {y_fps}",
+        "delay_value": f"{delay} ms" if delay != "-" else "-",
+        "delay_sub": f"RTT {rtt} \u00b7 Z\u2194Y {rtt_zy} ms",
+        "cpu_value": cpu,
+        "cpu_sub": f"RSS {rss}",
         "tier_value": mode,
-        "tier_sub": f"X:{linked} · Z:{z_state}",
+        "tier_sub": f"X:{linked} \u00b7 Z:{z_state}",
+        "rtt_value": f"{rtt} ms" if rtt != "-" else "-",
+        "rtt_sub": f"Z\u2194Y {rtt_zy} ms",
     }
 
 

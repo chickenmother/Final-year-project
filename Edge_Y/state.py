@@ -56,6 +56,7 @@ def default_state():
         "placement": {},
         "placement_pattern": "legacy",
         "placement_applied": False,
+        "next_test": "",
         "x_placement": {},
         "task_stats": {},
         "offload": {},
