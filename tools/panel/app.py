@@ -17,6 +17,7 @@ from tools.panel.system import (
     focus_window,
     launch_z_process,
 )
+from tools.panel.theme import FONTS, apply_theme, link_badge
 from tools.panel.widgets_left import (
     EventsPanel,
     PlanFormPanel,
@@ -71,24 +72,25 @@ class PanelApp(ReportActionsMixin):
     # -- layout ------------------------------------------------------
 
     def _build(self):
-        self.root.title("FYP test control panel (WS2.2)")
+        self.style = apply_theme(self.root)
+        self.root.title("FYP Test Control Panel")
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
-        self.root.geometry(f"{min(1200, screen_w - 80)}x{min(900, screen_h - 100)}")
+        self.root.geometry(f"{min(1320, screen_w - 80)}x{min(900, screen_h - 100)}")
         # 1200 px keeps the 3-across placement grid labels intact.
         self.root.minsize(1200, 680)
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(1, weight=1)
         self._build_topbar()
 
-        body = ttk.Frame(self.root, padding=(8, 0, 8, 6))
+        body = ttk.Frame(self.root, padding=(10, 6, 10, 6))
         body.grid(row=1, column=0, sticky="nsew")
         body.columnconfigure(0, weight=3)
         body.columnconfigure(1, weight=2)
         body.rowconfigure(0, weight=1)
 
         left = ttk.Frame(body)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         left.columnconfigure(0, weight=1)
         left.rowconfigure(2, weight=1)  # Timeline events grows
 
@@ -189,37 +191,63 @@ class PanelApp(ReportActionsMixin):
         self.graph_var = self.graph_panel.graph_var
         self.report_tree = self.reports_panel.report_tree
 
-        status = ttk.Frame(self.root, padding=(8, 2, 8, 6))
-        status.grid(row=2, column=0, sticky="ew")
+        ttk.Separator(self.root, orient="horizontal").grid(
+            row=2, column=0, sticky="ew"
+        )
+        status = ttk.Frame(self.root, style="Footer.TFrame", padding=(10, 4))
+        status.grid(row=3, column=0, sticky="ew")
         status.columnconfigure(0, weight=1)
-        ttk.Label(status, textvariable=self.status_var, anchor="w").grid(
+        ttk.Label(status, textvariable=self.status_var,
+                  style="Footer.TLabel", anchor="w").grid(
             row=0, column=0, sticky="ew"
         )
-        ttk.Label(status, textvariable=self.report_var, anchor="e").grid(
+        ttk.Label(status, textvariable=self.report_var,
+                  style="Footer.TLabel", anchor="e").grid(
             row=0, column=1, sticky="e"
         )
 
     def _build_topbar(self):
-        bar = ttk.Frame(self.root, padding=8)
+        bar = ttk.Frame(self.root, style="Topbar.TFrame", padding=(10, 8))
         bar.grid(row=0, column=0, sticky="ew")
-        bar.columnconfigure(1, weight=1)
-        ttk.Label(bar, text="Middle Y:").grid(row=0, column=0, sticky="w")
+        bar.columnconfigure(2, weight=1)
+        ttk.Label(bar, text="FYP Panel", style="TopbarTitle.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, 12)
+        )
+        ttk.Label(bar, text="Middle Y:", style="Topbar.TLabel").grid(
+            row=0, column=1, sticky="w"
+        )
         ttk.Entry(bar, textvariable=self.uri_var).grid(
-            row=0, column=1, sticky="ew", padx=(4, 8)
+            row=0, column=2, sticky="ew", padx=(6, 8)
         )
         self.controls["connect"] = ttk.Button(
-            bar, text="Connect", command=self.on_connect
+            bar, text="Connect", style="Primary.TButton",
+            command=self.on_connect
         )
-        self.controls["connect"].grid(row=0, column=2, padx=2)
+        self.controls["connect"].grid(row=0, column=3, padx=3)
         ttk.Button(bar, text="Disconnect", command=self.on_disconnect).grid(
-            row=0, column=3, padx=2
+            row=0, column=4, padx=3
         )
-        ttk.Label(bar, textvariable=self.link_var, width=30, anchor="e").grid(
-            row=0, column=4, padx=(8, 4)
+        badge = link_badge(False)
+        self.link_pill = tk.Label(
+            bar,
+            textvariable=self.link_var,
+            bg=badge["bg"],
+            fg=badge["fg"],
+            font=FONTS["badge"],
+            padx=10,
+            pady=3,
+            width=30,
+            anchor="center",
         )
-        ttk.Button(bar, text="Browser dashboard", command=self.on_browser).grid(
-            row=0, column=5, padx=(4, 0)
-        )
+        self.link_pill.grid(row=0, column=5, padx=(8, 6))
+        ttk.Button(bar, text="Browser Dashboard",
+                   command=self.on_browser).grid(row=0, column=6, padx=(2, 0))
+
+    def _set_link_badge(self, connected, detail=""):
+        badge = link_badge(connected, detail)
+        self.link_var.set(badge["text"])
+        if hasattr(self, "link_pill"):
+            self.link_pill.configure(bg=badge["bg"], fg=badge["fg"])
 
     # -- plan form ---------------------------------------------------
 
@@ -433,7 +461,7 @@ class PanelApp(ReportActionsMixin):
     def on_connect(self):
         uri = self.uri_var.get().strip() or pm.DEFAULT_Y_URI
         self.on_disconnect()
-        self.link_var.set(f"connecting {uri}")
+        self._set_link_badge(None, uri)
         self.link = YLink(uri, self.inbox)
         self.link.start()
         self.status_var.set(f"connecting to {uri}")
@@ -442,7 +470,7 @@ class PanelApp(ReportActionsMixin):
         link, self.link = self.link, None
         if link is not None:
             link.close()
-        self.link_var.set("disconnected")
+        self._set_link_badge(False)
 
     def _send(self, payload, what):
         if self.link is None or not self.link.send(payload):
@@ -490,8 +518,9 @@ class PanelApp(ReportActionsMixin):
         if kind == "link":
             connected = bool(item.get("connected"))
             detail = str(item.get("detail") or "")[:48]
-            self.link_var.set(("connected  " if connected else "offline  ") + detail)
+            self._set_link_badge(connected, detail)
             if not connected:
+                self.run_panel.set_phase("idle")
                 self._refresh_buttons("idle")
         elif kind == "state":
             self.state = message
@@ -526,6 +555,7 @@ class PanelApp(ReportActionsMixin):
         self.progress_var.set(view["label"])
         self.bar.configure(value=view["progress"])
         self.next_var.set(view["next"])
+        self.run_panel.set_phase(view["state"])
         if view["report_id"]:
             self.report_var.set(f"report {view['report_id']}")
         self.metrics_panel.update_metrics(pm.metrics(self.state))
