@@ -24,6 +24,7 @@ from Cloud_X.state import (
 )
 from Cloud_X.video import (
     apply_video,
+    close_encode_pool,
     emit_frame,
     emit_pixels,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "SessionState",
     "apply_video",
     "build_stats_payload",
+    "close_encode_pool",
     "default_x_video",
     "emit_frame",
     "emit_pixels",
