@@ -32,6 +32,7 @@ regenerated from these; `--check` fails if it drifts.
 | `tier0_1080p30_baseline/` | 2026-12-08 | `a1f1b01` | 12 | 12 | 12/12 ok | kept (tier 0, 1080p30 100 ms baseline, 12 runs) |
 | `tier3_real_link/` | 2026-12-08 | `a1f1b01` | 66 | 66 | 66/66 ok | kept (tier 3, real-link grid with drain-isolated reruns, 66 runs) |
 | `tier4_spikes/` | 2026-12-08 | `a1f1b01` | 60 | 60 | 60/60 ok | kept (tier 4, 300 ms spike grid with drain-isolated reruns, 60 runs) |
+| `refactor_parity_20261209/` | 2026-12-09 | `4838366` | 12 | 12 | 12/12 ok | kept (post-refactor equivalence spot-check, 12 runs) |
 
 <!-- generated: end catalogue -->
 
