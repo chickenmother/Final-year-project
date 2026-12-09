@@ -165,12 +165,12 @@ FYP/
 │   ├── config.py                # env-overridable addresses, ports, codecs, thresholds
 │   ├── game.py                  # legacy deterministic core (selftest oracle only)
 │   ├── leaderboard.py           # WS3.4 L: SQLite score store (lives on X)
-│   ├── compare.py               # WS4.2 report comparison logic (tested)
+│   ├── compare/                 # WS4.2 report comparison package (validity, metrics, render)
 │   ├── net.py                   # LAN address helper for startup banners
 │   ├── placement.py             # WS3.1 task table, patterns, per-task timings, WS3.5 chain model
-│   ├── pipeline.py              # WS3.5 chain execution model + wire format (tested)
+│   ├── pipeline/                # WS3.5 chain execution model package (chain, stats, wire)
 │   ├── report.py                # test report JSON/CSV + history
-│   ├── testplan.py              # plan/event validation, timeline, summary math
+│   ├── testplan/                # plan/event validation & summary package (video, stats, model)
 │   ├── video.py                 # PyAV H.264 encoder/decoder
 │   ├── xstats.py                # WS2.3 rolling X encoder stats (fps/encode/keyframes)
 │   └── win.py                   # 1 ms Windows timer helper
