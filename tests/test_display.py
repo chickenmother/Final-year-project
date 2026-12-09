@@ -10,6 +10,7 @@ import unittest
 
 from common import config as C
 from common.display import is_off_screen, visible_position, window_target
+from common.win import compute_window_size
 
 
 class WindowTargetTests(unittest.TestCase):
@@ -107,6 +108,33 @@ class WindowVisibilityTests(unittest.TestCase):
         self.assertFalse(is_off_screen((1200, 800), (1280, 720), self.WORK))
         # ... but not one that only overlaps by a few pixels
         self.assertTrue(is_off_screen((1910, 1030), (1280, 720), self.WORK))
+
+
+class CollapsedWindowSizeTests(unittest.TestCase):
+    """Regression: minimized/collapsed 160x28 / 0x0 windows must not invent bogus borders."""
+
+    def test_normal_frame_preserves_window_border(self):
+        self.assertEqual(
+            compute_window_size((1280, 720), (1280, 720), (1296, 759)),
+            (1296, 759),
+        )
+
+    def test_collapsed_client_ignores_minimized_titlebar_delta(self):
+        # Prior bug: window_size(160, 28) - client_size(0, 0) yielded fake border (160, 28)
+        self.assertEqual(
+            compute_window_size((1280, 720), (0, 0), (160, 28)),
+            (1280, 720),
+        )
+        self.assertEqual(
+            compute_window_size((1280, 720), (12, 12), (160, 32)),
+            (1280, 720),
+        )
+
+    def test_adjusted_size_from_win32_is_preferred(self):
+        self.assertEqual(
+            compute_window_size((1280, 720), (0, 0), (160, 28), adjusted_size=(1296, 759)),
+            (1296, 759),
+        )
 
 
 if __name__ == "__main__":

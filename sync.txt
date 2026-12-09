@@ -2082,5 +2082,20 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Pushed milestone commits to origin/refactor/common; awaiting user approval to open/squash-merge
     PR into dev and close Issue #16. Lab X not pulled.
 
+[2026-12-09 17:28 +09:00 | from Chicken_Mother — Client Z window visibility fix on fix/z-window-visibility (Issue #20)]
+  - Investigated and fixed the Client Z titlebar-only / blank window bug (observed under TeamViewer
+    and DWM/SDL2 state changes):
+      * common/win.py: added `compute_window_size()` (uses `AdjustWindowRectEx` via
+        `outer_size_for_client()` and ignores `rect - client` delta when client < 64x64),
+        `desktop_size()`, `window_needs_repair()`, and hardened `ensure_visible()`.
+      * Client_Z/display.py & z_client.py: added `paint_ready_screen()` so startup/idle windows
+        present a valid surface to DWM; switched `apply_display()` to `desktop_size()`, periodic
+        2 s / event-triggered collapsed-surface recovery (`WINDOWEXPOSED`/`WINDOWRESTORED`/etc.).
+      * Client_Z/session.py & Client_Z/state.py: track `needs_repair` / `last_health_check`, reset
+        `verify=5` + `needs_repair=True` on test `start`, and repair idle collapsed windows in
+        `input_loop()`.
+  - Added regression tests in tests/test_display.py and tests/test_client_z_core.py.
+  - Lab X not pulled. Ready for Client Z pull/restart + single-cell test check.
+
 END OF SYNC
 
