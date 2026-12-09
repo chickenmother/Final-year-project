@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from common.placement import (  # noqa: F401
     PATTERN_NAMES,
+    PATTERNS,
     STAGE_LABELS,
     STAGES,
     describe as describe_placement,
@@ -103,8 +104,11 @@ from tools.panel.state_model import (  # noqa: F401
     offload_line,
     panels_cell,
     phase,
+    placement_label,
+    placement_name,
     progress,
     rss_cell,
+    stream_res_hz,
     task_line,
     video_choices,
     video_command,

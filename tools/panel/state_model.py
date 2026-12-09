@@ -6,7 +6,7 @@ Protocol and graph/report/End-Z helpers live in ``tools.panel.protocol`` and
 """
 from __future__ import annotations
 
-from common.placement import describe as describe_placement
+from common.placement import PATTERNS, describe as describe_placement
 from common.testplan import (
     PlanError,
     VIDEO_FPS,
@@ -53,6 +53,16 @@ def progress(state):
     elapsed = _number(test.get("elapsed_s"))
     remaining = _number(test.get("remaining_s"))
     fraction = _number(test.get("progress"))
+    next_event = ((test.get("next_event") or {}).get("label")) or ""
+    next_test = str((state or {}).get("next_test") or "").strip()
+    if next_event and next_test:
+        next_label = f"{next_event} \u00b7 next: {next_test}"
+    elif next_event:
+        next_label = next_event
+    elif next_test:
+        next_label = next_test
+    else:
+        next_label = "-"
     if current == "warmup":
         label = f"warm-up {fmt(test.get('warmup_left_s'), 1)} s left"
     elif current in ("running", "paused"):
@@ -71,10 +81,75 @@ def progress(state):
         "remaining_s": remaining,
         "elapsed": f"{fmt(elapsed, 1)} s",
         "remaining": f"{fmt(remaining, 1)} s",
-        "next": ((test.get("next_event") or {}).get("label")) or "-",
+        "next": next_label,
         "report_id": test.get("report_id") or "",
         "error": test.get("error") or "",
     }
+
+
+_PLACEMENT_TITLES = {
+    "all_cloud": "All Cloud",
+    "offload_ab": "Offload A/B",
+    "offload_de": "Offload D/E",
+    "all_edge": "All Edge",
+    "client_render": "Client Render",
+    "legacy": "Legacy",
+}
+
+
+def placement_label(pattern, tasks=None):
+    """Human-readable placement name (e.g. ``All Cloud``) from pattern or A-E table."""
+    key = str(pattern or "").strip().lower()
+    if key and key != "custom" and key in _PLACEMENT_TITLES:
+        return _PLACEMENT_TITLES[key]
+    if isinstance(tasks, dict) and tasks:
+        norm = {str(k).strip().upper(): str(v).strip().upper()
+                for k, v in tasks.items()}
+        for pat_key, table in PATTERNS.items():
+            if table and all(norm.get(s) == table[s] for s in ("A", "B", "C", "D", "E")):
+                return _PLACEMENT_TITLES.get(pat_key, pat_key)
+        if (norm.get("A") == "X" and norm.get("B") == "X" and norm.get("C") == "X"
+                and norm.get("D") == "Y" and norm.get("E") == "Y"):
+            return "Offload D/E"
+        return "Custom"
+    if key == "custom":
+        return "Custom"
+    return "Legacy"
+
+
+def placement_name(state):
+    """Readable active placement name for the telemetry strip and Overview tab."""
+    if not state:
+        return "-"
+    pattern = state.get("placement_pattern")
+    tasks = state.get("placement")
+    if not pattern and not tasks:
+        return "-"
+    return placement_label(pattern, tasks)
+
+
+def stream_res_hz(state):
+    """Format active resolution and frame rate (e.g. ``1920x1080 @ 60 Hz``)."""
+    state = state or {}
+    pattern = str(state.get("placement_pattern") or "").strip().lower()
+    mode = str(state.get("mode") or "").strip().upper()
+    x_video = state.get("x_video") or {}
+    y_video = state.get("y_video") or {}
+    z_display = state.get("z_display") or {}
+    if pattern == "all_edge" or mode == "Y":
+        candidates = (y_video, x_video, z_display)
+    elif pattern == "client_render" or mode == "Z":
+        candidates = (y_video, z_display, x_video)
+    else:
+        candidates = (x_video, y_video, z_display)
+    for block in candidates:
+        size = block.get("size") or []
+        fps = block.get("fps")
+        if len(size) == 2 and size[0] and size[1]:
+            if fps:
+                return f"{int(size[0])}x{int(size[1])} @ {int(fps)} Hz"
+            return f"{int(size[0])}x{int(size[1])}"
+    return "-"
 
 
 def metrics(state):
@@ -102,6 +177,8 @@ def metrics(state):
         "x_kb": fmt(x_stats.get("frame_kb"), 1),
         "x_video": video_label(state.get("x_video")),
         "y_video": video_label(state.get("y_video")),
+        "stream_res": stream_res_hz(state),
+        "placement_name": placement_name(state),
         "placement": describe_placement(state.get("placement")),
         "chain": chain_line(state),
         "task_sim": task_line(state.get("task_stats"), "sim"),

@@ -601,6 +601,85 @@ class EndZTests(unittest.TestCase):
         self.assertEqual(command[1:], ["-u", "z_client.py"])
 
 
+class PlacementNameAndNextTests(unittest.TestCase):
+    def test_placement_label_variants(self):
+        self.assertEqual(pm.placement_label("all_cloud"), "All Cloud")
+        self.assertEqual(pm.placement_label("offload_ab"), "Offload A/B")
+        self.assertEqual(pm.placement_label("all_edge"), "All Edge")
+        self.assertEqual(pm.placement_label("client_render"), "Client Render")
+        self.assertEqual(pm.placement_label("legacy"), "Legacy")
+        self.assertEqual(
+            pm.placement_label("custom", {"A": "X", "B": "X", "C": "X", "D": "Y", "E": "Y"}),
+            "Offload D/E",
+        )
+        self.assertEqual(
+            pm.placement_label("custom", {"A": "X", "B": "Y", "C": "X", "D": "Y", "E": "Y"}),
+            "Custom",
+        )
+
+    def test_placement_name_and_next_test_progress(self):
+        self.assertEqual(pm.placement_name({}), "-")
+        self.assertEqual(
+            pm.placement_name({"placement_pattern": "all_cloud", "placement": {"A": "X"}}),
+            "All Cloud",
+        )
+        self.assertEqual(pm.metrics({"placement_pattern": "all_edge"})["placement_name"], "All Edge")
+
+        only_event = pm.progress({"test": {"state": "running", "next_event": {"label": "delay 100ms @ 0s"}}})
+        self.assertEqual(only_event["next"], "delay 100ms @ 0s")
+
+        only_next = pm.progress({"next_test": "Offload A/B (#2)", "test": {"state": "running"}})
+        self.assertEqual(only_next["next"], "Offload A/B (#2)")
+
+        both = pm.progress({
+            "next_test": "All Edge (#1)",
+            "test": {"state": "running", "next_event": {"label": "delay 300ms @ 25s"}},
+        })
+        self.assertEqual(both["next"], "delay 300ms @ 25s \u00b7 next: All Edge (#1)")
+
+    def test_stream_res_hz_and_overdraw_preservation(self):
+        self.assertEqual(pm.stream_res_hz({}), "-")
+        self.assertEqual(
+            pm.stream_res_hz({
+                "placement_pattern": "all_cloud",
+                "mode": "X",
+                "x_video": {"size": [1920, 1080], "fps": 60},
+                "y_video": {"size": [960, 540], "fps": 30},
+            }),
+            "1920x1080 @ 60 Hz",
+        )
+        self.assertEqual(
+            pm.stream_res_hz({
+                "placement_pattern": "all_edge",
+                "mode": "Y",
+                "x_video": {"size": [1920, 1080], "fps": 60},
+                "y_video": {"size": [1280, 720], "fps": 60},
+            }),
+            "1280x720 @ 60 Hz",
+        )
+        self.assertEqual(
+            pm.stream_res_hz({
+                "placement_pattern": "client_render",
+                "mode": "Z",
+                "z_display": {"mode": "auto", "size": [1920, 1080]},
+            }),
+            "1920x1080",
+        )
+        built = pm.build_plan(
+            {"name": "stress", "placement": "all_cloud"},
+            (),
+            None,
+            {"size": "1920x1080", "fps": 60},
+            render_overdraw=32,
+            client_overdraw=8,
+        )
+        self.assertEqual(built.render_overdraw, 32)
+        self.assertEqual(built.client_overdraw, 8)
+        updated = pm.update_plan(built, {"duration_s": 30})
+        self.assertEqual(updated.render_overdraw, 32)
+        self.assertEqual(updated.x_video["size"], [1920, 1080])
+
+
 if __name__ == "__main__":
     unittest.main()
 

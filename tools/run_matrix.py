@@ -38,6 +38,8 @@ from common import compare as cmp            # noqa: E402
 from common import graph as graph_mod        # noqa: E402
 from common import notify as notify_mod      # noqa: E402
 from common import report as report_mod      # noqa: E402
+from common.testplan import TestPlan        # noqa: E402
+from tools.panel.state_model import placement_label  # noqa: E402
 
 
 def _git(*args):
@@ -132,6 +134,30 @@ def wait_for_link_drain(y_uri, max_rtt_ms, timeout_s=90.0, consecutive=2):
     return ok, round(time.monotonic() - started, 2), last_rtt
 
 
+def next_test_label(plan_path, repeat):
+    """Return human-readable next-test placement label for ``run_matrix``."""
+    try:
+        plan = TestPlan.load(plan_path)
+        name = placement_label(plan.placement, plan.placement_tasks)
+    except Exception:
+        name = camp.plan_name(plan_path)
+    return f"{name} (#{repeat})"
+
+
+def send_next_test(y_uri, label):
+    """Best-effort send of the upcoming matrix placement label to Y dashboard."""
+    import websockets
+
+    async def _push():
+        async with websockets.connect(y_uri, open_timeout=2.0) as ws:
+            await ws.send(json.dumps({"cmd": "set_next_test", "label": str(label or "")}))
+
+    try:
+        asyncio.run(_push())
+    except Exception:
+        pass
+
+
 def make_runner(y_uri, env_extra=None):
     """``run(plan_path) -> combined output`` by invoking tools/test_cli.py."""
     env = dict(os.environ, PYTHONUNBUFFERED="1", **(env_extra or {}))
@@ -213,11 +239,15 @@ def main(argv=None):
     counts = {"done": 0, "ok": 0, "fail": 0}
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
 
+    upcoming = [next_test_label(plan_path, repeat) for plan_path, repeat in items]
+    cell_index = [0]
+
     def progress(plan, repeat, attempt, note):
         print(f"  [{camp.plan_name(plan)} #{repeat}] try {attempt}: {note}",
               flush=True)
         if note != "retrying after Z reconnect":
             counts["done"] += 1
+            cell_index[0] += 1
             if note == "FAILED":
                 counts["fail"] += 1
             else:
@@ -225,9 +255,9 @@ def main(argv=None):
             notifier.cell_done(counts["done"], counts["ok"], counts["fail"],
                                camp.plan_name(plan), repeat, note)
 
-    before_cell = None
+    drain_hook = None
     if args.drain_rtt_ms > 0:
-        def before_cell(plan, repeat, attempt):
+        def drain_hook(plan, repeat, attempt):
             drained, elapsed, last_rtt = wait_for_link_drain(
                 args.y, args.drain_rtt_ms, args.drain_timeout)
             if not drained or elapsed >= 1.0:
@@ -236,9 +266,19 @@ def main(argv=None):
                       f"{status} after {elapsed:.1f}s (rtt={last_rtt})",
                       flush=True)
 
-    cells = camp.run_cells(items, make_runner(args.y), time.sleep,
-                           gap_s=args.gap, retries=args.retries,
-                           on_progress=progress, before_cell=before_cell)
+    def before_cell(plan, repeat, attempt):
+        idx = cell_index[0] + 1
+        label = upcoming[idx] if idx < len(upcoming) else "done"
+        send_next_test(args.y, label)
+        if drain_hook is not None:
+            drain_hook(plan, repeat, attempt)
+
+    try:
+        cells = camp.run_cells(items, make_runner(args.y), time.sleep,
+                               gap_s=args.gap, retries=args.retries,
+                               on_progress=progress, before_cell=before_cell)
+    finally:
+        send_next_test(args.y, "")
     finished = time.strftime("%Y-%m-%dT%H:%M:%S")
 
     ids = [cell["report"] for cell in cells if cell["report"]]
