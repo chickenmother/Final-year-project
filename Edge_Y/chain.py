@@ -8,7 +8,7 @@ from common import pipeline as P
 from common.placement import CLIENT_TIER
 from Edge_Y.state import CHAIN_TIMEOUT, GatewayContext, game_summary, y_size
 from Edge_Y.stream import offload_pixels, stream_frame
-from Edge_Y.transport import broadcast, send_to_z, submit_score
+from Edge_Y.transport import broadcast, send_state_to_z, send_to_z, submit_score
 
 
 def on_chain_game_over(ctx: GatewayContext):
@@ -58,7 +58,7 @@ def forward_chain(ctx: GatewayContext, forward: str, keys: str, seq: int, frame:
             ctx.game.tick, seq, y_size(ctx), ctx.game.snapshot()
         )
         ctx.chain_stats.crossing(P.STATE, len(payload))
-        if not send_to_z(ctx, payload):
+        if not send_state_to_z(ctx, payload):
             ctx.chain_stats.stall(ctx.game.tick)
         ctx.chain_gate.done()
         return

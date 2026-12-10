@@ -223,6 +223,58 @@ class EdgeYRunnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(runner.phase, "finished")
             self.assertEqual(runner.reason, "game over")
 
+    async def test_runner_stop_and_fail_reset_delay_and_clear_z_queues(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = GatewayContext()
+            ctx.up = DelayLine("up")
+            ctx.down = DelayLine("down")
+            ctx.up.fn = lambda _d: None
+            ctx.down.fn = lambda _d: None
+            slot = _slot(h264=True)
+            ctx.zs["z1"] = slot
+            ctx.state["linked"] = True
+
+            runner = TestRunner(tmp, ctx=ctx)
+            held_delay_plan = {
+                "name": "persistent-delay",
+                "warmup_s": 0.0,
+                "duration_s": 5.0,
+                "placement": "all_cloud",
+                "events": [{"at_s": 0.0, "kind": "delay", "delay_ms": 100}],
+            }
+            await runner.start(held_delay_plan)
+            runner.on_game_start()
+            t0 = runner.measure_start
+            runner.tick(now=t0 + 0.1)
+            self.assertEqual(ctx.state["delay_ms"], 100.0)
+            self.assertGreater(ctx.up.delay, 0.0)
+            self.assertGreater(ctx.down.delay, 0.0)
+            slot["queue"].append(b"stale-frame")
+
+            # Finish resets delay lines and drains slot["queue"] while keeping in-run samples.
+            runner.tick(now=t0 + 5.1)
+            self.assertEqual(runner.phase, "finished")
+            self.assertEqual(ctx.state["delay_ms"], 0.0)
+            self.assertEqual(ctx.up.delay, 0.0)
+            self.assertEqual(ctx.down.delay, 0.0)
+            self.assertEqual(len(slot["queue"]), 0)
+            report = json.loads(Path(runner.report_paths["json"]).read_text(encoding="utf-8"))
+            self.assertTrue(any(s["delay"] == 100.0 for s in report["samples"]))
+
+            # Fail also resets persistent delay lines and drains slot["queue"].
+            await runner.start(held_delay_plan)
+            runner.on_game_start()
+            t1 = runner.measure_start
+            runner.tick(now=t1 + 0.1)
+            self.assertEqual(ctx.state["delay_ms"], 100.0)
+            slot["queue"].append(b"stale-frame-2")
+            runner.fail("boom")
+            self.assertEqual(runner.phase, "error")
+            self.assertEqual(ctx.state["delay_ms"], 0.0)
+            self.assertEqual(ctx.up.delay, 0.0)
+            self.assertEqual(ctx.down.delay, 0.0)
+            self.assertEqual(len(slot["queue"]), 0)
+
 
 class EdgeYHandlersTests(unittest.IsolatedAsyncioTestCase):
     async def test_on_x_msg_binary_and_json_paths(self):

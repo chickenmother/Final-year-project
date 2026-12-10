@@ -47,6 +47,7 @@ KEPT = (
     "tier3_real_link",
     "tier4_spikes",
     "refactor_parity_20261209",
+    "gpu_ab_20261210",
 )
 # Why a dataset is kept, when "cannot be re-measured" would be wrong.
 STATUS = {
@@ -59,6 +60,7 @@ STATUS = {
     "tier3_real_link": "kept (tier 3, real-link grid with drain-isolated reruns, 66 runs)",
     "tier4_spikes": "kept (tier 4, 300 ms spike grid with drain-isolated reruns, 60 runs)",
     "refactor_parity_20261209": "kept (post-refactor equivalence spot-check, 12 runs)",
+    "gpu_ab_20261210": "kept (GPU OpenGL 3.3 + h264_nvenc A/B matrix, 30 runs, TeamViewer-free)",
     "local_floor_on_z": "kept (the local floor on End Z, 27 runs)",
     "censoring_check": "kept (fix confirmation, 3 runs)",
     "x_nvenc": "kept (cloud-GPU arm, 3 runs)",

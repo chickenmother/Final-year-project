@@ -216,6 +216,20 @@ def send_to_z(ctx: GatewayContext, data):
     return count
 
 
+def send_state_to_z(ctx: GatewayContext, data):
+    """Queue latest-wins client_render state for Z on the droppable frame queue."""
+    count = 0
+    for slot in list(ctx.zs.values()):
+        q = slot["queue"]
+        if q:
+            ctx.stream_stats["drops"] += len(q)
+            q.clear()
+        q.append(data)
+        slot["ev"].set()
+        count += 1
+    return count
+
+
 async def z_sender(ws, slot, lock):
     """Flush queued control and frame payloads sequentially for one Z client."""
     try:
