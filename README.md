@@ -138,6 +138,7 @@ FYP/
 ├── run_panel.cmd                # WS2.2 test control panel (Y_IP [plan.json])
 ├── compare.cmd                  # WS4.2 report comparison (any cwd; see WS4.2)
 ├── run_x.cmd / run_y.cmd / run_z.cmd
+├── run_z_test.cmd               # Client Z unattended test launcher (FYP_TEST=1, gpu/cpu)
 ├── selftest.py                  # determinism / resync check (run on X and Y)
 ├── game_config.json             # editable gameplay tuning
 ├── x_server.py                  # Cloud X — entry point and Cloud_X compatibility facade

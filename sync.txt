@@ -2163,5 +2163,8 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
     13.2-37.5 fps, `matslabsungky` GTX 1070 via WGL 40.4-56.5 fps, `chicken_mother` RTX 2070 SUPER
     54.8-57.4 fps); removed the 3 earlier broken `gl: None` fallback runs from `pc23-148d`.
 
+  - Added `run_z_test.cmd` at repo root for one-command Client Z test startup
+    (`FYP_TEST=1`, `FYP_Y_IP=192.168.0.180`, `FYP_RENDERER=gpu|cpu`, `FYP_GPU_QUALITY=low`).
+
 END OF SYNC
 
