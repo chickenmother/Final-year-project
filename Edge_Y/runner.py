@@ -646,6 +646,9 @@ class TestRunner:
         send_x_control(ctx, {"t": "stats", "on": False})
         send_to_z(ctx, json.dumps({"t": "test", "cmd": "stop"}))
         self.write_report(reason)
+        set_delay(ctx, 0)
+        for slot in ctx.zs.values():
+            slot["queue"].clear()
         ctx.state["test"] = self.snapshot()
         print(f"[{time.strftime('%X')}] test finished ({reason})")
 
@@ -671,6 +674,9 @@ class TestRunner:
             ctx.up.put(json.dumps({"t": "pause"}))
         send_to_z(ctx, json.dumps({"t": "test", "cmd": "stop"}))
         self.write_report("error")
+        set_delay(ctx, 0)
+        for slot in ctx.zs.values():
+            slot["queue"].clear()
         ctx.state["test"] = self.snapshot()
         print(f"[{time.strftime('%X')}] test error: {self.error}")
 

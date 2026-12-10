@@ -37,7 +37,7 @@ from Edge_Y.stream import (
     stream_frame,
     update_mode,
 )
-from Edge_Y.transport import DelayLine
+from Edge_Y.transport import DelayLine, send_to_z
 
 
 def _slot(h264=False):
@@ -342,13 +342,28 @@ class EdgeYAsyncVideoAndChainTests(unittest.IsolatedAsyncioTestCase):
         raw_msg = ctx.up.q.get_nowait()[1]
         self.assertIsInstance(raw_msg, (bytes, bytearray))
 
-        # client_render crossing ships state to Z and releases FlowGate
+        # client_render crossing ships state to Z via latest-wins queue and releases FlowGate
         ctx.chain = Chain({"A": "Y", "B": "Y", "C": "Y", "D": "Z", "E": "Z", "L": "X"})
         ctx.chain_gate.begin(100, time.monotonic())
         forward_chain(ctx, "D", "", 7, {"surface": None})
         self.assertFalse(ctx.chain_gate.busy)
-        z_msg = json.loads(slot["ctl"].popleft())
+        z_msg = json.loads(slot["queue"].popleft())
         self.assertEqual(z_msg["t"], "state")
+        self.assertEqual(len(slot["ctl"]), 0)
+
+        # Repeated client_render crossings while Z is busy overwrite stale snapshots
+        # and leave slot["ctl"] clear for priority control commands (e.g. stop).
+        ctx.stream_stats["drops"] = 0
+        ctx.game.tick = 101
+        forward_chain(ctx, "D", "", 8, {"surface": None})
+        ctx.game.tick = 102
+        forward_chain(ctx, "D", "", 9, {"surface": None})
+        send_to_z(ctx, json.dumps({"t": "test", "cmd": "stop"}))
+        self.assertEqual(ctx.stream_stats["drops"], 1)
+        self.assertEqual(len(slot["queue"]), 1)
+        self.assertEqual(json.loads(slot["queue"].popleft())["tick"], 102)
+        self.assertEqual(len(slot["ctl"]), 1)
+        self.assertEqual(json.loads(slot["ctl"].popleft())["cmd"], "stop")
 
         # Chain game over broadcasts once & notifies test runner
         seen = []
