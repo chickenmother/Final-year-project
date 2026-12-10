@@ -2166,5 +2166,25 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Added `run_z_test.cmd` at repo root for one-command Client Z test startup
     (`FYP_TEST=1`, `FYP_Y_IP=192.168.0.180`, `FYP_RENDERER=gpu|cpu`, `FYP_GPU_QUALITY=low`).
 
+[2026-12-10 18:40 +09:00 | from Chicken_Mother — Edge Y delay/queue fix & 30-run GPU+NVENC A/B dataset on fix/runner-delay-and-gpu-plans]
+  - Fixed `Edge_Y/runner.py` (`stop()` and `fail()`) to reset `set_delay(ctx, 0)` and clear
+    `slot["queue"]` after `write_report()`, eliminating the 90 s `--drain-rtt-ms` hang
+    between runs.
+  - Added `send_state_to_z()` in `Edge_Y/transport.py` and switched `Edge_Y/chain.py`
+    `CLIENT_TIER` crossings onto latest-wins `slot["queue"]` so slow GPU rendering on Z no
+    longer buries `test start`/`stop` control commands in `slot["ctl"]`.
+  - Added regression unit tests in `tests/test_edge_y_runner_handlers.py` and
+    `tests/test_edge_y_stream_chain.py` (579 unit tests pass; `selftest.py` hash
+    `30f043222e75fabf0ec80d2cd7edf6df` unchanged) and added 15 `720p60`/`1080p30`/`nodelay`
+    GPU A/B plans in `tools/plans/gpu_*.json` (`175/175` plans valid).
+  - Archived the 30-run TeamViewer-free GPU OpenGL 3.3 + `h264_nvenc` A/B matrix (`15` plans
+    × `2` repeats) into `docs/reports/gpu_ab_20261210/` (registered under `KEPT` only in
+    `tools/results/registry.py`; locked `81/81` CPU baseline in `docs/tests_result.md` untouched).
+    Key result: on `stress (x64)`, `client_render` drops to `27.5 fps` (`720p60`) / `13.4 fps`
+    (`1080p30`), while `all_edge` (`29.9 / 49.6 ms` E2E) and `all_cloud` (`193.0 / 267.4 ms`
+    E2E) hold full `60.0 / 30.0 fps`.
+  - Opened PR on `fix/runner-delay-and-gpu-plans` -> `dev`; stopped Home Y daemon. Lab X ran
+    GPU+NVENC manually by the user (`MATSLABSUNGKY`), not pulled/touched by the agent.
+
 END OF SYNC
 

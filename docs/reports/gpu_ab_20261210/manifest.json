@@ -1,0 +1,350 @@
+{
+  "started": "2026-12-10T17:28:46",
+  "finished": "2026-12-10T18:31:54",
+  "commit": "51171f9",
+  "branch": "fix/runner-delay-and-gpu-plans",
+  "host": "CHICKEN_MOTHER",
+  "y_uri": "ws://127.0.0.1:8002",
+  "x_uri": "ws://100.110.89.20:8001",
+  "teamviewer_free": true,
+  "codecs": {
+    "x": "h264_nvenc",
+    "y": "h264_nvenc"
+  },
+  "video_freeze": {},
+  "link": {
+    "host": "100.110.89.20",
+    "port": 8001,
+    "ok": false
+  },
+  "repeat": 2,
+  "gap_s": 3.0,
+  "drain_rtt_ms": 100.0,
+  "plans": [
+    "gpu_all_cloud_1080p30_low_100ms",
+    "gpu_all_cloud_1080p30_stress_100ms",
+    "gpu_all_cloud_720p60_low_100ms",
+    "gpu_all_cloud_720p60_stress_100ms",
+    "gpu_all_cloud_720p60_stress_nodelay",
+    "gpu_all_edge_1080p30_low_100ms",
+    "gpu_all_edge_1080p30_stress_100ms",
+    "gpu_all_edge_720p60_low_100ms",
+    "gpu_all_edge_720p60_stress_100ms",
+    "gpu_all_edge_720p60_stress_nodelay",
+    "gpu_client_render_1080p30_low_100ms",
+    "gpu_client_render_1080p30_stress_100ms",
+    "gpu_client_render_720p60_low_100ms",
+    "gpu_client_render_720p60_stress_100ms",
+    "gpu_offload_ab_720p60_stress_100ms"
+  ],
+  "cells": [
+    {
+      "plan": "gpu_client_render_720p60_low_100ms",
+      "path": "tools\\plans\\gpu_client_render_720p60_low_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-175906",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_720p60_low_100ms",
+      "path": "tools\\plans\\gpu_all_edge_720p60_low_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180016",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_720p60_low_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_720p60_low_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180125",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_1080p30_low_100ms",
+      "path": "tools\\plans\\gpu_client_render_1080p30_low_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180234",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_1080p30_low_100ms",
+      "path": "tools\\plans\\gpu_all_edge_1080p30_low_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180343",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_1080p30_low_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_1080p30_low_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180453",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_720p60_stress_nodelay",
+      "path": "tools\\plans\\gpu_all_edge_720p60_stress_nodelay.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180602",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_720p60_stress_nodelay",
+      "path": "tools\\plans\\gpu_all_cloud_720p60_stress_nodelay.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-180713",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_720p60_low_100ms",
+      "path": "tools\\plans\\gpu_client_render_720p60_low_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-180822",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_720p60_low_100ms",
+      "path": "tools\\plans\\gpu_all_edge_720p60_low_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-180932",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_720p60_low_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_720p60_low_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-181042",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_1080p30_low_100ms",
+      "path": "tools\\plans\\gpu_client_render_1080p30_low_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-181151",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_1080p30_low_100ms",
+      "path": "tools\\plans\\gpu_all_edge_1080p30_low_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-181300",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_1080p30_low_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_1080p30_low_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-181409",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_720p60_stress_nodelay",
+      "path": "tools\\plans\\gpu_all_edge_720p60_stress_nodelay.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-181519",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_720p60_stress_nodelay",
+      "path": "tools\\plans\\gpu_all_cloud_720p60_stress_nodelay.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-181628",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_all_edge_720p60_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-181753",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_offload_ab_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_offload_ab_720p60_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-181903",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_client_render_720p60_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-182012",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_1080p30_stress_100ms",
+      "path": "tools\\plans\\gpu_all_edge_1080p30_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-182121",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_1080p30_stress_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_1080p30_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-182232",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_1080p30_stress_100ms",
+      "path": "tools\\plans\\gpu_client_render_1080p30_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-182342",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_all_edge_720p60_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-182451",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_offload_ab_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_offload_ab_720p60_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-182609",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_client_render_720p60_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-182718",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_edge_1080p30_stress_100ms",
+      "path": "tools\\plans\\gpu_all_edge_1080p30_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-182828",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_1080p30_stress_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_1080p30_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-182939",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_client_render_1080p30_stress_100ms",
+      "path": "tools\\plans\\gpu_client_render_1080p30_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-183049",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_720p60_stress_100ms.json",
+      "repeat": 1,
+      "attempts": 1,
+      "report": "20261210-172850",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "plan": "gpu_all_cloud_720p60_stress_100ms",
+      "path": "tools\\plans\\gpu_all_cloud_720p60_stress_100ms.json",
+      "repeat": 2,
+      "attempts": 1,
+      "report": "20261210-173109",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "reports": [
+    "20261210-175906",
+    "20261210-180016",
+    "20261210-180125",
+    "20261210-180234",
+    "20261210-180343",
+    "20261210-180453",
+    "20261210-180602",
+    "20261210-180713",
+    "20261210-180822",
+    "20261210-180932",
+    "20261210-181042",
+    "20261210-181151",
+    "20261210-181300",
+    "20261210-181409",
+    "20261210-181519",
+    "20261210-181628",
+    "20261210-181753",
+    "20261210-181903",
+    "20261210-182012",
+    "20261210-182121",
+    "20261210-182232",
+    "20261210-182342",
+    "20261210-182451",
+    "20261210-182609",
+    "20261210-182718",
+    "20261210-182828",
+    "20261210-182939",
+    "20261210-183049",
+    "20261210-172850",
+    "20261210-173109"
+  ],
+  "ok": true,
+  "sources": [
+    "gpu_ab_tvfree_stage1.manifest.json (16 runs)",
+    "gpu_ab_tvfree_stage2.manifest.json (12 runs)",
+    "gpu_ab_cloud_stress_clean.manifest.json (20261210-172850, 20261210-173109)"
+  ]
+}
