@@ -2186,5 +2186,14 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Opened PR on `fix/runner-delay-and-gpu-plans` -> `dev`; stopped Home Y daemon. Lab X ran
     GPU+NVENC manually by the user (`MATSLABSUNGKY`), not pulled/touched by the agent.
 
+[2026-12-10 18:55 +09:00 | from Chicken_Mother — Tidied tests_result.md & integrated GPU+NVENC A/B tables on docs/tidy-tests-result-gpu-ab]
+  - Condensed prose in `docs/tests_result.md` down to key points while keeping all 4
+    `<!-- generated: begin/end -->` blocks untouched (`results_sheet.py --check` OK).
+  - Added GPU OpenGL 3.3 + `h264_nvenc` §3 subsection with the matched 3-tier 1080p local GPU
+    floors (`local_gpu_on_*`) and the 30-run TeamViewer-free `gpu_ab_20261210` matrix, plus
+    updated §4.4, §5 Conclusion, §6 Boundaries, and §7 Evidence.
+  - Pushed to `origin/docs/tidy-tests-result-gpu-ab`; awaiting user review before PR/merge.
+    Lab X not pulled.
+
 END OF SYNC
 
