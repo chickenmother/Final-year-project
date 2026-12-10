@@ -25,7 +25,7 @@ py -3.13 -m venv venv
 
 - Ports: X 8001, Y 8000, Y dashboard/test 8002.
 - Dashboard: `web/dashboard.html?ip=<Y_ADDRESS>`.
-- Unattended Z: `$env:FYP_TEST = "1"` before `run_z.cmd` (or the panel's **Launch Z (test)**).
+- Unattended Z: `$env:FYP_TEST = "1"` before `run_z.cmd`, `.\run_z_test.cmd [Y_IP] [gpu|cpu] [quality]`, or the panel's **Launch Z (test)**.
 - Panel logic tests: `tests/test_panel_model.py`; Tk build/close: `tests/test_panel_smoke.py`.
 - Runtime X preset (WS2.3): panel **Apply video to X**, or the Y dashboard message
   `{"cmd":"x_video","preset":"A1"}` (`A0`/`A1`/`A2`/`intra`).
@@ -75,3 +75,11 @@ py -3.13 -m venv venv
   `$env:FYP_X_PORT="8011"` for X; `$env:FYP_X_PORT="8011"; $env:FYP_Y_PORT_Z="8010";
   $env:FYP_Y_PORT_DASH="8012"` for Y; `$env:FYP_Y_URI="ws://127.0.0.1:8010"; $env:FYP_TEST="1"`
   for Z; then point the CLI at `--y ws://127.0.0.1:8012`.
+- Opt-in Hybrid GPU renderer & async tuned NVENC (Path A, leaves CPU baseline unchanged):
+  `$env:FYP_RENDERER="gpu"` (`cpu` default), `$env:FYP_GPU_QUALITY="low|medium|high|ultra|stress"`
+  (`render_overdraw` 2/8/32/64 escalates automatically), `$env:FYP_ASYNC_ENCODE="1"` (offloads Cloud X
+  H.264 encoding onto a single worker thread), `$env:FYP_X_ENCODER="h264_nvenc"`.
+  Benchmark + save preview PNG: `.\venv\Scripts\python.exe tools\gpu_bench.py --encode --out logs\gpu_preview.png`.
+  Live windowed local GPU floor on Z or X (auto-archives & pushes with `--push`):
+  `.\run_local_gpu.cmd --push` (or single run:
+  `.\venv\Scripts\python.exe tools\local_bench.py --renderer gpu --quality high --size 1920x1080`).

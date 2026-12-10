@@ -1979,5 +1979,212 @@ HEAD   : v0.5-ws3.5 — WS3.5 free placement + flow control, WS4.2 graphs/matric
   - Validation: `results_sheet.py --check` OK, `coverage.py` 81/81 OK, 446/446 tests OK, selftest OK.
   - Committed locally on dev and pushed dev -> origin/dev (lab X not pulled).
 
+[2026-12-08 17:25 +09:00 | from Chicken_Mother — improve AGENTS.md, workflow/PR/testing rules, and refactor-module skill]
+  - Rewrote root AGENTS.md (~60-75 lines) with PowerShell 5.1/venv conventions, stronger unit/regression/
+    isolated-smoke testing rules, 3-tier boundaries (Always/Ask First/Never), GitHub Issue traceability,
+    Conventional Commits (`<type>(<scope>): <summary>`), milestone commits + per-stage pushes, and
+    single squash-merged PRs (Ask First before PR/merge; keep scripts in tools/).
+  - Pruned/refreshed stale context.md, branches.md, placement.md (`/.agents/skills`), and roadmap.md;
+    added docs/References/refactoring.md, .agents/skills/refactor-module/SKILL.md, and
+    docs/notes/agents-md-best-practices.md.
+  - Archived tiny redundant docs/References/{plans,research,implementation,notifications}.md to
+    docs/archive/references/ and updated README.md reference links; added Option C hybrid Discord
+    notifications in common/notify.py (impl-start / impl-done with test results at end, instant
+    alerts on errors and matrix cell failures; unit-tested in tests/test_notify.py). Plan: docs/plans/improve-agents-md.md.
+  - Uncommitted locally on dev for user review; lab X not pulled.
+
+[2026-12-08 18:15 +09:00 | from Chicken_Mother — Edge_Y modular refactor on refactor/edge-y (Issue #8)]
+  - Split monolithic y_gateway.py (2,105 lines) into modular Edge_Y/ package under explicit
+    GatewayContext injection: Edge_Y/state.py, Edge_Y/transport.py (DelayLine + X/Y/Z helpers),
+    Edge_Y/stream.py (mode failover/recovery, H.264/JPEG fallback, Y video rebuild), Edge_Y/chain.py
+    (WS3.5 stage-chain execution), Edge_Y/runner.py (TestRunner), and Edge_Y/handlers.py (WebSocket
+    handlers + tick/ping loops), leaving thin entry point + facade exports in y_gateway.py with
+    an `if __name__ == "__main__":` guard.
+  - Added 26 new unit tests across tests/test_edge_y_core.py (13), tests/test_edge_y_stream_chain.py (6),
+    and tests/test_edge_y_runner_handlers.py (7); updated tests/test_testplan.py AST target to
+    Edge_Y/runner.py + facade parity check; updated README.md Directory Structure; added plan in
+    docs/plans/refactor-edge-y.md.
+  - Validation: 478/478 unit tests pass, selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df),
+    results_sheet.py --check OK, git diff --check OK, and isolated 8010-8012 E2E smoke test via
+    tools/test_cli.py (demo_plan) completed cleanly (e2e p50=19.05 ms, z_fps p50=56.2,
+    x_fps p50=54.0, report 20261208-181441).
+  - Pushed milestone commits to origin/refactor/edge-y; awaiting user approval to open/squash-merge
+    PR into dev (Closes #8). Lab X not pulled.
+
+[2026-12-08 18:47 +09:00 | from Chicken_Mother — Client_Z modular refactor on refactor/client-z (Issue #10)]
+  - Merged Edge_Y PR #9 (`4af6ac1`) into dev and closed Issue #8 (`478/478` tests OK).
+  - Split monolithic z_client.py (781 lines) into modular Client_Z/ package under explicit
+    ClientContext, PainterState, and DecoderState containers: Client_Z/state.py, Client_Z/display.py,
+    Client_Z/decoder.py, and Client_Z/session.py, leaving thin entry point + compatibility facade in
+    z_client.py (98 lines) with `hires_timer()` inside `main()` and `if __name__ == "__main__":` guard.
+  - Added 19 new unit tests across tests/test_client_z_core.py (10), tests/test_client_z_decoder.py (4),
+    and tests/test_client_z_session.py (5); updated README.md Directory Structure; added plan in
+    docs/plans/refactor-client-z.md.
+  - Validation: 497/497 unit tests pass, selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df),
+    results_sheet.py --check OK, git diff --check OK, and isolated 8010-8012 E2E smoke test via
+    tools/test_cli.py (demo_plan) completed cleanly (e2e p50=20.75 ms, z_fps p50=56.2,
+    x_fps p50=54.0, report 20261208-184721).
+  - Pushed milestone commits to origin/refactor/client-z; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #10. Lab X not pulled.
+
+[2026-12-08 19:25 +09:00 | from Chicken_Mother — Cloud_X modular refactor on refactor/cloud-x (Issue #12)]
+  - Merged Client_Z PR #11 (`5932a59`) into dev and closed Issue #10 (`497/497` tests OK).
+  - Split monolithic x_server.py (713 lines) into modular Cloud_X/ package under explicit
+    ServerContext and SessionState containers: Cloud_X/state.py, Cloud_X/video.py,
+    Cloud_X/chain.py, and Cloud_X/handlers.py, leaving thin entry point + compatibility facade in
+    x_server.py (93 lines) with `hires_timer()` + `quiet_handshake_errors()` inside `main()` and
+    an `if __name__ == "__main__":` guard. Also added `gc.collect()` in `PanelSmokeTests.tearDown`
+    (`tests/test_panel_smoke.py`) to prevent cross-thread Tk `Variable.__del__` crashes.
+  - Added 26 new unit tests across tests/test_cloud_x_core.py (13), tests/test_cloud_x_chain.py (6),
+    and tests/test_cloud_x_handlers.py (7); updated README.md Directory Structure; added plan in
+    docs/plans/refactor-cloud-x.md.
+  - Validation: 523/523 unit tests pass, selftest.py OK (hash 30f043222e75fabf0ec80d2cd7edf6df),
+    results_sheet.py --check OK (81/81), git diff --check OK, and isolated 8010-8012 E2E smoke
+    test via tools/test_cli.py (delay/pause smoke) completed cleanly (e2e p50=18.3 ms,
+    z_fps p50=55.9, x_fps p50=60.0, report 20261208-192409).
+  - Pushed milestone commits to origin/refactor/cloud-x; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #12. Lab X not pulled.
+
+[2026-12-09 13:57 +09:00 | from Chicken_Mother — tools/ modular refactor on refactor/tools (Issue #14)]
+  - Merged Cloud_X PR #13 (`2e172a6`) into dev and closed Issue #12 (`523/523` tests OK).
+  - Split the three largest tools/ modules cleanly without changing any CLI flags, facades, or
+    frozen dataset registries:
+      * tools/results_sheet.py (718 lines) -> tools/results/ (registry.py, collect.py, render.py)
+        + thin CLI & facade preserving cmp/report_mod/LATEST/EXTRA/KEPT exports.
+      * tools/panel/state_model.py (578 lines) -> extracted tools/panel/protocol.py (dashboard
+        payloads + parse_message) and tools/panel/reports.py (graph/CSV/End-Z helpers), keeping
+        re-exports on state_model.py and tools/panel_model.py.
+      * tools/test_panel.py (733 lines) -> extracted ReportActionsMixin (tools/panel/report_actions.py)
+        and PanelApp/_raise_window/main (tools/panel/app.py), leaving a 25-line facade/launcher.
+  - Added 12 new unit & facade parity tests across tests/test_results_modules.py (5) and
+    tests/test_panel_modules.py (+7 net new tests across Stage 2 & Stage 3); added plan in
+    docs/plans/refactor-tools.md; updated README.md Directory Structure.
+  - Validation: 535/535 unit tests pass, tests.test_docs_structure OK (5/5), selftest.py OK
+    (hash 30f043222e75fabf0ec80d2cd7edf6df), results_sheet.py --check OK (81/81), coverage.py OK,
+    check_plans.py OK (147 plans, 68 grid plans), git diff --check OK.
+  - Pushed milestone commits to origin/refactor/tools; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #14. Lab X not pulled.
+
+[2026-12-09 14:28 +09:00 | from Chicken_Mother — common/ modular refactor on refactor/common (Issue #16)]
+  - Merged tools/ PR #15 (`4a26db5`) into dev and closed Issue #14 (`535/535` tests OK).
+  - Converted the three largest common/ modules into subpackages with full backwards-compatible
+    `__init__.py` re-exports:
+      * common/compare.py (617 lines) -> common/compare/ (`validity.py`, `metrics.py`, `render.py`).
+      * common/testplan.py (554 lines) -> common/testplan/ (`video.py`, `stats.py`, `model.py`).
+      * common/pipeline.py (470 lines) -> common/pipeline/ (`chain.py`, `stats.py`, `wire.py`).
+  - Added 6 new facade parity & edge-case tests in tests/test_common_modules.py; added plan in
+    docs/plans/refactor-common.md; updated README.md Directory Structure.
+  - Validation: 541/541 unit tests pass, tests.test_docs_structure OK (5/5), selftest.py OK
+    (hash 30f043222e75fabf0ec80d2cd7edf6df), results_sheet.py --check OK (81/81), coverage.py OK,
+    check_plans.py OK (147 plans, 68 grid plans), git diff --check OK, and isolated 8010-8012 E2E
+    smoke test via tools/test_cli.py (delay/pause smoke) completed cleanly (e2e p50=21.5 ms,
+    z_fps p50=56.5, x_fps p50=60.0, report 20261209-142731).
+  - Pushed milestone commits to origin/refactor/common; awaiting user approval to open/squash-merge
+    PR into dev and close Issue #16. Lab X not pulled.
+
+[2026-12-09 16:45 +09:00 | from Chicken_Mother — Tk Test Control Panel UI redesign on feature/panel-ui-redesign (Issue #18)]
+  - Merged common/ PR #17 (`9bcf037`) into dev, closed Issue #16, and archived the 6 completed
+    refactor plans into docs/archive/ (`8bb2ec7` on dev).
+  - Added tools/panel/theme.py with a dark slate `clam` ttk theme, high-contrast dark graph palette
+    mapping, semantic phase/link pills, bundled plan filter helper, and Hero KPI card summary helper.
+  - Replaced the crowded 36-row metrics grid in tools/panel/widgets_right.py with Hero KPI cards
+    above a 4-tab `ttk.Notebook` (`Overview`, `Latency & Tasks`, `Video & Encode`, `System`), plus
+    dark GraphCanvas, striped ReportsPanel, and dark JSON dialog.
+  - Updated tools/panel/widgets_left.py (filterable bundled plan picker, dark striped events tree,
+    dark timeline box) and tools/panel/app.py (modernized topbar with link pill, footer, phase pills).
+  - Added unit & Tk UI tests in tests/test_panel_ui.py and documented theme.py in README.md.
+  - Lab X not pulled.
+
+[2026-12-09 17:28 +09:00 | from Chicken_Mother — Client Z window visibility fix merged to dev (Issue #20, PR #21)]
+  - Investigated and fixed the Client Z titlebar-only / blank window bug (observed under TeamViewer
+    and DWM/SDL2 state changes):
+      * common/win.py: added `compute_window_size()` (uses `AdjustWindowRectEx` via
+        `outer_size_for_client()` and ignores `rect - client` delta when client < 64x64),
+        `desktop_size()`, `window_needs_repair()`, and hardened `ensure_visible()`.
+      * Client_Z/display.py & z_client.py: added `paint_ready_screen()` so startup/idle windows
+        present a valid surface to DWM; switched `apply_display()` to `desktop_size()`, periodic
+        2 s / event-triggered collapsed-surface recovery (`WINDOWEXPOSED`/`WINDOWRESTORED`/etc.).
+      * Client_Z/session.py & Client_Z/state.py: track `needs_repair` / `last_health_check`, reset
+        `verify=5` + `needs_repair=True` on test `start`, and repair idle collapsed windows in
+        `input_loop()`.
+  - Added regression tests in tests/test_display.py and tests/test_client_z_core.py. Merged into
+    dev via PR #21 (`856b288`), Issue #20 closed. Lab X not pulled.
+
+[2026-12-09 17:56 +09:00 | from Chicken_Mother — Panel KPI RES/HZ + live Apply fix on feature/panel-ui-redesign (PR #19)]
+  - Expanded Hero Key Pick-Up Strip to 6 KPI cards (`PLACEMENT`, `E2E LATENCY`, `Z FPS`,
+    `DELAY / RTT`, `CPU X / Y / Z`, `RES & HZ`) via `stream_res_hz()` and `placement_name()` in
+    tools/panel/state_model.py, plus `queued:` / `next_test` placement display in Run Control.
+  - Fixed `on_apply()` in tools/panel/app.py so bundled/custom `X` and `Y` resolution/fps
+    dropdowns are read via `video_blocks()`, `render_overdraw`/`client_overdraw` are preserved,
+    and active settings (`set_plan`, `placement`, `x_video`, `y_video`) push live to connected Y.
+  - Merged dev (`856b288`) cleanly into `feature/panel-ui-redesign`; awaiting final PR #19 review.
+  - Lab X not pulled.
+
+[2026-12-09 19:00 +09:00 | from Chicken_Mother — Opt-in Hybrid 2A+2B GPU renderer and async NVENC on feature/gpu-pipeline (Issue #22)]
+  - Kept the shipped CPU Pygame + libx264 baseline and `selftest.py` determinism
+    (`hash 30f043222e75fabf0ec80d2cd7edf6df`) 100% intact.
+  - Added `moderngl==5.13.0` (`requirements.txt`), opt-in env flags `FYP_RENDERER` /
+    `FYP_GPU_QUALITY` / `FYP_ASYNC_ENCODE` (`common/config.py`), and `game/render_gpu.py`
+    (OpenGL 3.30 Hybrid 2A+2B shader combining a ray-marched 3D space canyon backdrop with
+    3D-lit crater-bumped asteroids, starfighter, drones, plasma bolts, and explosion sparks),
+    wired via `game/render.py` with automatic CPU fallback.
+  - Tuned `h264_nvenc` in `common/video.py` (`NVENC_OPTION_PROFILES`: `p1/ull/zerolatency/cbr`
+    -> `p1/zerolatency` -> `{}` -> `libx264`) and added opt-in single-worker
+    `ThreadPoolExecutor` encode offload in `Cloud_X/video.py` + `Cloud_X/state.py` + `x_server.py`.
+  - Added `tools/gpu_bench.py` (1080p RTX 2070 SUPER p50: low 5.90 ms, medium 7.06 ms,
+    high 8.59 ms, ultra 9.60 ms; preview in `logs/gpu_preview.png`), 10 `tools/plans/gpu_*.json`
+    A/B plans, and `tests/test_gpu_pipeline.py` (568 total tests pass, isolated 8010-8012 E2E
+    GPU+NVENC smoke passed at 60 fps).
+  - Pushed to `origin/feature/gpu-pipeline` (awaiting user approval before opening PR to `dev`).
+  - Lab X (`matslabsungky`) NOT pulled.
+
+  - Added `run_local_gpu.cmd` and upgraded `tools/local_bench.py` + `tools/local_floor_matrix.py`
+    with `--renderer cpu|gpu`, `--quality`, `SDL_VIDEODRIVER` window init guard in
+    `game/render.py`, OS event pumping (`QUIT`/`Esc` safe exit), per-host archive folder
+    (`docs/reports/local_gpu_on_<host>`), and current-branch `--push`.
+
+  - Hardened GLSL 3.30 for strict Intel Iris Xe OpenGL drivers (removed leading blank line
+    before `#version 330 core`, fixed integer `vec3` constructors and reversed `smoothstep` calls,
+    added context release on compile error, locked `_GPU_FAILED` in `game/render.py` so failed
+    GPU init never retries/leaks RAM, and made `local_bench.py --renderer gpu` fail fast).
+  - Added calibrated GPU `stress` tier (`overdraw=64`, `vol_steps=28` volumetric 3D FBM nebula
+    ray-march; RTX 2070 SUPER 1080p p50=13.09 ms, p95=13.70 ms, 76.4 FPS max) + 3
+    `tools/plans/gpu_*_stress_100ms.json` plans, and added `stress` to `run_local_gpu.cmd`.
+
+  - Replaced the `status` column in `docs/tests_result.md` with per-process `RAM X/Y/Z (MB)` /
+    `RAM Z (MB)` via `tools/results/collect.py`, `tools/results/render.py`, and
+    `tools/results_sheet.py --write` (575 tests OK).
+
+  - Added `game/gl_wgl.py` (pure-Python Win32 `ctypes` WGL OpenGL 3.3 Core offscreen backend
+    using only signed Windows OS DLLs) with automatic fallback in `game/render_gpu.py` when
+    Application Control blocks unsigned `moderngl` native `.pyd` extensions (observed on Lab X).
+
+  - Collected matched 1080p windowed local GPU floors across all 3 tiers (`pc23-148d` Iris Xe
+    13.2-37.5 fps, `matslabsungky` GTX 1070 via WGL 40.4-56.5 fps, `chicken_mother` RTX 2070 SUPER
+    54.8-57.4 fps); removed the 3 earlier broken `gl: None` fallback runs from `pc23-148d`.
+
+  - Added `run_z_test.cmd` at repo root for one-command Client Z test startup
+    (`FYP_TEST=1`, `FYP_Y_IP=192.168.0.180`, `FYP_RENDERER=gpu|cpu`, `FYP_GPU_QUALITY=low`).
+
+[2026-12-10 18:40 +09:00 | from Chicken_Mother — Edge Y delay/queue fix & 30-run GPU+NVENC A/B dataset on fix/runner-delay-and-gpu-plans]
+  - Fixed `Edge_Y/runner.py` (`stop()` and `fail()`) to reset `set_delay(ctx, 0)` and clear
+    `slot["queue"]` after `write_report()`, eliminating the 90 s `--drain-rtt-ms` hang
+    between runs.
+  - Added `send_state_to_z()` in `Edge_Y/transport.py` and switched `Edge_Y/chain.py`
+    `CLIENT_TIER` crossings onto latest-wins `slot["queue"]` so slow GPU rendering on Z no
+    longer buries `test start`/`stop` control commands in `slot["ctl"]`.
+  - Added regression unit tests in `tests/test_edge_y_runner_handlers.py` and
+    `tests/test_edge_y_stream_chain.py` (579 unit tests pass; `selftest.py` hash
+    `30f043222e75fabf0ec80d2cd7edf6df` unchanged) and added 15 `720p60`/`1080p30`/`nodelay`
+    GPU A/B plans in `tools/plans/gpu_*.json` (`175/175` plans valid).
+  - Archived the 30-run TeamViewer-free GPU OpenGL 3.3 + `h264_nvenc` A/B matrix (`15` plans
+    × `2` repeats) into `docs/reports/gpu_ab_20261210/` (registered under `KEPT` only in
+    `tools/results/registry.py`; locked `81/81` CPU baseline in `docs/tests_result.md` untouched).
+    Key result: on `stress (x64)`, `client_render` drops to `27.5 fps` (`720p60`) / `13.4 fps`
+    (`1080p30`), while `all_edge` (`29.9 / 49.6 ms` E2E) and `all_cloud` (`193.0 / 267.4 ms`
+    E2E) hold full `60.0 / 30.0 fps`.
+  - Opened PR on `fix/runner-delay-and-gpu-plans` -> `dev`; stopped Home Y daemon. Lab X ran
+    GPU+NVENC manually by the user (`MATSLABSUNGKY`), not pulled/touched by the agent.
+
 END OF SYNC
 

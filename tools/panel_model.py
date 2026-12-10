@@ -2,14 +2,15 @@
 
 Kept free of tkinter and websockets so the panel's plan editing, progress
 formatting and dashboard-message handling can be unit-tested without a display
-or a running Middle Y.  The implementation lives in ``tools.panel.plan_model``
-and ``tools.panel.state_model``; this module re-exports every symbol so
-existing callers and tests keep working unchanged.
+or a running Middle Y.  The implementation lives in ``tools.panel.plan_model``,
+``tools.panel.state_model``, ``tools.panel.protocol``, and ``tools.panel.reports``;
+this module re-exports every symbol so existing callers and tests keep working unchanged.
 """
 from __future__ import annotations
 
 from common.placement import (  # noqa: F401
     PATTERN_NAMES,
+    PATTERNS,
     STAGE_LABELS,
     STAGES,
     describe as describe_placement,
@@ -55,54 +56,61 @@ from tools.panel.plan_model import (  # noqa: F401
     update_plan,
     window_label,
 )
+from tools.panel.protocol import (  # noqa: F401
+    CONTROLS,
+    control_payload,
+    hello_payload,
+    list_payload,
+    parse_message,
+    placement_payload,
+    preview_payload,
+    report_payload,
+    start_payload,
+    x_stats_payload,
+    x_stop_payload,
+    x_video_payload,
+)
+from tools.panel.reports import (  # noqa: F401
+    SUMMARY_KEYS,
+    graph_caption,
+    graph_geometry,
+    live_sample,
+    report_csv,
+    report_folder,
+    report_png,
+    report_rows,
+    save_graph,
+    summary_line,
+    y_host,
+    z_command,
+    z_env,
+)
 from tools.panel.state_model import (  # noqa: F401
     BUSY_STATES,
-    CONTROLS,
     DEFAULT_Y_URI,
     DISPLAY_MODES,
     HW_DECODERS,
-    SUMMARY_KEYS,
     _number,
     buttons,
     chain_line,
-    control_payload,
     cpu_cell,
     decoder_cell,
     display_command,
     display_label,
     fmt,
     gates_cell,
-    graph_caption,
-    graph_geometry,
-    hello_payload,
-    list_payload,
-    live_sample,
     load_cell,
     metrics,
     offload_line,
     panels_cell,
-    parse_message,
     phase,
-    placement_payload,
-    preview_payload,
+    placement_label,
+    placement_name,
     progress,
-    report_csv,
-    report_folder,
-    report_png,
-    report_payload,
-    report_rows,
     rss_cell,
-    save_graph,
-    start_payload,
-    summary_line,
+    stream_res_hz,
     task_line,
     video_choices,
     video_command,
     video_label,
-    x_stats_payload,
-    x_stop_payload,
-    x_video_payload,
-    y_host,
-    z_command,
-    z_env,
 )

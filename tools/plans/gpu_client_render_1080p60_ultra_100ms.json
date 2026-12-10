@@ -1,0 +1,17 @@
+{
+  "name": "GPU - client render (D,E on Z) - 1080p60, ultra shader (overdraw=32), no X<->Y crossing",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "client_render",
+  "input_pattern": "strafe",
+  "render_overdraw": 32,
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 60
+  },
+  "events": []
+}

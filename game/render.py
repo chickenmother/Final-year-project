@@ -2,7 +2,6 @@
 import io
 import os
 
-os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame
@@ -10,8 +9,11 @@ from PIL import Image
 
 IMG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images")
 
-pygame.display.init()
-pygame.display.set_mode((1, 1))
+if not pygame.display.get_init():
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    pygame.display.init()
+if pygame.display.get_surface() is None:
+    pygame.display.set_mode((1, 1))
 
 
 def _load(name, fallback_size, fallback_color):
@@ -47,6 +49,26 @@ _OVERDRAW = max(1, min(64, int(os.environ.get("FYP_RENDER_OVERDRAW", "1") or 1))
 # also blurs the frame it produces, so it is worth asking what a native-size
 # renderer costs. Off by default: the shipped behaviour is unchanged.
 _NATIVE = os.environ.get("FYP_RENDER_NATIVE") == "1"
+_RENDERER = os.environ.get("FYP_RENDERER", "cpu").strip().lower()
+if _RENDERER not in ("cpu", "gpu"):
+    _RENDERER = "cpu"
+_GPU_FALLBACK_WARNED = False
+_GPU_FAILED = False
+
+
+def renderer_mode():
+    """Active renderer backend (``"cpu"`` or ``"gpu"``)."""
+    return _RENDERER
+
+
+def set_renderer(mode):
+    """Switch renderer backend between ``"cpu"`` and ``"gpu"``. Returns applied mode."""
+    global _RENDERER, _GPU_FALLBACK_WARNED, _GPU_FAILED
+    norm = str(mode or "cpu").strip().lower()
+    _RENDERER = "gpu" if norm == "gpu" else "cpu"
+    _GPU_FALLBACK_WARNED = False
+    _GPU_FAILED = False
+    return _RENDERER
 
 
 def set_overdraw(n):
@@ -111,6 +133,18 @@ def _hp_bar(surf, rect, hp, max_hp, color=(80, 220, 120), scale=1.0):
 
 
 def render_surface(game, size, smooth=True):
+    global _GPU_FALLBACK_WARNED, _GPU_FAILED
+    if _RENDERER == "gpu" and not _GPU_FAILED:
+        try:
+            from . import render_gpu
+
+            return render_gpu.render_gpu_surface(game, size, overdraw=_OVERDRAW)
+        except Exception as exc:
+            _GPU_FAILED = True
+            if not _GPU_FALLBACK_WARNED:
+                print(f"[render] GPU renderer failed ({exc!r}); falling back to CPU Pygame")
+                _GPU_FALLBACK_WARNED = True
+
     world_w, world_h = game.workload.width, game.workload.height
     # Native mode draws into the delivery-sized frame with every coordinate scaled:
     # same scene, same entity counts, no resize afterwards.

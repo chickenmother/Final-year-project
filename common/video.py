@@ -8,6 +8,13 @@ from fractions import Fraction
 import av
 
 
+NVENC_OPTION_PROFILES = (
+    {"preset": "p1", "tune": "ull", "zerolatency": "1", "rc": "cbr"},
+    {"preset": "p1", "zerolatency": "1"},
+    {},
+)
+
+
 class H264Encoder:
     """Low-latency H.264 encoder (libx264 by default, optional hardware)."""
 
@@ -42,17 +49,23 @@ class H264Encoder:
         if self.intra_refresh:
             x264_params += ":intra-refresh=1"
         available = {
-            "libx264": ("yuv420p", {"preset": "ultrafast", "tune": "zerolatency",
-                                    "x264-params": x264_params}),
+            "libx264": ("yuv420p", [{"preset": "ultrafast", "tune": "zerolatency",
+                                     "x264-params": x264_params}]),
             "h264_qsv": ("nv12",
-                         {"async_depth": "1", "low_delay_brc": "1",
-                          "preset": "veryfast"}),
-            "h264_nvenc": ("yuv420p", {}),
+                         [{"async_depth": "1", "low_delay_brc": "1",
+                           "preset": "veryfast"}]),
+            "h264_nvenc": ("yuv420p", [dict(p) for p in NVENC_OPTION_PROFILES]),
         }
         order = [self.encoder]
         if self.encoder != "libx264":
             order.append("libx264")
-        candidates = [(name,) + available[name] for name in order if name in available]
+        candidates = []
+        for name in order:
+            if name not in available:
+                continue
+            pix_fmt, opt_list = available[name]
+            for options in opt_list:
+                candidates.append((name, pix_fmt, options))
         last = None
         for name, pix_fmt, options in candidates:
             try:

@@ -1,32 +1,23 @@
-"""Live telemetry formatting, protocol payloads, graph/report and End Z helpers.
+"""Live telemetry formatting and UI control-state helpers for the Tk panel.
 
 Kept free of tkinter and websockets so all logic can be unit-tested headless.
+Protocol and graph/report/End-Z helpers live in ``tools.panel.protocol`` and
+``tools.panel.reports`` and are re-exported here for backwards compatibility.
 """
 from __future__ import annotations
 
-import csv
-import io
-import json
-from pathlib import Path
-
-from common.placement import (
-    PATTERN_NAMES,
-    describe as describe_placement,
-)
+from common.placement import PATTERNS, describe as describe_placement
 from common.testplan import (
     PlanError,
     VIDEO_FPS,
     VIDEO_SIZES,
     parse_size,
     stream_every,
-    video_payload,
 )
 
 DEFAULT_Y_URI = "ws://127.0.0.1:8002"
 # Phases in which Y owns the run and the plan must not be edited underneath it.
 BUSY_STATES = ("starting", "warmup", "running", "paused")
-CONTROLS = {"pause": "test_pause", "resume": "test_resume", "stop": "test_stop"}
-SUMMARY_KEYS = ("e2e", "rtt", "z_fps")
 HW_DECODERS = ("qsv", "cuvid", "nvdec", "d3d12va", "vaapi", "videotoolbox")
 DISPLAY_MODES = ("auto", "fit", "fixed")
 
@@ -62,6 +53,16 @@ def progress(state):
     elapsed = _number(test.get("elapsed_s"))
     remaining = _number(test.get("remaining_s"))
     fraction = _number(test.get("progress"))
+    next_event = ((test.get("next_event") or {}).get("label")) or ""
+    next_test = str((state or {}).get("next_test") or "").strip()
+    if next_event and next_test:
+        next_label = f"{next_event} \u00b7 next: {next_test}"
+    elif next_event:
+        next_label = next_event
+    elif next_test:
+        next_label = next_test
+    else:
+        next_label = "-"
     if current == "warmup":
         label = f"warm-up {fmt(test.get('warmup_left_s'), 1)} s left"
     elif current in ("running", "paused"):
@@ -80,10 +81,75 @@ def progress(state):
         "remaining_s": remaining,
         "elapsed": f"{fmt(elapsed, 1)} s",
         "remaining": f"{fmt(remaining, 1)} s",
-        "next": ((test.get("next_event") or {}).get("label")) or "-",
+        "next": next_label,
         "report_id": test.get("report_id") or "",
         "error": test.get("error") or "",
     }
+
+
+_PLACEMENT_TITLES = {
+    "all_cloud": "All Cloud",
+    "offload_ab": "Offload A/B",
+    "offload_de": "Offload D/E",
+    "all_edge": "All Edge",
+    "client_render": "Client Render",
+    "legacy": "Legacy",
+}
+
+
+def placement_label(pattern, tasks=None):
+    """Human-readable placement name (e.g. ``All Cloud``) from pattern or A-E table."""
+    key = str(pattern or "").strip().lower()
+    if key and key != "custom" and key in _PLACEMENT_TITLES:
+        return _PLACEMENT_TITLES[key]
+    if isinstance(tasks, dict) and tasks:
+        norm = {str(k).strip().upper(): str(v).strip().upper()
+                for k, v in tasks.items()}
+        for pat_key, table in PATTERNS.items():
+            if table and all(norm.get(s) == table[s] for s in ("A", "B", "C", "D", "E")):
+                return _PLACEMENT_TITLES.get(pat_key, pat_key)
+        if (norm.get("A") == "X" and norm.get("B") == "X" and norm.get("C") == "X"
+                and norm.get("D") == "Y" and norm.get("E") == "Y"):
+            return "Offload D/E"
+        return "Custom"
+    if key == "custom":
+        return "Custom"
+    return "Legacy"
+
+
+def placement_name(state):
+    """Readable active placement name for the telemetry strip and Overview tab."""
+    if not state:
+        return "-"
+    pattern = state.get("placement_pattern")
+    tasks = state.get("placement")
+    if not pattern and not tasks:
+        return "-"
+    return placement_label(pattern, tasks)
+
+
+def stream_res_hz(state):
+    """Format active resolution and frame rate (e.g. ``1920x1080 @ 60 Hz``)."""
+    state = state or {}
+    pattern = str(state.get("placement_pattern") or "").strip().lower()
+    mode = str(state.get("mode") or "").strip().upper()
+    x_video = state.get("x_video") or {}
+    y_video = state.get("y_video") or {}
+    z_display = state.get("z_display") or {}
+    if pattern == "all_edge" or mode == "Y":
+        candidates = (y_video, x_video, z_display)
+    elif pattern == "client_render" or mode == "Z":
+        candidates = (y_video, z_display, x_video)
+    else:
+        candidates = (x_video, y_video, z_display)
+    for block in candidates:
+        size = block.get("size") or []
+        fps = block.get("fps")
+        if len(size) == 2 and size[0] and size[1]:
+            if fps:
+                return f"{int(size[0])}x{int(size[1])} @ {int(fps)} Hz"
+            return f"{int(size[0])}x{int(size[1])}"
+    return "-"
 
 
 def metrics(state):
@@ -111,6 +177,8 @@ def metrics(state):
         "x_kb": fmt(x_stats.get("frame_kb"), 1),
         "x_video": video_label(state.get("x_video")),
         "y_video": video_label(state.get("y_video")),
+        "stream_res": stream_res_hz(state),
+        "placement_name": placement_name(state),
         "placement": describe_placement(state.get("placement")),
         "chain": chain_line(state),
         "task_sim": task_line(state.get("task_stats"), "sim"),
@@ -121,15 +189,9 @@ def metrics(state):
         "z_decode": fmt(z_stats.get("decode"), 1),
         "z_render": fmt(z_stats.get("render"), 1),
         "z_present": fmt(z_stats.get("present"), 1),
-        # WS5 H/G: the load a run was measured at, and which codec path each
-        # tier actually used. Both have bitten us: a stress row is unreadable
-        # without its overdraw, and a run was once believed to be on NVENC while
-        # the encoder had silently fallen back to software.
         "load": load_cell(state),
         "decoder": decoder_cell(state),
         "y_kb": fmt(state.get("y_frame_kb"), 1),
-        # Live view of the same gates the archive applies, so a bad cell is
-        # visible while it runs instead of at archive time.
         "gates": gates_cell(state),
         "panels": panels_cell(state),
         "cpu": cpu_cell(state),
@@ -178,11 +240,7 @@ def panels_cell(state):
 
 
 def cpu_cell(state):
-    """``35 / 8 / 61 %`` of one core per tier (WS5 G), ``-`` when not reported.
-
-    Y measures itself; X reports in its 1 Hz stats and Z in every input message.
-    The three machines differ, so read a tier across patterns, not X vs Z.
-    """
+    """``35 / 8 / 61 %`` of one core per tier (WS5 G), ``-`` when not reported."""
     state = state or {}
     x_stats = state.get("x_stats") or {}
     z_stats = state.get("z_stats") or {}
@@ -214,11 +272,7 @@ def offload_line(info):
 
 
 def chain_line(state):
-    """WS3.5: ``1 crossing · state 12 kB/s · pixels 3.6 MB/s · 0 stalls``.
-
-    Reads the counters Y publishes for the running chain; ``-`` when the run
-    uses a preset (or nothing is running).
-    """
+    """WS3.5: ``1 crossing · state 12 kB/s · pixels 3.6 MB/s · 0 stalls``."""
     state = state or {}
     warning = str(state.get("chain_warning") or "")
     if warning:
@@ -229,29 +283,26 @@ def chain_line(state):
         return "-"
     parts = []
     crossings = state.get("chain_crossings")
-    if crossings is None:                 # the counters also carry it
+    if crossings is None:
         crossings = channels.get("crossings")
     if crossings is not None:
         parts.append(f"{int(crossings)} crossing(s)")
     tier = channels.get("stream_tier") or state.get("mode") or "-"
     parts.append(f"stream {tier}")
-    state_msgs = (_number(channels.get("state_msgs"))
-                  + _number(x_channels.get("state_msgs")))
-    pixel_msgs = (_number(channels.get("pixel_msgs"))
-                  + _number(x_channels.get("pixel_msgs")))
+    state_msgs = _number(channels.get("state_msgs")) + _number(x_channels.get("state_msgs"))
+    pixel_msgs = _number(channels.get("pixel_msgs")) + _number(x_channels.get("pixel_msgs"))
     if state_msgs:
-        kb = (_number(channels.get("state_bytes"))
-              + _number(x_channels.get("state_bytes"))) / 1024
+        kb = (_number(channels.get("state_bytes")) + _number(x_channels.get("state_bytes"))) / 1024
         parts.append(f"state {fmt(kb, 0)} kB")
     if pixel_msgs:
-        mb = (_number(channels.get("pixel_bytes"))
-              + _number(x_channels.get("pixel_bytes"))) / (1024 * 1024)
+        mb = (
+            _number(channels.get("pixel_bytes")) + _number(x_channels.get("pixel_bytes"))
+        ) / (1024 * 1024)
         parts.append(f"pixels {fmt(mb, 1)} MB")
-    stalls = max(_number(channels.get("stalls")),
-                 _number(x_channels.get("stalls")))
+    stalls = max(_number(channels.get("stalls")), _number(x_channels.get("stalls")))
     parts.append(f"{int(stalls)} stall(s)")
     rate = state.get("chain_ticks_s")
-    if rate is not None:                     # WS3.5 flow control, live
+    if rate is not None:
         parts.append(f"{fmt(rate, 1)} tick/s")
     timeouts = int(_number(state.get("chain_timeouts")))
     if timeouts:
@@ -267,7 +318,7 @@ def task_line(task_stats, task):
         value = (tiers.get(tier) or {}).get("p50")
         if value is None:
             continue
-        digits = 2 if abs(_number(value)) < 1 else 1     # 0.02 ms must not read 0.0
+        digits = 2 if abs(_number(value)) < 1 else 1
         parts.append(f"{tier} {fmt(value, digits)}")
     return " / ".join(parts) or "-"
 
@@ -287,16 +338,11 @@ def video_label(applied):
 
 def video_choices():
     """``(["1920x1080", ...], ["60", "30", ...])`` for the panel combos."""
-    return ([f"{w}x{h}" for w, h in VIDEO_SIZES],
-            [str(fps) for fps in VIDEO_FPS])
+    return ([f"{w}x{h}" for w, h in VIDEO_SIZES], [str(fps) for fps in VIDEO_FPS])
 
 
 def video_command(target, size=None, fps=None):
-    """Dashboard ``video`` command for one tier (WS2.3 extension).
-
-    ``target`` is ``"x"`` or ``"y"``; ``size`` may be ``"960x540"``, a pair or
-    ``None`` (keep the current size); ``fps`` is a number or ``None``.
-    """
+    """Dashboard ``video`` command for one tier (WS2.3 extension)."""
     target = str(target or "").strip().lower()
     if target not in ("x", "y"):
         raise PlanError("video target must be 'x' or 'y'")
@@ -322,11 +368,7 @@ def display_label(display):
 
 
 def display_command(mode, size=None):
-    """Dashboard ``display`` command: Z's window policy (WS5).
-
-    ``auto`` follows the stream (no client-side scaling), ``fit`` clamps the
-    window to Z's desktop, ``fixed`` keeps ``size`` and scales every frame.
-    """
+    """Dashboard ``display`` command: Z's window policy (WS5)."""
     mode = str(mode or "auto").strip().lower()
     if mode not in DISPLAY_MODES:
         raise PlanError("display mode must be auto, fit or fixed")
@@ -350,229 +392,33 @@ def buttons(current):
     }
 
 
-# -- dashboard protocol -------------------------------------------------
-
-def hello_payload():
-    return {"cmd": "hello"}
-
-
-def start_payload(plan):
-    return {"cmd": "test_start", "plan": plan.to_dict()}
-
-
-def preview_payload(plan):
-    return {"cmd": "set_plan", "plan": plan.to_dict()}
-
-
-def control_payload(action):
-    if action not in CONTROLS:
-        raise ValueError(f"unknown control {action!r}")
-    return {"cmd": CONTROLS[action]}
-
-
-def report_payload(report_id):
-    return {"cmd": "get_report", "id": str(report_id)}
-
-
-def list_payload():
-    return {"cmd": "list_reports"}
-
-
-def x_video_payload(preset):
-    """Dashboard command that applies a preset to X at runtime (WS2.3).
-
-    ``None`` for ``current``: X keeps the encoder it started with.
-    """
-    if video_payload(preset) is None:
-        return None
-    return {"cmd": "x_video", "preset": preset}
-
-
-def x_stats_payload(on=True):
-    return {"cmd": "x_stats", "on": bool(on)}
-
-
-def x_stop_payload():
-    return {"cmd": "x_stop"}
-
-
-def placement_payload(pattern):
-    """Dashboard command that switches the router's placement (WS3.1).
-
-    ``pattern`` may be a preset name or a full task table (WS3.5).
-    """
-    if isinstance(pattern, dict):
-        return {"cmd": "placement", "tasks": dict(pattern)}
-    if pattern not in PATTERN_NAMES:
-        raise PlanError(f"placement must be one of {', '.join(PATTERN_NAMES)}")
-    return {"cmd": "placement", "pattern": pattern}
-
-
-# -- graph + report folders (WS4.2) -------------------------------------
-
-def live_sample(state):
-    """One graph sample from Y's state push (same keys as a report sample).
-
-    Returns ``None`` outside a run, so the panel only plots real measurements.
-    """
-    view = progress(state or {})
-    if view["state"] not in ("warmup", "running", "paused"):
-        return None
-    state = state or {}
-    z_stats = state.get("z_stats") or {}
-    return {
-        "t": round(_number(view.get("elapsed_s")), 2),
-        "e2e": _number(state.get("e2e")),
-        "rtt": _number(state.get("rtt")),
-        "delay": _number(state.get("delay_ms")),
-        "rtt_zy": _number(state.get("rtt_zy")),
-        "x_fps": _number(state.get("x_fps")),
-        "y_fps": _number(state.get("y_fps")),
-        "z_fps": _number(z_stats.get("fps")),
-        "mode": state.get("mode") or "",
-        "paused": bool(state.get("paused")),
-    }
-
-
-def graph_caption(report, live=False):
-    """One-line caption above the graph: ``<id> · <plan> · <summary>``."""
-    if not report:
-        return "live (no run yet)" if live else "-"
-    plan = report.get("plan") or {}
-    parts = [str(report.get("id") or "live")]
-    name = plan.get("name") or report.get("name")
-    if name:
-        parts.append(str(name))
-    if plan.get("placement"):
-        parts.append(str(plan["placement"]))
-    summary = summary_line(report.get("summary"))
-    if summary and summary != "-":
-        parts.append(summary)
-    return " · ".join(parts)
-
-
-def report_folder(report_or_meta, root):
-    """Local folder holding a report: per-run folder, else the report dir.
-
-    Falls back to ``<root>/logs/reports`` when the metadata carries no path, so
-    **Browse** always has something to open.
-    """
-    meta = report_or_meta or {}
-    for key in ("folder", "file"):
-        value = meta.get(key)
-        if value:
-            path = Path(value)
-            return path if key == "folder" else path.parent
-    return Path(root) / "logs" / "reports"
-
-
-def report_png(report_or_meta, root):
-    """Path of the run graph PNG next to a report (whether or not it exists)."""
-    meta = report_or_meta or {}
-    report_id = str(meta.get("id") or meta.get("file") or "graph")
-    return report_folder(meta, root) / f"{Path(report_id).stem}.png"
-
-
-def save_graph(report, path, width=900, height=430):
-    """Write a report's graph to ``path`` (thin wrapper over common.graph)."""
-    from common import graph
-
-    return graph.png(report, Path(path), width=width, height=height)
-
-
-def graph_geometry(samples, width, height, events=None):
-    """Geometry for the panel's Canvas (shared with the PNG renderer)."""
-    from common import graph
-
-    return graph.scale(samples, width, height, events)
-
-
-def parse_message(raw):
-    """Classify one dashboard frame; ``None`` for frames the panel ignores.
-
-    Returns ``{"kind": "state"|"hello"|"report"|"reports"|"error",
-    "message": {...}}`` and keeps the raw message so the caller can use any
-    field it needs.
-    """
-    if isinstance(raw, (bytes, bytearray)):
-        raw = raw.decode("utf-8", "replace")
-    try:
-        message = json.loads(raw)
-    except (TypeError, ValueError):
-        return None
-    if not isinstance(message, dict):
-        return None
-    kind = message.get("t")
-    if kind in ("hello", "report", "reports", "error"):
-        return {"kind": kind, "message": message}
-    if kind is None and ("test" in message or "mode" in message or
-                         "rtt" in message):
-        return {"kind": "state", "message": message}
-    return None
-
-
-# -- reports ------------------------------------------------------------
-
-def summary_line(summary):
-    parts = []
-    for key in SUMMARY_KEYS:
-        stats = (summary or {}).get(key) or {}
-        if stats.get("n"):
-            parts.append(f"{key} p50 {fmt(stats.get('p50'), 1)}")
-    return ", ".join(parts) or "-"
-
-
-def report_rows(reports):
-    rows = []
-    for report in reports or []:
-        when = " ".join(part for part in (report.get("date"),
-                                          report.get("time")) if part)
-        rows.append({"id": report.get("id") or "-",
-                     "when": when or "-",
-                     "name": report.get("name") or "-",
-                     "detail": summary_line(report.get("summary"))})
-    return rows
-
-
-def report_csv(report):
-    """CSV text of a report's samples (mirrors common/report.write)."""
-    fields = []
-    for sample in (report or {}).get("samples", []):
-        for key in sample:
-            if key not in fields:
-                fields.append(key)
-    fields = fields or ["t"]
-    out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=fields, extrasaction="ignore",
-                            lineterminator="\n")
-    writer.writeheader()
-    for sample in (report or {}).get("samples", []):
-        writer.writerow(sample)
-    return out.getvalue()
-
-
-# -- End Z window -------------------------------------------------------
-
-def y_host(uri):
-    """Host part of a dashboard URI, used as End Z's FYP_Y_IP."""
-    text = str(uri or "").strip()
-    if "://" in text:
-        text = text.split("://", 1)[1]
-    host = text.split("/", 1)[0]
-    if host.startswith("["):
-        return host.split("]", 1)[0].lstrip("[")
-    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-
-
-def z_env(base_env, uri):
-    env = dict(base_env or {})
-    env["FYP_TEST"] = "1"
-    env["FYP_Y_IP"] = y_host(uri) or "127.0.0.1"
-    env.pop("SDL_VIDEODRIVER", None)      # Z is the only tier needing a display
-    return env
-
-
-def z_command(root, python=None):
-    root = Path(root)
-    exe = Path(python) if python else root / "venv" / "Scripts" / "python.exe"
-    return [str(exe), "-u", "z_client.py"]
+# Backwards-compatible re-exports from sibling panel model modules
+from tools.panel.protocol import (  # noqa: E402, F401
+    CONTROLS,
+    control_payload,
+    hello_payload,
+    list_payload,
+    parse_message,
+    placement_payload,
+    preview_payload,
+    report_payload,
+    start_payload,
+    x_stats_payload,
+    x_stop_payload,
+    x_video_payload,
+)
+from tools.panel.reports import (  # noqa: E402, F401
+    SUMMARY_KEYS,
+    graph_caption,
+    graph_geometry,
+    live_sample,
+    report_csv,
+    report_folder,
+    report_png,
+    report_rows,
+    save_graph,
+    summary_line,
+    y_host,
+    z_command,
+    z_env,
+)

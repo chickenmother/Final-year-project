@@ -42,7 +42,52 @@ from common.machine import MachineSampler     # noqa: E402
 from common.resources import ResourceSampler  # noqa: E402
 from common.inputs import pattern_keys       # noqa: E402
 from common.testplan import TestPlan         # noqa: E402
-from common.win import hires_timer           # noqa: E402
+from common.win import dpi_aware, ensure_visible, hires_timer  # noqa: E402
+
+
+def resolve_renderer_and_quality(renderer_arg=None, quality_arg=None, overdraw=1):
+    """Resolve effective ``(renderer, gpu_tier)`` from CLI flags and ``FYP_*`` env."""
+    raw = renderer_arg if renderer_arg is not None else os.environ.get("FYP_RENDERER", "cpu")
+    renderer = "gpu" if str(raw or "cpu").strip().lower() == "gpu" else "cpu"
+    if renderer != "gpu":
+        return "cpu", None
+    from game import render_gpu
+
+    tier = render_gpu.gpu_shader_params(quality=quality_arg, overdraw=overdraw)["tier"]
+    return "gpu", tier
+
+
+def build_plan_name(
+    host, workload, size_str, draw_hz, overdraw, pattern, headless,
+    renderer="cpu", gpu_tier=None,
+):
+    """Format the local-bench plan name cleanly without colliding CPU vs GPU rows."""
+    load_note = f", raster x{overdraw}" if overdraw > 1 else ""
+    gpu_note = f", GPU {gpu_tier or 'medium'}" if renderer == "gpu" else ""
+    return (
+        f"local floor on {host} ({workload}, {size_str}, "
+        f"{draw_hz} Hz draw{load_note}{gpu_note}, {pattern}"
+        f"{', headless' if headless else ''})"
+    )
+
+
+def _poll_abort(pygame) -> bool:
+    """Pump OS events each frame so Windows keeps the window responsive; stop on QUIT/Esc."""
+    ev_mod = getattr(pygame, "event", None)
+    if ev_mod is None or not hasattr(ev_mod, "get"):
+        return False
+    quit_type = getattr(pygame, "QUIT", None)
+    keydown_type = getattr(pygame, "KEYDOWN", None)
+    escape_key = getattr(pygame, "K_ESCAPE", None)
+    try:
+        for ev in ev_mod.get():
+            if ev.type == quit_type:
+                return True
+            if ev.type == keydown_type and getattr(ev, "key", None) == escape_key:
+                return True
+    except Exception:
+        pass
+    return False
 
 
 def measure(game, screen, pygame, size, warmup_s, duration_s, pattern,
@@ -69,6 +114,8 @@ def measure(game, screen, pygame, size, warmup_s, duration_s, pattern,
     last = {"e2e": 0.0, "tick_ms": 0.0, "render_ms": 0.0, "present_ms": 0.0}
 
     while True:
+        if _poll_abort(pygame):
+            break
         now = time.monotonic()
         if now >= t_end or game.game_over:
             break
@@ -141,18 +188,35 @@ def fill_rates(samples, duration_s, drawn=None):
 
 
 def run(args):
+    size = tuple(int(v) for v in args.size.lower().split("x"))
+    renderer, gpu_tier = resolve_renderer_and_quality(
+        getattr(args, "renderer", None), getattr(args, "quality", None), args.overdraw
+    )
+    hires_timer()          # 1 ms sleep granularity, same as z_client
+    if args.headless:
+        os.environ["SDL_VIDEODRIVER"] = "dummy"
+    else:
+        if os.environ.get("SDL_VIDEODRIVER") == "dummy":
+            os.environ.pop("SDL_VIDEODRIVER", None)
+        dpi_aware()
+
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     import pygame
+
+    pygame.init()
+    screen = pygame.display.set_mode(size)
+    label = f"GPU {gpu_tier}" if renderer == "gpu" else "CPU"
+    pygame.display.set_caption(f"Z floor - local play [{label}] {args.size} ({args.workload})")
+    if not args.headless:
+        ensure_visible()
+        _poll_abort(pygame)
+
+    from game import render as render_mod
+    from game import render_gpu
     from game.simulation import Game
     from game.settings import (SAFE_TEST_CONFIG, load_config, merge_config,
                                normalize_config)
 
-    hires_timer()          # 1 ms sleep granularity, same as z_client
-    pygame.init()
-    size = tuple(int(v) for v in args.size.lower().split("x"))
-    if args.headless:
-        os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-    screen = pygame.display.set_mode(size)
-    pygame.display.set_caption("Z floor - local play")
     # Same safe overlay the test runner applies, so the match cannot end early
     # (FYP_LOCAL_RAW=1 restores normal damage, e.g. to see the unclamped floor).
     config = load_config()
@@ -163,39 +227,72 @@ def run(args):
     overdraw = 1
     if args.overdraw > 1:
         try:
-            from game.render import set_overdraw
-            overdraw = int(set_overdraw(args.overdraw))
+            overdraw = int(render_mod.set_overdraw(args.overdraw))
             print(f"local floor: render overdraw x{overdraw}")
         except Exception as exc:               # never lose the floor to the knob
             print(f"local floor: overdraw not applied ({exc!r})")
+
+    prev_quality = os.environ.get("FYP_GPU_QUALITY")
+    gl_renderer = None
+    gl_backend = None
+    render_mod.set_renderer(renderer)
+    if renderer == "gpu":
+        if getattr(args, "quality", None):
+            os.environ["FYP_GPU_QUALITY"] = str(args.quality)
+        try:
+            info = render_gpu.renderer_info()
+            gl_renderer = info.get("renderer")
+            gl_backend = info.get("backend")
+            if not gl_renderer:
+                raise RuntimeError("empty GL_RENDERER returned")
+            print(f"local floor: GPU {gpu_tier} ({gl_renderer}, {gl_backend or 'gl'})")
+        except Exception as exc:
+            print(f"ERROR: GPU renderer failed to initialize: {exc!r}", file=sys.stderr)
+            render_mod.set_renderer("cpu")
+            if prev_quality is None:
+                os.environ.pop("FYP_GPU_QUALITY", None)
+            else:
+                os.environ["FYP_GPU_QUALITY"] = prev_quality
+            render_gpu.reset_renderer()
+            pygame.quit()
+            return 1
 
     game = Game(args.workload, seed=args.seed, config=config)
     resources = ResourceSampler()
     machine = MachineSampler()
     started = time.time()
-    samples, events, drawn = measure(game, screen, pygame, size, args.warmup,
-                                     args.duration, args.pattern,
-                                     present_every=args.present_every,
-                                     resources=resources, machine=machine)
-    finished = time.time()
+    try:
+        samples, events, drawn = measure(game, screen, pygame, size, args.warmup,
+                                         args.duration, args.pattern,
+                                         present_every=args.present_every,
+                                         resources=resources, machine=machine)
+    finally:
+        finished = time.time()
+        render_mod.set_renderer("cpu")
+        if prev_quality is None:
+            os.environ.pop("FYP_GPU_QUALITY", None)
+        else:
+            os.environ["FYP_GPU_QUALITY"] = prev_quality
+        if renderer == "gpu":
+            render_gpu.reset_renderer()
+        pygame.quit()
+
     fill_rates(samples, args.duration, drawn=drawn)
     draw_hz = max(1, round(60 / max(1, int(args.present_every))))
     render_ms = [s["render_ms"] for s in samples if s.get("render_ms") is not None]
     render_stats = ({"n": len(render_ms),
                      "p50": round(statistics.median(render_ms), 2)}
                     if render_ms else {"n": 0, "p50": None})
-    pygame.quit()
 
     # The machine (and mode) belong in the name: two floors from two machines -
     # or windowed vs headless - must not aggregate into one row, because
     # compare groups by plan + placement + chain, not by report id.
     host = os.environ.get("COMPUTERNAME") or "this host"
-    # The load and the draw rate belong in the name: a x32 floor and a 30 Hz
-    # floor are different rows and must never aggregate into one.
-    load_note = f", raster x{overdraw}" if overdraw > 1 else ""
-    plan = TestPlan(name=f"local floor on {host} ({args.workload}, {args.size}, "
-                         f"{draw_hz} Hz draw{load_note}, {args.pattern}"
-                         f"{', headless' if args.headless else ''})",
+    plan_name = build_plan_name(
+        host, args.workload, args.size, draw_hz, overdraw,
+        args.pattern, args.headless, renderer=renderer, gpu_tier=gpu_tier,
+    )
+    plan = TestPlan(name=plan_name,
                     warmup_s=args.warmup, duration_s=args.duration,
                     seed=args.seed, workload=args.workload, mode="auto",
                     video_preset="current", placement="legacy",
@@ -206,6 +303,7 @@ def run(args):
         "placement_applied": True,
         "mode_final": "Z",
         "reason": f"local play on {os.environ.get('COMPUTERNAME', 'this host')}",
+        "renderer": renderer,
         # A local run renders on Z, so its render cost goes in Z's slot; the
         # load gate reads whichever tier rendered, and this is also the number
         # the baseline row quotes as "what a frame costs here".
@@ -223,6 +321,12 @@ def run(args):
         "ticks_per_s": samples[-1].get("ticks_per_s") if samples else None,
         "tick_backwards": 0, "chain_timeouts": 0,
     }
+    if renderer == "gpu":
+        environment["gpu_quality"] = gpu_tier
+        if gl_renderer:
+            environment["gl_renderer"] = gl_renderer
+        if gl_backend:
+            environment["gl_backend"] = gl_backend
     report = report_mod.build(plan, started, finished, samples, events,
                               environment=environment)
     paths = report_mod.write(ROOT / "logs" / "reports", report)
@@ -256,6 +360,10 @@ def main(argv=None):
     parser.add_argument("--present-every", type=int, default=1, dest="present_every",
                         help="draw every Nth tick; 2 = 30 Hz presented from a "
                              "60 Hz simulation (default 1)")
+    parser.add_argument("--renderer", choices=("cpu", "gpu"), default=None,
+                        help="renderer backend (default: FYP_RENDERER or cpu)")
+    parser.add_argument("--quality", choices=("low", "medium", "high", "ultra", "stress"), default=None,
+                        help="GPU shader quality tier when --renderer gpu (default: FYP_GPU_QUALITY)")
     parser.add_argument("--headless", action="store_true",
                         help="SDL dummy driver (CI); quote windowed runs, not these")
     args = parser.parse_args(argv)

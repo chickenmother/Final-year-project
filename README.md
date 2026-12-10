@@ -134,26 +134,45 @@ FYP/
 ├── requirements.txt             # pinned packages (identical on all 3 machines)
 ├── .gitignore                   # venv, caches, logs, secrets, IDE files
 ├── run_local.cmd                # single-PC demo: X, Y and Z on 127.0.0.1
+├── run_local_gpu.cmd            # live windowed local GPU bench on Z/X/Y (+ --push)
 ├── run_panel.cmd                # WS2.2 test control panel (Y_IP [plan.json])
 ├── compare.cmd                  # WS4.2 report comparison (any cwd; see WS4.2)
 ├── run_x.cmd / run_y.cmd / run_z.cmd
+├── run_z_test.cmd               # Client Z unattended test launcher (FYP_TEST=1, gpu/cpu)
 ├── selftest.py                  # determinism / resync check (run on X and Y)
 ├── game_config.json             # editable gameplay tuning
-├── x_server.py                  # Cloud X — game engine + high-quality renderer
-├── y_gateway.py                 # Middle Y — proxy, fallback renderer, RTT, dashboard + test runner
-├── z_client.py                  # End Z — menu/test mode, input sampling, frame display
+├── x_server.py                  # Cloud X — entry point and Cloud_X compatibility facade
+├── Cloud_X/                     # modular Cloud X server package
+│   ├── state.py                 # ServerContext, SessionState, X_BUILD, send-wait/CSV/resource helpers
+│   ├── video.py                 # H.264 encoder rebuild (apply_video), frame/pixel packet emission
+│   ├── chain.py                 # WS3.5 custom stage-chain execution
+│   └── handlers.py              # 1 Hz x_stats payload, placement/leaderboard dispatch, WebSocket handler
+├── y_gateway.py                 # Middle Y — entry point and Edge_Y compatibility facade
+├── Edge_Y/                      # modular Edge Y gateway package
+│   ├── state.py                 # GatewayContext container, constants, window/offload helpers
+│   ├── transport.py             # DelayLine links and X/Y/Z control/frame transport
+│   ├── stream.py                # mode failover/recovery, H.264/JPEG fallback, Y video rebuild
+│   ├── chain.py                 # WS3.5 custom stage-chain execution
+│   ├── runner.py                # TestRunner plan clock, timeline events, samples and reports
+│   └── handlers.py              # WebSocket handlers (X/Z/dashboard) and tick/ping loops
+├── z_client.py                  # End Z — entry point and Client_Z compatibility facade
+├── Client_Z/                    # modular End Node Z package
+│   ├── state.py                 # ClientContext, PainterState, KEYMAP, display-policy/latency helpers
+│   ├── display.py               # window policy sizing, HUD/FPS overlay paint, events, idle view
+│   ├── decoder.py               # H.264/JPEG frame decoding and client_render state presentation
+│   └── session.py               # WebSocket loops, input sampler, leaderboard fetch, mode runners
 ├── AGENTS.md                    # agent workflow, machine table, no-push/pull
 ├── sync.txt                     # live cross-tier handoff log (root)
 ├── common/
 │   ├── config.py                # env-overridable addresses, ports, codecs, thresholds
 │   ├── game.py                  # legacy deterministic core (selftest oracle only)
 │   ├── leaderboard.py           # WS3.4 L: SQLite score store (lives on X)
-│   ├── compare.py               # WS4.2 report comparison logic (tested)
+│   ├── compare/                 # WS4.2 report comparison package (validity, metrics, render)
 │   ├── net.py                   # LAN address helper for startup banners
 │   ├── placement.py             # WS3.1 task table, patterns, per-task timings, WS3.5 chain model
-│   ├── pipeline.py              # WS3.5 chain execution model + wire format (tested)
+│   ├── pipeline/                # WS3.5 chain execution model package (chain, stats, wire)
 │   ├── report.py                # test report JSON/CSV + history
-│   ├── testplan.py              # plan/event validation, timeline, summary math
+│   ├── testplan/                # plan/event validation & summary package (video, stats, model)
 │   ├── video.py                 # PyAV H.264 encoder/decoder
 │   ├── xstats.py                # WS2.3 rolling X encoder stats (fps/encode/keyframes)
 │   └── win.py                   # 1 ms Windows timer helper
@@ -162,7 +181,9 @@ FYP/
 │   ├── simulation.py            # HP, bullets, bots, waves, snapshot/restore
 │   ├── hitreg.py                # spatial grid and damage helpers
 │   ├── effects.py               # pooled explosion particles
-│   ├── render.py                # world/HP/particle renderer
+│   ├── render.py                # world/HP/particle renderer (+ opt-in GPU dispatch)
+│   ├── render_gpu.py            # opt-in Hybrid 2A+2B OpenGL 3.3 GPU renderer (ModernGL + WGL)
+│   ├── gl_wgl.py                # pure-Python ctypes Win32 WGL OpenGL 3.3 backend fallback
 │   ├── settings.py              # game_config.json loader/validator
 │   └── workload.py              # light / medium / heavy profiles
 ├── ui/                          # Z pygame menus and overlays
@@ -174,11 +195,30 @@ FYP/
 │   └── dashboard.html           # live mode/RTT/lag/game state + latency slider
 ├── tools/
 │   ├── test_cli.py              # WS2.1 test driver
+│   ├── gpu_bench.py             # GPU shader latency benchmark & preview PNG generator
 │   ├── compare_reports.py       # WS4.2 cross-pattern comparison (md/csv)
 │   ├── report_peek.py           # print one report's summary + WS3.5 chain fields
 │   ├── check_plans.py           # load/validate every bundled plan (schema gate)
-│   ├── test_panel.py            # WS2.2 Tk control panel (Tk + websocket shell)
-│   ├── panel_model.py           # WS2.2 headless panel logic (unit-tested)
+│   ├── test_panel.py            # WS2.2 Tk control panel thin launcher + facade
+│   ├── panel_model.py           # WS2.2 headless panel compatibility facade
+│   ├── panel/                   # modular Tk panel UI, model, protocol & report actions
+│   │   ├── plan_model.py        # plan/event/chain validation & editing helpers
+│   │   ├── state_model.py       # live telemetry formatting & UI state helpers
+│   │   ├── protocol.py          # dashboard command payloads & message classifier
+│   │   ├── reports.py           # graph geometry/PNG, report CSV & End-Z launcher helpers
+│   │   ├── widgets_left.py      # plan form, tasks, events, timeline widgets
+│   │   ├── widgets_right.py     # run controls, metrics, graph, reports widgets
+│   │   ├── link.py              # background YLink dashboard websocket client
+│   │   ├── system.py            # End Z launch/focus & folder open helpers
+│   │   ├── report_actions.py    # ReportActionsMixin (graph/CSV/report actions)
+│   │   ├── app.py               # PanelApp coordinator & CLI entrypoint
+│   │   └── theme.py             # dark slate ttk palette, status pills, KPI & filter helpers
+│   ├── results_sheet.py         # generated table CLI & tools.results compatibility facade
+│   ├── results/                 # modular results-sheet generator package
+│   │   ├── registry.py          # frozen dataset lists, axis orders, cell-design loader
+│   │   ├── collect.py           # report classification, pooling, wire/e2e math
+│   │   └── render.py            # Markdown table renderers & region splicing
+│   ├── coverage.py              # 81-cell design coverage verifier
 │   ├── autoplay_z.ps1           # immortal config + unattended Z launcher
 │   └── plans/
 │       ├── ws1_1_a0.json        # WS1.1 baseline (preset A0)
@@ -197,6 +237,7 @@ FYP/
 │   ├── test_game_core.py
 │   ├── test_testplan.py
 │   ├── test_report.py
+│   ├── test_gpu_pipeline.py     # GPU shader, NVENC fallback, and async encode tests
 │   ├── test_panel_model.py      # WS2.2 plan/progress/protocol logic
 │   ├── test_panel_smoke.py      # WS2.2 Tk build + close
 │   ├── test_xstats.py           # WS2.3 rolling encoder stats
@@ -1115,7 +1156,7 @@ Archived in `docs/reports/local_floor/`; run it anywhere with
 
 ## Branching and releases
 
-Development uses `dev` plus short-lived `feature/wsX.Y-*` branches; `main` is stable and tagged. The X/Y/Z split is a **release/packaging** step, not a development branch split. At release time create `release/x`, `release/y`, `release/z` from a stable `main` tag (or generate `dist/x|y|z` bundles); each contains only that node’s entry point and the shared modules it imports. `tests/`, `tools/`, `docs/`, `AGENTS.md` and `sync.txt` stay on `dev`/`main`. The current `feature/Cloud_X` is a working branch for the whole 3-tier, not an X-only branch. Details: [docs/References/branches.md](docs/References/branches.md).
+Development integrates on `dev` plus short-lived `refactor/<module>` and `feature/<topic>` branches; `main` is stable and tagged. The X/Y/Z split is a **release/packaging** step, not a development branch split. At release time create `release/x`, `release/y`, `release/z` from a stable `main` tag (or generate `dist/x|y|z` bundles); each contains only that node’s entry point and the shared modules it imports. `tests/`, `tools/`, `docs/`, `AGENTS.md` and `sync.txt` stay on `dev`/`main`. Details: [docs/References/branches.md](docs/References/branches.md).
 
 ---
 
@@ -1158,12 +1199,16 @@ Network and streaming tunables live in `common/config.py`:
 | `X_BITRATE` | `FYP_X_BITRATE` | `4000000` | target H.264 bitrate (4 Mbps) |
 | `X_GOP` | `FYP_X_GOP` | `120` | keyframe interval; scene-cut IDRs disabled |
 | `X_INTRA_REFRESH` | `FYP_X_INTRA_REFRESH` | off | no periodic IDR; **set the same value on Z** |
+| `RENDERER` | `FYP_RENDERER` | `cpu` | opt-in `gpu` selects the Hybrid 2A+2B ModernGL shader in `game/render_gpu.py` (with automatic CPU fallback) |
+| `GPU_QUALITY` | `FYP_GPU_QUALITY` | `medium` | baseline shader tier (`low`/`medium`/`high`/`ultra`); `render_overdraw` escalates dynamically |
+| `ASYNC_ENCODE` | `FYP_ASYNC_ENCODE` | `0` | opt-in (`1`) offloads Cloud X H.264 encoding onto a 1-worker thread pool |
 | `Y_SIZE` | `FYP_Y_SIZE` | `960x540` | Edge Y capture size |
 | `Y_QUALITY` | `FYP_Y_QUALITY` | `55` | Edge Y JPEG quality |
 | `Y_CODEC`, `Y_ENCODER` | `FYP_Y_CODEC`, `FYP_Y_ENCODER` | `h264`, `libx264` | fallback stream codec/encoder |
 | `Y_BITRATE` | `FYP_Y_BITRATE` | `2000000` | Edge H.264 bitrate |
 | `Y_GOP` | `FYP_Y_GOP` | `10` | Edge keyframe interval |
 | — | `FYP_VIDEO_SIZE`, `FYP_VIDEO_FPS` | unset | campaign freeze: overrides every plan's `x_video`/`y_video` (e.g. `1280x720`, `30`), so a whole matrix shares one video setting; recorded in `video_applied`/`video_applied_y` |
+| — | `SDL_VIDEODRIVER` | unset | set to `dummy` for headless CI runs (`run_local_gpu.cmd` clears it for live windows) |
 | `HIGH_MS` | `FYP_HIGH_MS` | `80` | RTT above which a sample is “bad” (X → Y) |
 | `LOW_MS` | `FYP_LOW_MS` | `50` | RTT below which recovery can begin (Y → X) |
 | `BAD_COUNT` | `FYP_BAD_COUNT` | `3` | consecutive bad samples before switching to Y |
@@ -1401,18 +1446,16 @@ The `rtt_ms` and `e2e_ms` columns are measured inside one process and do not dep
 - [docs/test-panel.md](docs/test-panel.md) — test protocol, plan/report schema, WS2.2/WS2.3 plan.
 - [docs/reports/](docs/reports/) — the archived comparison tables (`.md` + `.csv`) for presets and
   chains, with report ids, the plans that produced them, how to regenerate them and which to quote.
-- [docs/References/roadmap.md](docs/References/roadmap.md) — workstreams, schedule, current progress and next step.
-- [docs/References/branches.md](docs/References/branches.md) — branch model (dev/feature/release), node bundles, migration.
+- [docs/References/roadmap.md](docs/References/roadmap.md) — workstreams, milestone status, and next steps.
+- [docs/References/branches.md](docs/References/branches.md) — branch model (`dev`/`main`/`refactor/*`/`release/*`) and node bundles.
 - [docs/notes/latency-notes.md](docs/notes/latency-notes.md) — Wi-Fi/client-isolation/DERP findings and threshold calibration.
-- [docs/References/context.md](docs/References/context.md) — topology, machines, current status.
+- [docs/References/context.md](docs/References/context.md) — current topology, machines, and verified baseline.
 - [docs/References/commands.md](docs/References/commands.md) — setup/run/test commands.
 - [docs/References/placement.md](docs/References/placement.md) — folder rules and root-file policy.
-- [docs/References/research.md](docs/References/research.md) — research/citation rules.
-- [docs/References/plans.md](docs/References/plans.md) — plan template.
-- [docs/References/sync.md](docs/References/sync.md) — sync entry format.
-- [docs/References/implementation.md](docs/References/implementation.md) — implementation rules.
+- [docs/References/refactoring.md](docs/References/refactoring.md) — structural refactoring guardrails and dataset separation rules.
+- [docs/References/sync.md](docs/References/sync.md) — sync entry format (`AGENTS.md` holds the inlined plan, notification, and research rules).
 - [docs/archive/GAME_MVP_PLAN.md](docs/archive/GAME_MVP_PLAN.md) — historical milestone plan.
-- `AGENTS.md` — agent workflow, current machine assignment, no-push/pull.
+- `AGENTS.md` — root agent instructions, tiered test commands, 3-tier boundaries, and reference index.
 - `sync.txt` — live cross-tier handoff log (root; updated by the machines).
 
 ---

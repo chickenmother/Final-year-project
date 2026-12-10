@@ -324,7 +324,11 @@ class YGatewayRunnerRegressionTests(unittest.TestCase):
     def test_test_runner_finish_calls_match_definition(self):
         # Prevents paused-timeout `self.finish(reason="paused timeout")` from
         # crashing ping_loop() with TypeError.
-        src = Path(__file__).resolve().parent.parent / "y_gateway.py"
+        import Edge_Y.runner
+        import y_gateway
+
+        self.assertIs(y_gateway.TestRunner, Edge_Y.runner.TestRunner)
+        src = Path(__file__).resolve().parent.parent / "Edge_Y" / "runner.py"
         tree = ast.parse(src.read_text(encoding="utf-8"), filename=str(src))
         runner_cls = next(
             node for node in tree.body

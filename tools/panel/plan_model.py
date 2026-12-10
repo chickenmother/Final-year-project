@@ -37,7 +37,8 @@ def blank_plan(name="WS2.2 panel run"):
 
 # -- plan editing -------------------------------------------------------
 
-def build_plan(fields, events=(), tasks=None, x_video=None, y_video=None):
+def build_plan(fields, events=(), tasks=None, x_video=None, y_video=None,
+               render_overdraw=None, client_overdraw=None):
     """Turn form values (usually strings) into a validated plan.
 
     ``tasks`` is the per-stage table used when ``fields["placement"]`` is
@@ -54,6 +55,10 @@ def build_plan(fields, events=(), tasks=None, x_video=None, y_video=None):
         raw["x_video"] = dict(x_video)
     if y_video:
         raw["y_video"] = dict(y_video)
+    if render_overdraw is not None:
+        raw["render_overdraw"] = render_overdraw
+    if client_overdraw is not None:
+        raw["client_overdraw"] = client_overdraw
     return TestPlan.from_dict(raw)
 
 
@@ -63,7 +68,15 @@ def update_plan(plan, fields):
     tasks = plan.placement_tasks if plan.placement == "custom" else None
     raw = plan.to_dict()
     raw.update({key: value for key, value in fields.items() if key in PLAN_FIELDS})
-    return build_plan(raw, events, tasks)
+    return build_plan(
+        raw,
+        events,
+        tasks,
+        plan.x_video,
+        plan.y_video,
+        render_overdraw=plan.render_overdraw,
+        client_overdraw=plan.client_overdraw,
+    )
 
 
 def plan_text(plan):

@@ -24,6 +24,7 @@ the measurement machine under `logs/reports/archive/<dataset>/runs/` and are not
 | **`tier0_1080p30_baseline/`** | Tier 0 1080p30 medium 100 ms baseline across all four placements | 12 |
 | **`tier3_real_link/`** | Tier 3 real-link (`none`) grid across 22 plans (7 plans drain-rerun on `2026-12-08`) | 66 |
 | **`tier4_spikes/`** | Tier 4 300 ms transient spike grid across 20 plans (6 plans drain-rerun on `2026-12-08`) | 60 |
+| **`refactor_parity_20261209/`** | Post-refactor 720p60 medium 100 ms equivalence spot-check across 4 base placements | 12 |
 
 ## Records of earlier measurements (runs kept locally)
 

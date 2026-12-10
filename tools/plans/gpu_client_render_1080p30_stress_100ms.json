@@ -1,0 +1,17 @@
+{
+  "name": "GPU - client render (D,E on Z) - 1080p30, stress shader (overdraw=64), no X<->Y crossing",
+  "warmup_s": 5,
+  "duration_s": 60,
+  "seed": 12345,
+  "workload": "medium",
+  "mode": "auto",
+  "video_preset": "current",
+  "placement": "client_render",
+  "input_pattern": "strafe",
+  "render_overdraw": 64,
+  "y_video": {
+    "size": "1920x1080",
+    "fps": 30
+  },
+  "events": []
+}

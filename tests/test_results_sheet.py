@@ -19,14 +19,15 @@ import tools.results_sheet as rs
 
 def report(placement="all_edge", events=(), render_overdraw=1, client_overdraw=1,
            video="1280x720", fps=60, workload="medium", e2e=20.0, p90=25.0,
-           z_fps=60.0, cpu=(0.0, 0.9, 0.68)):
+           z_fps=60.0, cpu=(0.0, 0.9, 0.68), rss=(120.0, 160.0, 85.0)):
     env = {"render_overdraw": render_overdraw, "client_overdraw": client_overdraw,
            "video_applied_y": {"size": [1280, 720], "fps": fps} if video else None,
            "video_applied": {"size": [1280, 720], "fps": fps} if video else None}
     summary = {"e2e_raw": {"p50": e2e, "p90": p90, "max": p90 * 1.2, "n": 10},
                "z_fps": {"p50": z_fps}, "ticks_per_s": {"p50": None},
                "cpu_x": {"p50": cpu[0]}, "cpu_y": {"p50": cpu[1]},
-               "cpu_z": {"p50": cpu[2]}}
+               "cpu_z": {"p50": cpu[2]}, "rss_x": {"p50": rss[0]},
+               "rss_y": {"p50": rss[1]}, "rss_z": {"p50": rss[2]}}
     return {"id": "20261205-120000",
             "plan": {"name": "cell", "placement": placement,
                      "events": list(events), "workload": workload},
@@ -132,13 +133,12 @@ class CombinationTests(unittest.TestCase):
         self.assertLess(text.index("| heavy |"), text.index("| stress (raster ×32) |"))
 
     def test_a_designed_cell_that_has_not_run_still_gets_a_row(self):
-        # The status column exists so a gap is visible in the table instead of
-        # the cell simply being absent: with no runs at all, every designed cell
-        # is still printed, with 0 and an em dash in every numeric column.
-        rows = [line for line in rs.combination_lines([]) if "not measured" in line]
+        # Designed cells with no runs yet still appear with 0 runs and em dashes
+        # in every metric column so the shape of the plan remains visible.
+        rows = [line for line in rs.combination_lines([]) if "| 0 | — |" in line]
         self.assertTrue(rows)
         self.assertTrue(any(line.startswith("| All Cloud |") for line in rows))
-        self.assertTrue(any("| 0 | — | — | — | — | — | — | not measured |" in line
+        self.assertTrue(any("| 0 | — | — | — | — | — | — | — |" in line
                             for line in rows), rows[0])
 
     def test_a_measured_cell_outside_the_design_is_kept_as_extra(self):
@@ -146,11 +146,17 @@ class CombinationTests(unittest.TestCase):
         # heavy one is not required - but it was measured and must not vanish.
         text = "\n".join(rs.combination_lines(
             [entry(report(events=[], workload="heavy", fps=30), "a")]))
-        self.assertIn("| extra |", text)
+        self.assertIn("| All Edge | 1280x720 @ 30 Hz | heavy |", text)
 
-    def test_a_measured_designed_cell_is_marked_measured(self):
-        text = "\n".join(rs.combination_lines([entry(report(events=[]))]))
-        self.assertIn("| measured |", text)
+    def test_combination_and_floor_tables_report_ram_rss(self):
+        combo = "\n".join(rs.combination_lines([entry(report(events=[]))]))
+        self.assertIn("| RAM X/Y/Z (MB) |", combo)
+        self.assertIn("| 120 / 160 / 85 |", combo)
+        rep = report(placement="legacy")
+        rep["environment"]["placement"] = "local"
+        floor = "\n".join(rs.baseline_lines([entry(rep)]))
+        self.assertIn("| RAM Z (MB) |", floor)
+        self.assertIn("| 85 |", floor)
 
     def test_the_delta_column_is_the_matched_real_link_difference(self):
         # The reason the real link is mirrored cell-for-cell: the injection is
