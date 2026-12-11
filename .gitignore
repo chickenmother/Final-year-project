@@ -49,3 +49,6 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# ---- Local thesis / essay drafts (private, never commit to public repo) ----
+essay/
